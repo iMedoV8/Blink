@@ -11,3 +11,4 @@ the one it replaces. Specs link to these numbers; they never restate them.
 | D-004 | 2026-11-23 | Team of 3–4 people; no fixed deadline; work is ordered by dependency (`PROJECT_PLAN.md` §11). | Team answer. |
 | D-005 | 2026-11-23 | Storage is a local SQLite database (`python_app/storage/schema.sql`); the brief's 7-column table is the `brief_export` view. | One file both languages read; meets F10 exactly. |
 | D-006 | 2026-11-23 | The workflow is copied from the Slash projects: spec-kit, tests first, a local gate (`make check`, `make security`), and CI `checks.yml` on every pull request. | Team request. |
+| D-007 | 2026-11-23 | The project is named **Blink** (it was "SENTINEL AI"). The R package is `blinkstats`, the live app is Blink Live, the dashboard is Blink Lab, and the database is `data/blink.sqlite`. | Team choice: a short, simple name about the eyes, which is what the system measures. |

@@ -1,4 +1,4 @@
-# SENTINEL AI
+# Blink
 *Every alert is a statistical decision.*
 
 A driver-monitoring prototype for the Advanced Statistics course. A laptop webcam is used to detect
@@ -12,7 +12,7 @@ model coefficient and probability is estimated in **R**.
 **Python measures, R decides how to decide.**
 - `python_app/` captures frames, extracts features (EAR, MAR, head pose, gaze, hand/object distances),
   applies the parameters, raises alerts and logs everything to SQLite.
-- `r/sentinelstats/` reads SQLite, fits every model (GMM calibration, Mahalanobis, CUSUM,
+- `r/blinkstats/` reads SQLite, fits every model (GMM calibration, Mahalanobis, CUSUM,
   classifier, HMM, confidence calibration) and writes `models/params_vX.json`. It also runs all
   the statistical analyses, the simulator and the power analysis.
 - `r/shiny/` is the live and analytical dashboard. `r/quarto/` holds the research paper, trip reports and website.
@@ -30,11 +30,11 @@ The full plan is in [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md).
 ```
 docs/            plan, protocol, pre-registration, consent, data dictionary
 python_app/      real-time app (vision/, engine/, study/, storage/, ui/, tests/)
-r/sentinelstats/ R package: ingest, simulate, calibrate, train, analytics, evaluate
-r/shiny/         SENTINEL LAB dashboard
+r/blinkstats/    R package: ingest, simulate, calibrate, train, analytics, evaluate
+r/shiny/         Blink Lab dashboard
 r/quarto/        paper, trip report, website
 models/          params_vX.json, the R -> Python handoff
-data/            sentinel.sqlite (not committed), synthetic/, fixtures/
+data/            blink.sqlite (not committed), synthetic/, fixtures/
 ```
 
 ## Setup
@@ -43,7 +43,7 @@ data/            sentinel.sqlite (not committed), synthetic/, fixtures/
 brew install python@3.11
 python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r python_app/requirements.txt -r python_app/requirements-dev.txt
-python python_app/storage/db.py          # creates data/sentinel.sqlite from schema.sql
+python python_app/storage/db.py          # creates data/blink.sqlite from schema.sql
 make check PY=.venv/bin/python           # the local gate
 ```
 
@@ -61,5 +61,5 @@ install.packages(c("DBI","RSQLite","dplyr","tidyr","ggplot2","jsonlite","mclust"
 
 ## Quick check (works with base R alone)
 ```bash
-Rscript -e 'source("r/sentinelstats/R/simulate.R"); s <- simulate_session(seed=1); print(head(s$observations)); print(s$events)'
+Rscript -e 'source("r/blinkstats/R/simulate.R"); s <- simulate_session(seed=1); print(head(s$observations)); print(s$events)'
 ```

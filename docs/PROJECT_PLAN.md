@@ -1,11 +1,11 @@
-# SENTINEL AI — Full Project Plan (Advanced Statistics)
+# Blink — Full Project Plan (Advanced Statistics)
 *"Every alert is a statistical decision."*
 
 ## Context
 - **Brief (university PDF):** a webcam-on-laptop driver monitor that detects Normal / Drowsy / Distracted / Using Phone / Eating / Drinking, shows warnings and plays sounds, logs events (timestamp, label, EAR, head pose, confidence, alert), then analyses them statistically (frequencies, durations, time patterns, confidence distributions, session comparison, confusion matrix / precision / recall).
 - **Course rule:** R must do the statistical and mathematical work.
 - **Team decisions:** 3–4 people, no hard deadline, Python does real-time detection, R does analysis. The study covers both staged behaviors and real fatigue.
-- **Existing work:** the ChatGPT blueprint (SENTINEL AI) has good engineering and four strong ideas: calibration, Black Box, stress-test lab and Challenge Mode. Its weakness is that detection still runs on hand-picked "magic" thresholds, R only draws charts afterwards, and drowsiness is only ever *acted out*.
+- **Existing work:** the ChatGPT blueprint (working title "SENTINEL AI", `docs/reference/sentinel-blueprint-v1.docx`) has good engineering and four strong ideas: calibration, Black Box, stress-test lab and Challenge Mode. Its weakness is that detection still runs on hand-picked "magic" thresholds, R only draws charts afterwards, and drowsiness is only ever *acted out*.
 - **Upgrade thesis:** every other team will build "webcam + EAR threshold + ggplot". We build a system where **each decision comes from a statistical model estimated in R**, every confidence score is a *calibrated probability*, and the detector is **validated against real fatigue** in a pre-registered experiment. That is an Advanced Statistics project, not just a computer-vision demo.
 
 ### The boundary rule (how Python and R share the work)
@@ -37,7 +37,7 @@ All seven ChatGPT ideas still have a home. Adaptive alerts go into P1/P7, Markov
 ## 2. System architecture
 
 ```
- Webcam ──► PYTHON "SENTINEL LIVE" (real-time, ~15–30 FPS)
+ Webcam ──► PYTHON "Blink Live" (real-time, ~15–30 FPS)
             ├─ OpenCV capture + monotonic timestamps
             ├─ MediaPipe Face Landmarker (478 pts incl. iris) → EAR, MAR, iris-gaze ratio, head pose (solvePnP)
             ├─ MediaPipe Hand Landmarker → hand-to-mouth / hand-to-ear distances
@@ -49,8 +49,8 @@ All seven ChatGPT ideas still have a home. Adaptive alerts go into P1/P7, Markov
             └─ SQLite writer (observations @10 Hz, events, alerts, trials, KSS, PVT)
                          │                                 ▲
                          ▼                                 │ models/params_vX.json
-            ┌──────────── R "SENTINEL LAB" ────────────────┴──────────┐
-            │ sentinelstats (R package): ingest (DBI/RSQLite) → features│
+            ┌──────────── R "Blink Lab" ────────────────┴──────────┐
+            │ blinkstats (R package): ingest (DBI/RSQLite) → features│
             │ → model training → calibration → export params            │
             │ → required analytics → study analysis → simulator         │
             │ Shiny live dashboard (reactivePoll on SQLite, 1 s)       │
@@ -166,9 +166,9 @@ The university's 7-column CSV is produced as a **view/export** of `events`, so t
 
 ## 7. Interfaces
 
-**SENTINEL LIVE (Python, PySide6):** video with landmark/box overlay; big state card (green/amber/red) with posterior bars for all 6 classes; live EAR/gaze sparklines; alert banner with escalation + sound + acknowledge; tabs for Calibration, PVT, Study Runner (prompts trials, KSS), Challenge Mode; event list → click → Black Box.
+**Blink Live (Python, PySide6):** video with landmark/box overlay; big state card (green/amber/red) with posterior bars for all 6 classes; live EAR/gaze sparklines; alert banner with escalation + sound + acknowledge; tabs for Calibration, PVT, Study Runner (prompts trials, KSS), Challenge Mode; event list → click → Black Box.
 
-**SENTINEL LAB (R Shiny, bslib dark theme):**
+**Blink Lab (R Shiny, bslib dark theme):**
 1. *Live*: current state, rolling posteriors, event feed, alerts (reactivePoll)
 2. *Sessions*: every required brief analysis with filters
 3. *Incident Black Box*: pick an event to see the ±10 s telemetry replay (plotly with a moving cursor), trigger values vs personal thresholds, reason text
@@ -211,14 +211,14 @@ AdvStatisticsProject/
     ui/                        PySide6 windows
     tests/                     pytest (EAR on fixture landmarks, HMM filter, event segmentation)
   r/
-    sentinelstats/             R package: R/ingest.R features.R calibrate.R train.R
+    blinkstats/             R package: R/ingest.R features.R calibrate.R train.R
                                export_params.R analytics.R evaluate.R fatigue.R simulate.R
                                tests/testthat/
     shiny/app.R + modules/
     quarto/paper.qmd  trip_report.qmd  _quarto.yml (website)
     renv.lock
   models/params_vX.json        R → Python handoff (versioned)
-  data/                        sentinel.sqlite (gitignored), synthetic/, fixtures/
+  data/                        blink.sqlite (gitignored), synthetic/, fixtures/
 ```
 
 ---
@@ -229,7 +229,7 @@ AdvStatisticsProject/
 |---|---|---|
 | **0. Setup** | Repo, Python venv + renv, schema, roles, consent docs drafted | Camera opens, empty DB created, R reads it |
 | **1. Sensing MVP** | Face/hand/YOLO features, heuristic placeholders for all 6 classes, events, simple alert, SQLite logging, CSV export in brief format | All 6 behaviors attempted live; brief CSV produced |
-| **2. R foundation** | `sentinelstats` ingest + **all required analytics** + simulator + testthat; Shiny v1 on synthetic data | Every brief analysis renders on simulated + real logs |
+| **2. R foundation** | `blinkstats` ingest + **all required analytics** + simulator + testthat; Shiny v1 on synthetic data | Every brief analysis renders on simulated + real logs |
 | **3. Training data** | Group T sessions with labeled trials; R fits GMM, Mahalanobis, CUSUM, classifier, HMM, calibration → `params_v1.json` | LOPO-CV report; params file loaded by Python |
 | **4. Statistical engine** | Python runtime applies params; HMM filter; calibration wizard; alert policy; Black Box; PVT/KSS/Study Runner | Posterior bars live; no hard-coded thresholds remain (grep check) |
 | **5. Pre-registration + power** | Simulation-based N; freeze params_v1; write prereg | Signed prereg doc before Group E |
@@ -240,7 +240,7 @@ AdvStatisticsProject/
 ## 12. Team roles (4 people)
 - **Vision lead:** MediaPipe face/hands, YOLO, feature extraction, FPS.
 - **App lead:** PySide6 UI, runtime engine, HMM filter, alerts, SQLite, study tools (PVT/KSS/Challenge).
-- **Statistics lead:** `sentinelstats` package, model training, calibration, advanced analyses, simulator, power analysis.
+- **Statistics lead:** `blinkstats` package, model training, calibration, advanced analyses, simulator, power analysis.
 - **Research & reporting lead:** protocol, prereg, consent, recruitment, annotation, Shiny lab, Quarto paper/website, demo script.
 (With 3 people, merge App and Vision. The stats lead owns params export, the app lead owns params import, and the JSON schema is the contract between them.)
 
@@ -261,6 +261,6 @@ AdvStatisticsProject/
 - **Reproducibility:** `renv::restore()` + `pip install -r requirements.txt` + `quarto render` rebuilds every figure from the DB on a clean machine.
 
 ## 15. First implementation steps (once approved)
-1. Scaffold the repo structure above, `schema.sql`, `requirements.txt`, the `sentinelstats` package skeleton and `renv`.
+1. Scaffold the repo structure above, `schema.sql`, `requirements.txt`, the `blinkstats` package skeleton and `renv`.
 2. Python capture + face features (EAR/MAR/pose/gaze) logging to SQLite at 10 Hz.
 3. R ingest + simulator + the first required analytics, running on simulated data, so the stats team can start in parallel with the vision team on day one.

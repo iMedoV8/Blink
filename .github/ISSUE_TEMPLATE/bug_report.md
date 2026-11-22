@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Something in SENTINEL AI is broken, wrong or slow
+about: Something in Blink is broken, wrong or slow
 title: "[BUG] "
 labels: ["bug"]
 assignees: ""
@@ -15,7 +15,7 @@ A clear description of the problem: what you did, what you expected, what you sa
 ## Which part
 
 - [ ] Live app (Python)
-- [ ] Statistics or models (R, `sentinelstats`)
+- [ ] Statistics or models (R, `blinkstats`)
 - [ ] Dashboard (Shiny)
 - [ ] Reports (Quarto)
 - [ ] Data or schema

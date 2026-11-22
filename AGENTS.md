@@ -1,6 +1,6 @@
-# SENTINEL AI — rules for agents working in this repository
+# Blink — rules for agents working in this repository
 
-SENTINEL AI is a university Advanced Statistics project: a driver-monitoring prototype that uses a laptop webcam to detect Normal, Drowsy, Distracted, Using Phone, Eating and Drinking, warns on screen, logs every event, and analyses the logs statistically. Its claim to stand out is that **every decision is a statistical decision**: the detection rules are estimated in R, the confidence is a calibrated probability, and the system is tested in a pre-registered study that includes real fatigue.
+Blink is a university Advanced Statistics project: a driver-monitoring prototype that uses a laptop webcam to detect Normal, Drowsy, Distracted, Using Phone, Eating and Drinking, warns on screen, logs every event, and analyses the logs statistically. Its claim to stand out is that **every decision is a statistical decision**: the detection rules are estimated in R, the confidence is a calibrated probability, and the system is tested in a pre-registered study that includes real fatigue.
 
 **Sources of truth, in order:**
 1. The university brief (`docs/reference/university-brief.pdf`) for what is required.
@@ -21,7 +21,7 @@ If code and documents disagree, or two documents disagree, stop and report it. D
 | Part | Choice | Status |
 |---|---|---|
 | Real-time app | Python 3.11 (MediaPipe does not support 3.14) | Decided (D-001) |
-| Statistics, models, analysis | R 4.4 or newer, as the package `r/sentinelstats` | Decided (D-001, D-002) |
+| Statistics, models, analysis | R 4.4 or newer, as the package `r/blinkstats` | Decided (D-001, D-002) |
 | Python–R handoff | `models/params_vX.json`, written by R and read by Python; SQLite for logs | Decided (D-002, D-005) |
 | Storage | SQLite, `python_app/storage/schema.sql`; WAL mode so R reads while Python writes | Decided (D-005) |
 | Camera and image processing | OpenCV | Proposed (named by the brief) |
@@ -89,7 +89,7 @@ A spec links to requirement IDs (`F…`, `Q…`, `X…`, `NFR-PERF-…`) and dec
 
 ## Rules of this repository (do not break these)
 
-- **Python measures, R decides how to decide (D-002).** Python never holds a hand-tuned threshold, coefficient or probability. Every such number comes from `models/params_vX.json`, written by `r/sentinelstats`. A fallback value used before R has run is marked `UNCALIBRATED` in the logs and the interface.
+- **Python measures, R decides how to decide (D-002).** Python never holds a hand-tuned threshold, coefficient or probability. Every such number comes from `models/params_vX.json`, written by `r/blinkstats`. A fallback value used before R has run is marked `UNCALIBRATED` in the logs and the interface.
 - **Every statistic in the project is computed in R**: the brief's analyses, the evaluation metrics, calibration, model training and the study analysis. Python may compute measurements (EAR, angles, distances) and apply R's parameters; it does not fit, test or summarise.
 - **Never label a missing face as Normal.** When the face or eyes are not visible, the state is `Unknown` and the value is NULL, never 0.
 - **An event is counted once.** Event counts and durations come from the `events` table (start and end), never from counting frames.
@@ -119,7 +119,7 @@ When two coding programs work together here, one orchestrates and plans and the 
 
 - `make check` — Python lint, formatting and tests, plus R tests (what the pipeline runs)
 - `make security` — secret scan of the repository
-- `python python_app/storage/db.py` — create `data/sentinel.sqlite` from the schema
+- `python python_app/storage/db.py` — create `data/blink.sqlite` from the schema
 
 Not built yet: the live app, the Shiny dashboard, `quarto render`, benchmarks (`make perf`), R linting, and the check that no number is hard-coded in Python (D-002).
 

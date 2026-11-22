@@ -1,4 +1,4 @@
-# SENTINEL AI Constitution
+# Blink Constitution
 
 These principles bind every spec, plan and task list produced with spec-kit in this repository. The fuller rules are in `AGENTS.md` and `RULES.md`. They are adapted from the constitution of the Slash projects, with the parts about statistics and study participants added.
 

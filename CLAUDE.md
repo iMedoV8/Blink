@@ -1,4 +1,4 @@
-# SENTINEL AI
+# Blink
 
 An Advanced Statistics university project: a webcam driver monitor where every decision is a statistical decision. Python runs the live detection; R estimates every rule it uses and does every analysis. Start with `docs/PROJECT_PLAN.md` and `docs/requirements.md`.
 
@@ -9,7 +9,7 @@ The rules for working here are in two files, loaded below. Follow them on every 
 
 **Statistical integrity, participant privacy and performance come first.** Every plan says which rules in `RULES.md` §3 and which `NFR-PERF` targets it touches, and every change passes the local gate in `RULES.md` §5 before it is pushed.
 
-**The boundary rule (D-002): Python measures, R decides how to decide.** If you are about to write a threshold, a coefficient or a statistic in Python, stop: it belongs in `r/sentinelstats`, exported through `models/params_vX.json`.
+**The boundary rule (D-002): Python measures, R decides how to decide.** If you are about to write a threshold, a coefficient or a statistic in Python, stop: it belongs in `r/blinkstats`, exported through `models/params_vX.json`.
 
 **Before any design work** (the live window, the Shiny dashboard, a report theme), use the `impeccable` skill; it is required, not optional. Show new screens to the team as stills before building them.
 

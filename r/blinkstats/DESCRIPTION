@@ -1,9 +1,9 @@
-Package: sentinelstats
-Title: Statistical Engine for the SENTINEL AI Driver Monitor
+Package: blinkstats
+Title: Statistical Engine for the Blink Driver Monitor
 Version: 0.0.1
 Description: Ingests driver-monitoring logs, simulates driver behavior, estimates every
     detection parameter (personal calibration, control charts, classifiers, HMM, confidence
-    calibration) and runs the study analyses for the SENTINEL AI course project.
+    calibration) and runs the study analyses for the Blink course project.
 License: MIT
 Encoding: UTF-8
 Depends: R (>= 4.4)

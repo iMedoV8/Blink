@@ -1,6 +1,6 @@
-# SENTINEL AI — rules that gate every change
+# Blink — rules that gate every change
 
-SENTINEL AI makes claims about people: that a driver was drowsy, distracted or on the phone, and that the system is right a stated share of the time. A change can be correct code and still be wrong in other ways:
+Blink makes claims about people: that a driver was drowsy, distracted or on the phone, and that the system is right a stated share of the time. A change can be correct code and still be wrong in other ways:
 - it leaks training data into the evaluation
 - it counts frames as if they were independent people
 - it stores a participant's face
@@ -26,7 +26,7 @@ Some checks named here do not exist yet. Each one says so. The rules themselves 
 - Never delete, weaken or skip a test to make a task pass. No skipping without a recorded decision.
 - A test names the requirement it checks: `test_f10_brief_export_has_seven_columns` in Python, `test_that("F11: events are counted once", …)` in R (IDs in `docs/requirements.md`).
 - **Statistical code is tested against known truth.**
-  - R functions are tested on simulator data (`r/sentinelstats/R/simulate.R`) or hand-made rows whose correct answer is known in advance: counts, durations, rates.
+  - R functions are tested on simulator data (`r/blinkstats/R/simulate.R`) or hand-made rows whose correct answer is known in advance: counts, durations, rates.
   - A new estimator also gets a recovery test: fit it to simulated data and check it recovers the true parameters within a stated tolerance.
   - A new interval method gets a coverage check: about 95% over repeated simulations.
 - Python measurement code (EAR, MAR, head angles, distances) is tested on fixed landmark fixtures with hand-computed answers.

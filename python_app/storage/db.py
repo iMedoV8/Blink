@@ -1,4 +1,4 @@
-"""SQLite access for SENTINEL LIVE. Run directly to create the database from schema.sql."""
+"""SQLite access for Blink Live. Run directly to create the database from schema.sql."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = Path(__file__).with_name("schema.sql")
-DEFAULT_DB = ROOT / "data" / "sentinel.sqlite"
+DEFAULT_DB = ROOT / "data" / "blink.sqlite"
 
 
 def connect(path: Path = DEFAULT_DB) -> sqlite3.Connection:

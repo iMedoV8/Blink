@@ -1,4 +1,4 @@
--- SENTINEL AI: SQLite schema (Python writes, R reads)
+-- Blink: SQLite schema (Python writes, R reads)
 -- Conventions: timestamps are ISO-8601 UTC text; t_ms is monotonic elapsed ms since session start.
 -- Missing measurements are NULL, never 0. No names or raw video are stored.
 

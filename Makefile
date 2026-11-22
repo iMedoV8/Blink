@@ -13,7 +13,7 @@ check-python:
 	$(PY) -m pytest
 
 check-r:
-	$(RSCRIPT) r/sentinelstats/tests/run_tests.R
+	$(RSCRIPT) r/blinkstats/tests/run_tests.R
 
 security:
 	gitleaks git --no-banner --redact .

@@ -1,16 +1,16 @@
-# Read SENTINEL data from the SQLite database written by the Python app.
+# Read Blink data from the SQLite database written by the Python app.
 
-#' Open the SENTINEL database (read-only)
+#' Open the Blink database (read-only)
 #' @export
-sentinel_connect <- function(path = "data/sentinel.sqlite") {
+blink_connect <- function(path = "data/blink.sqlite") {
   stopifnot(requireNamespace("DBI", quietly = TRUE), requireNamespace("RSQLite", quietly = TRUE))
   DBI::dbConnect(RSQLite::SQLite(), path, flags = RSQLite::SQLITE_RO)
 }
 
 #' Load the core tables into a named list of data frames
 #' @export
-load_sentinel <- function(path = "data/sentinel.sqlite") {
-  con <- sentinel_connect(path)
+load_blink <- function(path = "data/blink.sqlite") {
+  con <- blink_connect(path)
   on.exit(DBI::dbDisconnect(con))
   tabs <- c("participants", "sessions", "observations", "events", "alerts",
             "trials", "predictions", "kss", "pvt", "calibrations")
@@ -19,8 +19,8 @@ load_sentinel <- function(path = "data/sentinel.sqlite") {
 
 #' The university's 7-column export (Session_ID, Timestamp, Behavior, EAR, Head_Pose, Confidence, Alert)
 #' @export
-brief_export <- function(path = "data/sentinel.sqlite") {
-  con <- sentinel_connect(path)
+brief_export <- function(path = "data/blink.sqlite") {
+  con <- blink_connect(path)
   on.exit(DBI::dbDisconnect(con))
   DBI::dbGetQuery(con, "SELECT * FROM brief_export")
 }
