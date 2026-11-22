@@ -1,0 +1,14 @@
+Package: sentinelstats
+Title: Statistical Engine for the SENTINEL AI Driver Monitor
+Version: 0.0.1
+Description: Ingests driver-monitoring logs, simulates driver behavior, estimates every
+    detection parameter (personal calibration, control charts, classifiers, HMM, confidence
+    calibration) and runs the study analyses for the SENTINEL AI course project.
+License: MIT
+Encoding: UTF-8
+Depends: R (>= 4.4)
+Imports: stats
+Suggests: DBI, RSQLite, dplyr, ggplot2, jsonlite, mclust, qcc, nnet, ranger, depmixS4,
+    yardstick, pROC, boot, lme4, ordinal, mgcv, survival, rmcorr, irr, fitdistrplus,
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3

@@ -1,0 +1,24 @@
+# data and privacy: never commit real participant data or video
+data/*.sqlite
+data/*.sqlite-*
+data/raw/
+*.mp4
+*.avi
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pt
+.pytest_cache/
+
+# R
+.Rhistory
+.RData
+.Rproj.user/
+r/renv/library/
+r/quarto/_site/
+r/quarto/*_files/
+
+# OS
+.DS_Store

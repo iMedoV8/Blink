@@ -1,0 +1,18 @@
+[project]
+name = "sentinel-live"
+version = "0.0.1"
+description = "SENTINEL AI real-time driver monitor (Python side; statistics live in r/sentinelstats)"
+requires-python = ">=3.11,<3.13"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+extend-exclude = [".specify", ".claude", "r", "docs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+ignore = ["S101"]  # assert is how pytest checks
+
+[tool.pytest.ini_options]
+testpaths = ["python_app/tests"]
+addopts = "-q"
