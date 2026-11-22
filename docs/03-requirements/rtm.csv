@@ -1,0 +1,28 @@
+requirement,source,srs_subrequirements,stakeholder_needs,use_cases,design_elements,test_cases,hypotheses,status
+F01,brief p.1 objective 1,F01.1-F01.6,SN-01,UC-01,capture;storage.db;ui.live_window,TC-001;TC-002;TC-003;TC-004;TC-120;TC-122,,Specified
+F02,brief p.1 objective 2,F02.1-F02.7,SN-01;SN-61,UC-01;UC-02,vision.face;vision.features;engine.detectors;R:calibrate;R:train,TC-010;TC-011;TC-012;TC-013;TC-014;TC-015;TC-016,H1,Specified
+F03,brief p.1 objective 3,F03.1-F03.5,SN-01,UC-01;UC-02,vision.face;vision.features;engine.detectors;R:calibrate,TC-020;TC-021;TC-022;TC-023;TC-024,,Specified
+F04,brief p.1 objective 4,F04.1-F04.3,SN-01,UC-01,vision.objects;vision.hands;vision.features;engine.detectors;R:train,TC-030;TC-031,H4,Specified
+F05,brief p.1 objective 5,F05.1-F05.3,SN-01,UC-01,vision.objects;vision.hands;vision.features;engine.detectors;R:train,TC-040;TC-042,H4,Specified
+F06,brief p.1 objective 5,F06.1-F06.3,SN-01,UC-01,vision.objects;vision.hands;vision.features;engine.detectors;R:train,TC-041,H4,Specified
+F07,brief p.2 objective 6,F07.1-F07.5,SN-01,UC-01,engine.hmm_filter;engine.events;R:train,TC-050;TC-051;TC-052;TC-053;TC-054;TC-210,,Specified
+F08,brief p.2 objective 7,F08.1-F08.4,SN-02;SN-35,UC-01,engine.alerts;ui.live_window,TC-060;TC-061,,Specified
+F09,brief p.1-2,F09.1-F09.2,SN-02,UC-01,engine.alerts,TC-062,,Specified
+F10,brief p.2 objective 8 and table,F10.1-F10.7,SN-03,UC-01;UC-12,storage.db;storage.export;schema.sql,TC-070;TC-071;TC-072;TC-073;TC-074;TC-075,,Specified
+F11,brief p.2 expected analysis,F11.1-F11.7,SN-04;SN-22,UC-13,R:ingest;R:analytics;quarto:paper,TC-080;TC-081;TC-082;TC-083;TC-084;TC-085;TC-191,,Specified
+F12,brief p.3,F12.1-F12.3,SN-05;SN-06,UC-13,R:evaluate,TC-090;TC-091;TC-092,H1;H4,Specified
+F13,brief p.3 optional,F13.1-F13.3,SN-12,UC-08,shiny:live;storage.db,TC-100;TC-102,,Specified
+Q01,brief p.3 notes,Q01.1-Q01.2,SN-10,UC-03,study.runner;R:evaluate,TC-110;TC-111,H4,Specified
+Q02,brief p.1 and p.3,Q02.1-Q02.3,SN-11;SN-31;SN-34,UC-01,ui.live_window;capture,TC-120;TC-121;TC-122,,Specified
+X01,plan P1,X01.1-X01.5,SN-07;SN-20;SN-23,UC-01;UC-07,engine.params;R:train;R:export_params,TC-130;TC-131;TC-132;TC-163,H1,Specified
+X02,plan P2,X02.1-X02.3,SN-06;SN-60,UC-07;UC-13,engine.detectors;R:train;R:evaluate,TC-140;TC-141,,Specified
+X03,plan P3,X03.1-X03.4,SN-07,UC-04;UC-05,study.fatigue;study.pvt;R:fatigue,TC-150;TC-151;TC-152,H2;H3,Specified
+X04,plan P4,X04.1-X04.4,SN-06;SN-40;SN-41,UC-03;UC-06,study.runner;study.annotation;R:evaluate,TC-160;TC-161;TC-162;TC-163,H1;H2;H3;H4,Specified
+X05,plan P5,X05.1-X05.3,SN-21;SN-25,UC-13,R:simulate;R:power,TC-170;TC-171;TC-172;TC-173,H1,Specified
+X06,plan P6,X06.1-X06.3,SN-23;SN-60,UC-02,study.calibration;R:calibrate,TC-180;TC-181,H1,Specified
+X07,plan P7,X07.1-X07.3,SN-09,UC-09;UC-11,ui.blackbox;shiny:blackbox;quarto:trip_report,TC-190;TC-191,,Specified
+X08,plan P8,X08.1-X08.3,SN-08,UC-10,study.challenge;R:challenge,TC-200;TC-201;TC-202,,Specified
+NFR-PERF-01,plan §14,QS-01;QS-14,SN-24,UC-01,live pipeline,TC-220,,Specified
+NFR-PERF-02,plan §14,QS-02,SN-24,UC-01,engine.alerts;ui.live_window,TC-221,,Specified
+NFR-PERF-03,plan §7,QS-03,SN-12,UC-08,shiny:live,TC-222,,Specified
+NFR-PERF-04,plan §14,QS-04,SN-22,UC-13,quarto:paper,TC-223,,Specified
