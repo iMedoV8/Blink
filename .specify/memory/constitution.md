@@ -18,7 +18,7 @@ Every statistical and mathematical estimate is made in R: thresholds, mixture mo
 
 ### IV. Statistical integrity (NON-NEGOTIABLE)
 
-The unit of analysis is the trial, event or participant, never the frame, and uncertainty is resampled or modelled by participant. Training participants and evaluation participants are different people; nothing is tuned on evaluation data. The analysis plan is fixed in `docs/prereg.md` before the main study, and anything decided after seeing the data is labelled exploratory. Every result is reported with its denominator, its interval and its number of participants, failures included. A raw score is not called a probability until it is calibrated and checked. Missing data is NULL and `Unknown`, never 0 and never `Normal`. Every plan names the rules in `RULES.md` §3 it touches and the test that covers each.
+The unit of analysis is the trial, event or participant, never the frame, and uncertainty is resampled or modelled by participant. Training participants and evaluation participants are different people; nothing is tuned on evaluation data. The analysis plan is fixed in the statistical analysis plan (`docs/05-research/28-statistical-analysis-plan.md`, tagged `prereg-v1.0`) before the main study, and anything decided after seeing the data is labelled exploratory. Every result is reported with its denominator, its interval and its number of participants, failures included. A raw score is not called a probability until it is calibrated and checked. Missing data is NULL and `Unknown`, never 0 and never `Normal`. Every plan names the rules in `RULES.md` §3 it touches and the test that covers each.
 
 ### V. Participants are protected (NON-NEGOTIABLE)
 
@@ -40,7 +40,7 @@ Build only what the task covers, inside the paths it names. Prefer a lot of beha
 
 1. **Before design is built:** new screens exist as stills and the team approved them.
 2. **Before code:** spec, clarifications, plan and task list exist and `/speckit-analyze` reports no open finding.
-3. **Before the main study:** `docs/prereg.md` is written and agreed, with the sample size justified by simulation.
+3. **Before the main study:** the statistical analysis plan (`docs/05-research/28-statistical-analysis-plan.md`) is frozen and agreed, with the sample size justified by simulation.
 4. **Before a push:** the local gate in `RULES.md` §5 passes.
 5. **On every pull request:** the required checks in `RULES.md` §6 pass. A red or skipped check blocks the merge.
 

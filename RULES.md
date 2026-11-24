@@ -43,7 +43,7 @@ Never break these. If a task seems to need it, stop and ask.
 - **Python measures, R decides how to decide (D-002).** No threshold, coefficient, transition matrix or calibration map is written by hand in Python. Each one is estimated in R and loaded from `models/params_vX.json`, whose version is logged on every session and event.
 - **The unit of analysis is the trial, event or participant, never the frame.** Uncertainty is computed by resampling or modelling by participant: cluster bootstrap, mixed models.
 - **Training and evaluation are separate people.** Group T trains, Group E evaluates. Nothing is tuned on Group E. Cross-validation leaves out whole participants.
-- **The analysis plan is fixed before the main study** in `docs/prereg.md`: hypotheses, metrics, tests and sample size. Anything decided after seeing the data is labelled exploratory.
+- **The analysis plan is fixed before the main study** in the statistical analysis plan (`docs/05-research/28-statistical-analysis-plan.md`, frozen and tagged `prereg-v1.0`): hypotheses, metrics, tests and sample size. Anything decided after seeing the data is labelled exploratory.
 - **Report every result honestly:** with its denominator, its interval and the number of participants, and including failures. A raw model score is never called a probability until it has been calibrated and checked.
 - **Event counts come from the `events` table.** Rates are per valid monitoring hour, never per wall-clock hour and never per frame.
 - **Missing is NULL and `Unknown`,** never 0 and never `Normal`.

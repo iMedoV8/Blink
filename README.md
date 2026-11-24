@@ -23,6 +23,7 @@ The full plan is in [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md).
 - **Workflow:** every task goes through spec-kit: specify, clarify, plan, tasks, analyze, implement. Tests come first.
 - **Rules:** [AGENTS.md](AGENTS.md) (how to work) and [RULES.md](RULES.md) (the gates).
 - **Requirements:** IDs are in [docs/requirements.md](docs/requirements.md). Decisions are in [docs/decisions.md](docs/decisions.md).
+- **Documentation:** the full pre-code documentation suite (39 documents: charter, SRS, architecture, ERD, test plans, study protocol, ethics) starts at [docs/README.md](docs/README.md). `make docs` builds it into one Word pack.
 - **Before every push:** `make check` and `make security`. CI (`.github/workflows/checks.yml`) runs the same checks on every pull request.
 - **Branches and merging:** one task, one pull request, on branch `task/<task-id>-<short-name>`, squash merged.
 

@@ -117,7 +117,9 @@ When two coding programs work together here, one orchestrates and plans and the 
 
 ## Commands
 
-- `make check` — Python lint, formatting and tests, plus R tests (what the pipeline runs)
+- `make check` — Python lint, formatting and tests, R tests, and the documentation check (what the pipeline runs)
+- `make docs-check` — documentation consistency: headers, links, traceability, index
+- `make docs` — build the Word documentation pack (`docs/build/out/Blink-Documentation-Pack.docx`; needs pandoc and Node.js)
 - `make security` — secret scan of the repository
 - `python python_app/storage/db.py` — create `data/blink.sqlite` from the schema
 

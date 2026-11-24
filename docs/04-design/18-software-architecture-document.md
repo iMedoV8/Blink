@@ -62,7 +62,7 @@ flowchart TB
   O["Operator<br/>[Person]<br/>Runs sessions and trials"]
   A["Annotator<br/>[Person]<br/>Labels trials"]
   S["Statistician<br/>[Person]<br/>Trains models, analyses data"]
-  PR["Professor<br/>[Person]<br/>Evaluates; uses Challenge Mode"]
+  PR["Professor<br/>[Person]<br/>Evaluates, uses Challenge Mode"]
   B[["Blink<br/>[Software System]<br/>Monitors driver state, warns, logs,<br/>and analyses the logs statistically"]]
   CAM["Webcam<br/>[Device]"]
   SPK["Speakers / display<br/>[Device]"]
@@ -118,7 +118,7 @@ flowchart LR
   LIVE -- "writes sessions, observations,<br/>events, trials, KSS, PVT" --> DB
   LIVE -- "reads and validates" --> PJ
   LIVE -- "Rscript calibrate.R" --> RPKG
-  RPKG -- "reads (read-only);<br/>writes calibrations, predictions" --> DB
+  RPKG -- "reads (read-only),<br/>writes calibrations, predictions" --> DB
   RPKG -- "export_params()" --> PJ
   LAB -- "reads every 1 s" --> DB
   LAB -- "uses" --> RPKG
@@ -229,7 +229,7 @@ sequenceDiagram
     participant W as db writer
     participant R as Rscript calibrate.R
     participant DB as SQLite
-    participant PAR as engine.params
+    participant PRM as engine.params
     UI->>P: step prompts with countdown
     P->>UI: looks forward, blinks, closes eyes, looks left/right/down
     UI->>W: observations tagged by step
@@ -239,7 +239,7 @@ sequenceDiagram
     R->>R: GMM, MCD forward pose, quality
     R->>DB: insert calibrations row
     R-->>UI: {"calibration_id": 12, "quality": "accepted"} exit 0
-    UI->>PAR: merge personal params
+    UI->>PRM: merge personal params
     UI->>P: "Calibration accepted"
 ```
 
@@ -254,7 +254,7 @@ sequenceDiagram
     participant X as export_params
     participant G as Git / PR
     S->>R: train_models(group = "T")
-    R->>DB: load Group T only; assert no Group E codes
+    R->>DB: load Group T only, assert no Group E codes
     R->>R: Level 1 params, emission model (LOPO-CV), HMM, events, calibration map
     R->>X: models
     X->>X: validate against params.schema.json

@@ -79,7 +79,7 @@ flowchart LR
   ANN -- labels --> P4
   P4 -- "sessions, trials, KSS, PVT, labels" --> D1
   P4 -- "calibration request" --> P5
-  D1 -- "Group T data; calibration samples" --> P5
+  D1 -- "Group T data, calibration samples" --> P5
   P5 -- "calibrations, predictions" --> D1
   P5 -- params --> D2
   STAT -- commands --> P5
