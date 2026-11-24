@@ -69,7 +69,7 @@ SRS, NFR, ICD, Methods Spec, Database Design, Use cases, User stories (Gherkin),
 
 ### 2.3 Naming and traceability
 
-Every automated test names its requirement (`test_f10_…`, `test_that("F11: …")`) and its test case ID in the docstring or description (`TC-070`). The [RTM](../03-requirements/17-traceability-matrix.md) maps both ways.
+Every automated test names its requirement (`test_event_log_…`, `test_that("ANALYSIS: …")`) and its test case ID in the docstring or description (`TEST-EVENT-LOG-1`). The [RTM](../03-requirements/17-traceability-matrix.md) maps both ways.
 
 ## 3. Test environment
 
@@ -88,7 +88,7 @@ Tests that need MediaPipe or a camera are marked (`@pytest.mark.vision`, `@pytes
 | Unit / statistical / agreement | The code's spec and tasks exist; tests written first | All pass; no skipped test without a recorded reason |
 | Integration | Units pass | All pass |
 | System (milestone) | Integration passes on the study laptop; params version recorded | All system test cases for the milestone pass, or failures are recorded as issues with severity |
-| Performance | System tests pass | NFR-PERF targets met, or a recorded decision accepts the miss |
+| Performance | System tests pass | Speed targets (SPEED-…) met, or a recorded decision accepts the miss |
 | Acceptance | All of the above for M8 | Every acceptance check passes, or the gap is documented honestly |
 
 **Suspension:** testing a level stops if a blocking defect makes further results meaningless (e.g. params loader broken). It resumes after the fix plus its regression test.

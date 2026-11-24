@@ -34,7 +34,7 @@ EAR = (‖p2 − p6‖ + ‖p3 − p5‖) / (2 ‖p1 − p4‖)
 
 EAR stays roughly constant while the eye is open and drops towards zero during a blink. They detected blinks with an SVM over a 13-frame window of EAR values, rather than a single threshold, because one fixed threshold does not suit every face. Their landmarks came from 68-point face models (such as dlib's); MediaPipe's 478-point mesh uses different points, so EAR values are on a different scale (OQ-02).
 
-**Blink takes:** EAR as the core eye-openness signal; their own observation that a single fixed threshold is a weakness, which motivates the personal GMM threshold (X06).
+**Blink takes:** EAR as the core eye-openness signal; their own observation that a single fixed threshold is a weakness, which motivates the personal GMM threshold (CALIBRATION).
 
 ### 2.2 PERCLOS
 

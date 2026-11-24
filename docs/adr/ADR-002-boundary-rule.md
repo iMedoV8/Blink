@@ -13,4 +13,4 @@ Every data-driven number that Python uses is estimated in R and delivered in one
 - The JSON Schema in the ICD is the contract; both sides validate against it.
 - Python fails closed to `UNCALIBRATED` when no valid file is present.
 - The models must be exportable as numbers (ADR-015).
-- An inspection test checks that no thresholds are hard-coded in Python (TC-132).
+- An inspection test checks that no thresholds are hard-coded in Python (TEST-STAT-MODELS-3).

@@ -38,9 +38,9 @@ A change to any interface changes this document, both sides and their tests in *
 - Written only by `blinkstats::export_params()`. It is never edited by hand.
 - Validated against [params.schema.json](params.schema.json) (JSON Schema 2020-12):
   - in R before it is written
-  - in Python before it is used (X01.2)
+  - in Python before it is used (STAT-MODELS-2)
 - **Size limit:** Python refuses files over 1 MB before parsing.
-- **Fail closed:** if a file is missing, too large, invalid, or has an unknown `schema_version`, Python loads nothing from it and enters `UNCALIBRATED` mode (X01.3).
+- **Fail closed:** if a file is missing, too large, invalid, or has an unknown `schema_version`, Python loads nothing from it and enters `UNCALIBRATED` mode (STAT-MODELS-3).
 - **Order:** every vector and matrix follows the `states` order: Normal, Drowsy, Distracted, Using Phone, Eating, Drinking.
 - **Released files are immutable.** A change makes a new `vN+1` (CM Plan §4).
 
@@ -228,17 +228,17 @@ class Writer:  # owns the single write connection, on its own thread
 ```r
 load_blink(path)                         # list of data frames
 brief_export(path)                       # the brief's table
-simulate_session(duration_s, ..., seed)  # X05
-simulate_study(n_participants, ...)      # X05
-fit_calibration(obs)                     # X06: GMM + forward pose + quality
-train_models(data, group = "T")          # X01, X02: all population params
+simulate_session(duration_s, ..., seed)  # SIMULATOR
+simulate_study(n_participants, ...)      # SIMULATOR
+fit_calibration(obs)                     # CALIBRATION: GMM + forward pose + quality
+train_models(data, group = "T")          # STAT-MODELS, CONFIDENCE: all population params
 export_params(models, path, version)     # IF-1 writer + schema validation
 replay_detector(obs, params, variant)    # offline predictions: "fixed" / "personal"
-analyse_brief(data)                      # F11: every brief analysis
-evaluate_trials(trials, predictions)     # F12 metrics + cluster bootstrap
-analyse_fatigue(data)                    # X03: H2, H3
-power_h1(n_grid, effect, n_sim)          # X05
-challenge_update(results, prior)         # X08
+analyse_brief(data)                      # ANALYSIS: every brief analysis
+evaluate_trials(trials, predictions)     # ACCURACY metrics + cluster bootstrap
+analyse_fatigue(data)                    # FATIGUE-STUDY: H2, H3
+power_h1(n_grid, effect, n_sim)          # SIMULATOR
+challenge_update(results, prior)         # CHALLENGE
 ```
 
 Each exported function has roxygen documentation and testthat tests named after the requirement IDs.

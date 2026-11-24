@@ -10,4 +10,4 @@ Blink Lab's Live tab uses `shiny::reactivePoll`, once per second. A cheap check 
 Pushing from Python to Shiny by WebSocket or HTTP adds a Python–R runtime coupling that D-001 avoids.
 
 ## Consequences
-Refresh latency up to about 1 s (NFR-PERF-03). The live app does not depend on Shiny (F13.3).
+Refresh latency up to about 1 s (SPEED-DASHBOARD). The live app does not depend on Shiny (DASHBOARD-3).

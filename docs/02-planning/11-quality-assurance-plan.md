@@ -111,7 +111,7 @@ flowchart LR
 | Metric | Target | Source |
 |---|---|---|
 | CI pass rate on `main` | 100% (never merge red) | GitHub Actions |
-| Requirements with at least one passing test | 100% of F, Q, X at M7 | RTM |
+| Requirements with at least one passing test | 100% of brief requirements and extra features at M7 | RTM |
 | Statistical functions with known-truth tests | 100% | testthat |
 | Python–R agreement tests | All pass within 1e-6 | pytest/testthat |
 | Annotation agreement (Cohen's κ) | ≥ 0.6 (proposed) | Annotation |

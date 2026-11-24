@@ -7,7 +7,7 @@
 | Status | Draft — awaiting team review |
 | Owner | App lead |
 | Reviewers | Statistics lead |
-| Related | [schema.sql](../../python_app/storage/schema.sql), [ICD](22-interface-control-document.md) §3, [SRS](../03-requirements/13-software-requirements-specification.md) F10, [DMP](../05-research/29-data-management-plan.md) |
+| Related | [schema.sql](../../python_app/storage/schema.sql), [ICD](22-interface-control-document.md) §3, [SRS](../03-requirements/13-software-requirements-specification.md) EVENT-LOG, [DMP](../05-research/29-data-management-plan.md) |
 | Last updated | 2026-11-23 |
 
 ## Change log
@@ -30,7 +30,7 @@ It also lists the **gaps** between schema v1 and the SRS, with proposed changes.
 **Conventions (all tables):**
 - Wall-clock times are ISO-8601 UTC text (`started_utc`). Durations and positions in a session use `t_ms`, monotonic milliseconds since session start.
 - Missing measurements are `NULL`, never 0. `NULL` means "not observable", not "zero".
-- Probabilities are calibrated (X02) unless the column name says `raw`.
+- Probabilities are calibrated (CONFIDENCE) unless the column name says `raw`.
 - No names, faces or video. Participants appear only as codes (`P01`).
 - WAL mode lets R and Shiny read while Python writes.
 
@@ -201,12 +201,12 @@ erDiagram
 | session_id | TEXT PK | `S` + 4 digits | — | Py | |
 | participant_code | TEXT FK | | Demo or synthetic session | Py | |
 | session_type | TEXT NOT NULL | calibration, training, staged, fatigue, challenge, demo, synthetic | — | Py | CHECK |
-| lighting | TEXT | bright, dim | Not a study session | Py | Q01 condition |
-| camera_angle | TEXT | center, side | Not a study session | Py | Q01 condition |
+| lighting | TEXT | bright, dim | Not a study session | Py | CONDITIONS condition |
+| camera_angle | TEXT | center, side | Not a study session | Py | CONDITIONS condition |
 | started_utc | TEXT NOT NULL | ISO-8601 UTC | — | Py | |
 | ended_utc | TEXT | ISO-8601 UTC | Still running or crashed | Py | Recovery sets it on restart |
 | valid_seconds | REAL | s | Session not closed | Py | Exposure for rates (per valid hour) |
-| params_version | TEXT | e.g. `v1`, `UNCALIBRATED` | — (should not be NULL) | Py | X01.3, F10.5 |
+| params_version | TEXT | e.g. `v1`, `UNCALIBRATED` | — (should not be NULL) | Py | STAT-MODELS-3, EVENT-LOG-5 |
 | app_version | TEXT | semver | — | Py | CM Plan |
 
 ### 4.3 `observations` (~10 Hz)
@@ -215,21 +215,21 @@ erDiagram
 |---|---|---|---|---|---|
 | observation_id | INTEGER PK | auto | — | Py | |
 | session_id | TEXT FK NOT NULL | | — | Py | |
-| t_ms | INTEGER NOT NULL | ms since session start, monotonic | — | Py | F01.3 |
-| ear_l, ear_r | REAL | dimensionless, ~0–0.5 | Eye not visible | Py | F02.1 |
-| ear_avg | REAL | mean of available eyes | Neither eye visible | Py | F02.1 |
-| mar | REAL | dimensionless | Mouth not visible | Py | F02.6 |
-| yaw_deg, pitch_deg, roll_deg | REAL | degrees; yaw + = left, pitch + = up (ICD §5) | Face not visible | Py | F03.1 |
-| gaze_x, gaze_y | REAL | 0–1 iris position in eye opening | Iris not visible | Py | F03.2 |
-| hand_mouth_d | REAL | distance / face width | No hand visible | Py | F05.1 |
-| hand_ear_d | REAL | distance / face width | No hand visible | Py | F04.2 |
-| obj_class | TEXT | COCO class name of the most relevant object | No object detected | Py | F04–F06 |
+| t_ms | INTEGER NOT NULL | ms since session start, monotonic | — | Py | MONITORING-3 |
+| ear_l, ear_r | REAL | dimensionless, ~0–0.5 | Eye not visible | Py | DROWSINESS-1 |
+| ear_avg | REAL | mean of available eyes | Neither eye visible | Py | DROWSINESS-1 |
+| mar | REAL | dimensionless | Mouth not visible | Py | DROWSINESS-6 |
+| yaw_deg, pitch_deg, roll_deg | REAL | degrees; yaw + = left, pitch + = up (ICD §5) | Face not visible | Py | DISTRACTION-1 |
+| gaze_x, gaze_y | REAL | 0–1 iris position in eye opening | Iris not visible | Py | DISTRACTION-2 |
+| hand_mouth_d | REAL | distance / face width | No hand visible | Py | EATING-1 |
+| hand_ear_d | REAL | distance / face width | No hand visible | Py | PHONE-2 |
+| obj_class | TEXT | COCO class name of the most relevant object | No object detected | Py | PHONE, EATING, DRINKING |
 | obj_score | REAL | 0–1 detector score (raw) | No object | Py | |
-| obj_mouth_d | REAL | distance / face width | No object | Py | F06.1 |
-| p_normal … p_drinking | REAL | 0–1, sum = 1 | Face not visible (state Unknown) | Py | F07.1, X02 |
-| primary_state | TEXT | six labels or `Unknown` | — | Py | F07.2, F07.3 |
+| obj_mouth_d | REAL | distance / face width | No object | Py | DRINKING-1 |
+| p_normal … p_drinking | REAL | 0–1, sum = 1 | Face not visible (state Unknown) | Py | CLASSIFY-1, CONFIDENCE |
+| primary_state | TEXT | six labels or `Unknown` | — | Py | CLASSIFY-2, CLASSIFY-3 |
 | visibility | REAL | 0–1 landmark quality | — | Py | |
-| alert_level | TEXT | OFF/INFO/WARNING/CRITICAL | — | Py | F08 |
+| alert_level | TEXT | OFF/INFO/WARNING/CRITICAL | — | Py | SCREEN-WARNING |
 
 Index: `(session_id, t_ms)`.
 
@@ -239,19 +239,19 @@ Index: `(session_id, t_ms)`.
 |---|---|---|---|---|---|
 | event_id | TEXT PK | `E` + 6 digits | — | Py | |
 | session_id | TEXT FK NOT NULL | | — | Py | |
-| behavior | TEXT NOT NULL | Drowsy, Distracted, Using Phone, Eating, Drinking | — | Py | F07.4, F10.7 |
+| behavior | TEXT NOT NULL | Drowsy, Distracted, Using Phone, Eating, Drinking | — | Py | CLASSIFY-4, EVENT-LOG-7 |
 | start_t_ms | INTEGER NOT NULL | ms | — | Py | |
 | end_t_ms | INTEGER | ms | Event still open | Py | |
 | start_utc | TEXT NOT NULL | ISO-8601 UTC | — | Py | Brief Timestamp |
-| duration_ms | INTEGER | ms = end − start | Event open | Py | F11.2 |
+| duration_ms | INTEGER | ms = end − start | Event open | Py | ANALYSIS-2 |
 | peak_posterior | REAL | 0–1 calibrated | — | Py | Brief Confidence |
 | ear_min | REAL | min EAR during event | No eye data | Py | Brief EAR |
 | yaw_max_deg | REAL | max abs yaw | No pose data | Py | |
-| head_pose | TEXT | Forward, Down, Side, Down/Side (proposed CHECK) | No pose data | Py | Brief Head_Pose, F03.5 |
-| reason_codes | TEXT | e.g. `EYE_CLOSED_SUSTAINED` (ICD §6) | — | Py | X07.2 |
-| trigger_json | TEXT | JSON: values vs thresholds at entry | — | Py | X07.2 |
-| incomplete | INTEGER NOT NULL | 0/1 | — | Py | F07.5 |
-| params_version | TEXT | | — | Py | F10.5 |
+| head_pose | TEXT | Forward, Down, Side, Down/Side (proposed CHECK) | No pose data | Py | Brief Head_Pose, DISTRACTION-5 |
+| reason_codes | TEXT | e.g. `EYE_CLOSED_SUSTAINED` (ICD §6) | — | Py | BLACK-BOX-2 |
+| trigger_json | TEXT | JSON: values vs thresholds at entry | — | Py | BLACK-BOX-2 |
+| incomplete | INTEGER NOT NULL | 0/1 | — | Py | CLASSIFY-5 |
+| params_version | TEXT | | — | Py | EVENT-LOG-5 |
 
 ### 4.5 `alerts`
 
@@ -309,23 +309,23 @@ Found while writing this document; listed as **OQ-17** for the team. None is app
 | # | Gap | Requirement | Proposed change |
 |---|---|---|---|
 | G1 | No record of the schema version | CM Plan | `meta(key TEXT PK, value TEXT)` with `schema_version` |
-| G2 | Blinks and yawns last 100–400 ms; 10 Hz observations are too coarse to measure their duration | F02.2, F02.6 | `micro_events(session_id, kind CHECK IN ('blink','yawn','nod'), start_t_ms, duration_ms, magnitude)`, written at frame rate |
-| G3 | "All active state flags shall be stored" has no column | F07.3 | `observations.state_flags TEXT` (comma-separated active states) |
-| G4 | PERCLOS is computed live but not stored | F02.3, X07.1 | `observations.perclos REAL` |
-| G5 | Phone–hand overlap and hand–face distance are not stored | F04.2 | `observations.hand_obj_iou REAL`, `observations.hand_face_d REAL` |
-| G6 | The calibration used by a session is not recorded | X06.3, F10.5 | `sessions.calibration_id INTEGER FK` |
+| G2 | Blinks and yawns last 100–400 ms; 10 Hz observations are too coarse to measure their duration | DROWSINESS-2, DROWSINESS-6 | `micro_events(session_id, kind CHECK IN ('blink','yawn','nod'), start_t_ms, duration_ms, magnitude)`, written at frame rate |
+| G3 | "All active state flags shall be stored" has no column | CLASSIFY-3 | `observations.state_flags TEXT` (comma-separated active states) |
+| G4 | PERCLOS is computed live but not stored | DROWSINESS-3, BLACK-BOX-1 | `observations.perclos REAL` |
+| G5 | Phone–hand overlap and hand–face distance are not stored | PHONE-2 | `observations.hand_obj_iou REAL`, `observations.hand_face_d REAL` |
+| G6 | The calibration used by a session is not recorded | CALIBRATION-3, EVENT-LOG-5 | `sessions.calibration_id INTEGER FK` |
 | G7 | Video consent per session is not recorded | C-05, RULES §3 | `sessions.video_consent INTEGER NOT NULL DEFAULT 0` |
 | G8 | Operator notes on deviating trials have nowhere to go | UC-03 3a | `trials.operator_note TEXT` |
-| G9 | `head_pose` values are unconstrained | F03.5 | CHECK IN ('Forward','Down','Side','Down/Side') |
-| G10 | `brief_export` has no Normal intervals and uses UTC | F10.3, OQ-03, OQ-04 | Rebuild the view: union of events and Normal gaps; local `HH:MM:SS` + `Timestamp_UTC` |
+| G9 | `head_pose` values are unconstrained | DISTRACTION-5 | CHECK IN ('Forward','Down','Side','Down/Side') |
+| G10 | `brief_export` has no Normal intervals and uses UTC | EVENT-LOG-3, OQ-03, OQ-04 | Rebuild the view: union of events and Normal gaps; local `HH:MM:SS` + `Timestamp_UTC` |
 | G11 | `kss` and `pvt` have no primary key | Integrity | `PRIMARY KEY (session_id, t_min)` and `(session_id, phase, trial)` |
 | G12 | Nothing stops a session for a participant without consent | RULES §3 | Trigger: refuse `sessions` insert when the participant's `consent = 0` (except `demo`/`synthetic`) |
-| G13 | Fatigue-block video segment and the KSS prompt time are implicit | X03 | `sessions.block_label TEXT` (pre-PVT, staged, fatigue, post-PVT) if one session covers several blocks |
+| G13 | Fatigue-block video segment and the KSS prompt time are implicit | FATIGUE-STUDY | `sessions.block_label TEXT` (pre-PVT, staged, fatigue, post-PVT) if one session covers several blocks |
 
 ## 6. Integrity, performance and retention
 
-- **Foreign keys** are on (`PRAGMA foreign_keys = ON`). **CHECK** constraints enforce label vocabularies (F10.7).
-- **Write pattern:** observations are written in batches (e.g. every 0.5 s) by a writer thread, so database work never blocks the live window (F10.6).
+- **Foreign keys** are on (`PRAGMA foreign_keys = ON`). **CHECK** constraints enforce label vocabularies (EVENT-LOG-7).
+- **Write pattern:** observations are written in batches (e.g. every 0.5 s) by a writer thread, so database work never blocks the live window (EVENT-LOG-6).
 - **Read pattern:** R and Shiny read through read-only connections; WAL mode allows this during writes (spike S3).
 - **Size estimate:** 10 rows/s × 3,600 s ≈ 36,000 observation rows per hour; at about 200 bytes per row ≈ 7 MB per hour. The whole study is expected to stay well under 1 GB.
 - **Retention:** per the [DMP](../05-research/29-data-management-plan.md). The database is deleted at project end; an anonymised export (no free-text notes) is kept for reproducibility.

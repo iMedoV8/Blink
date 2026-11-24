@@ -42,15 +42,15 @@ Each objective is specific and measurable, and names the requirements it serves 
 
 | # | Objective | Measure of success | Requirements |
 |---|---|---|---|
-| O1 | Deliver a live monitor that classifies all six required states from a laptop webcam and warns on screen and by sound | All six states demonstrated live in controlled conditions; warnings shown; sound optional | F01–F09, Q02 |
-| O2 | Log every detection in a structured database and export the brief's 7-column table | `brief_export` reproduces the brief's table format from real sessions | F10 |
-| O3 | Produce every statistical analysis the brief lists, computed in R | Each analysis in brief p.2 rendered from real logs with denominators and intervals | F11, F12 |
-| O4 | Replace hand-picked thresholds with statistical models estimated in R | No hard-coded threshold in Python; all parameters loaded from `params_vX.json` | X01, X06 |
-| O5 | Make the confidence score a calibrated probability | Reliability diagram and Brier score reported on held-out participants | X02 |
-| O6 | Evaluate the system in a pre-registered study with held-out participants, including a real-fatigue block | Pre-registration frozen before Group E; results reported with participant-clustered intervals | X03, X04, Q01 |
-| O7 | Justify the sample size by simulation | Simulation-based power analysis in the SAP | X05 |
-| O8 | Explain every alert and make the demo interactive | Black Box replay of any event; Challenge Mode with a live posterior | X07, X08, F13 |
-| O9 | Keep the live app fast enough to be useful | ≥ 15 FPS and alert latency < 500 ms p95 on the demo laptop (proposed) | NFR-PERF-01, 02 |
+| O1 | Deliver a live monitor that classifies all six required states from a laptop webcam and warns on screen and by sound | All six states demonstrated live in controlled conditions; warnings shown; sound optional | MONITORING, DROWSINESS, DISTRACTION, PHONE, EATING, DRINKING, CLASSIFY, SCREEN-WARNING, SOUND-ALERT, SAFETY |
+| O2 | Log every detection in a structured database and export the brief's 7-column table | `brief_export` reproduces the brief's table format from real sessions | EVENT-LOG |
+| O3 | Produce every statistical analysis the brief lists, computed in R | Each analysis in brief p.2 rendered from real logs with denominators and intervals | ANALYSIS, ACCURACY |
+| O4 | Replace hand-picked thresholds with statistical models estimated in R | No hard-coded threshold in Python; all parameters loaded from `params_vX.json` | STAT-MODELS, CALIBRATION |
+| O5 | Make the confidence score a calibrated probability | Reliability diagram and Brier score reported on held-out participants | CONFIDENCE |
+| O6 | Evaluate the system in a pre-registered study with held-out participants, including a real-fatigue block | Pre-registration frozen before Group E; results reported with participant-clustered intervals | FATIGUE-STUDY, EXPERIMENT, CONDITIONS |
+| O7 | Justify the sample size by simulation | Simulation-based power analysis in the SAP | SIMULATOR |
+| O8 | Explain every alert and make the demo interactive | Black Box replay of any event; Challenge Mode with a live posterior | BLACK-BOX, CHALLENGE, DASHBOARD |
+| O9 | Keep the live app fast enough to be useful | ≥ 15 FPS and alert latency < 500 ms p95 on the demo laptop (proposed) | SPEED-FPS, SPEED-ALERT |
 
 ## 4. Scope
 
@@ -87,7 +87,7 @@ The project has no fixed deadline (D-004); milestones are ordered by dependency.
 ## 7. Success criteria
 
 The project succeeds when:
-1. Every requirement F01–F13 and Q01–Q02 is demonstrated and traced to a passing test ([RTM](../03-requirements/17-traceability-matrix.md)).
+1. Every requirement every brief requirement and CONDITIONS, SAFETY is demonstrated and traced to a passing test ([RTM](../03-requirements/17-traceability-matrix.md)).
 2. The study runs as pre-registered, and its results (including failures) are reported with intervals and participant counts.
 3. Every number in the paper is rebuilt from the database by code.
 4. The demo runs live, and a fallback exists if the camera fails.
@@ -113,7 +113,7 @@ Full register: [Risk Management Plan](../02-planning/08-risk-management-plan.md)
 
 | Risk | Response |
 |---|---|
-| Eating and drinking are hard to detect reliably | Interaction features over time; honest reporting of limits (Q01) |
+| Eating and drinking are hard to detect reliably | Interaction features over time; honest reporting of limits (CONDITIONS) |
 | Too few participants for the planned tests | Power analysis first; narrow the claims if needed |
 | Ethics approval delays recruitment | Ask the instructor early (OQ-09); build and test on the simulator meanwhile |
 | The laptop is too slow | Lower resolution and object-detection rate; measure in the first spike |

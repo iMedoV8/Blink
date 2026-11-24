@@ -7,7 +7,7 @@ The rules for working here are in two files, loaded below. Follow them on every 
 @AGENTS.md
 @RULES.md
 
-**Statistical integrity, participant privacy and performance come first.** Every plan says which rules in `RULES.md` §3 and which `NFR-PERF` targets it touches, and every change passes the local gate in `RULES.md` §5 before it is pushed.
+**Statistical integrity, participant privacy and performance come first.** Every plan says which rules in `RULES.md` §3 and which speed targets (`SPEED-…`) it touches, and every change passes the local gate in `RULES.md` §5 before it is pushed.
 
 **The boundary rule (D-002): Python measures, R decides how to decide.** If you are about to write a threshold, a coefficient or a statistic in Python, stop: it belongs in `r/blinkstats`, exported through `models/params_vX.json`.
 

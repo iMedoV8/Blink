@@ -17,5 +17,5 @@ Python writes observations at 10 Hz while R and Shiny read the same file. SQLite
 - A server database: unnecessary for one offline laptop.
 
 ## Consequences
-- Database work never blocks the UI (F10.6).
+- Database work never blocks the UI (EVENT-LOG-6).
 - When the queue is full, observations may be dropped, and the drop is logged; events and alerts are never dropped.

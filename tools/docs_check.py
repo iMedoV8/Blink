@@ -3,8 +3,8 @@
 Fails (exit 1) when:
   1. a BLK-DOC document lacks its header table or change log;
   2. a relative Markdown link points to a missing file or a missing heading anchor;
-  3. a requirement ID in docs/requirements.md is missing from the SRS (F, Q, X),
-     from the RTM CSV, or has no test case there;
+  3. a requirement name in docs/requirements.md has no sub-requirements in the SRS
+     (speed targets excepted), is missing from the RTM CSV, or has no test case there;
   4. a test case cited in the SRS or the RTM is missing from the test case catalogue;
   5. a document listed in docs/README.md is missing or carries a different Document ID.
 
@@ -27,8 +27,9 @@ HEADER_EXEMPT = {"PROJECT_PLAN.md", "requirements.md", "decisions.md"}
 
 LINK_RE = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
-REQ_RE = re.compile(r"^\| (F\d{2}|Q\d{2}|X\d{2}|NFR-PERF-\d{2}) \|", re.M)
-TC_RE = re.compile(r"TC-\d{3}")
+# Requirement names are upper-case words joined by hyphens, e.g. DROWSINESS, SPEED-FPS.
+REQ_RE = re.compile(r"^\| ([A-Z]{3,}(?:-[A-Z]+)*) \|", re.M)
+TC_RE = re.compile(r"TEST-[A-Z]+(?:-[A-Z]+)*-\d+")
 
 
 def slugify(heading: str) -> str:
@@ -110,10 +111,10 @@ def check_traceability() -> list[str]:
     catalogue_text = (DOCS / "06-verification/34-test-case-specification.md").read_text(
         encoding="utf-8"
     )
-    catalogue = set(re.findall(r"^\| (TC-\d{3}) \|", catalogue_text, re.M))
+    catalogue = set(re.findall(r"^\| (TEST-[A-Z]+(?:-[A-Z]+)*-\d+) \|", catalogue_text, re.M))
 
     for rid in req_ids:
-        if not rid.startswith("NFR") and not re.search(rf"^\| {rid}\.\d+ \|", srs, re.M):
+        if not rid.startswith("SPEED") and not re.search(rf"^\| {rid}-\d+ \|", srs, re.M):
             errors.append(f"SRS: no sub-requirements for {rid}")
         row = rtm.get(rid)
         if row is None:
@@ -133,7 +134,7 @@ def check_index() -> list[str]:
     errors = []
     index = DOCS / "README.md"
     for doc_id, target in re.findall(
-        r"^\| (BLK-DOC-\d+b?) \| \[[^\]]+\]\(([^)]+)\)", index.read_text(encoding="utf-8"), re.M
+        r"^\| (BLK-DOC-\d+[ab]?) \| \[[^\]]+\]\(([^)]+)\)", index.read_text(encoding="utf-8"), re.M
     ):
         dest = (index.parent / target).resolve()
         if not dest.exists():

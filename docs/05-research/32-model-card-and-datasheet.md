@@ -41,7 +41,7 @@
 
 ## 3. Out-of-scope uses
 
-- **Any use while driving**, or as a safety device. The model is not certified and must not be relied on to prevent harm (brief, Q02).
+- **Any use while driving**, or as a safety device. The model is not certified and must not be relied on to prevent harm (brief, SAFETY).
 - Medical diagnosis of sleepiness or sleep disorders.
 - Judging, ranking or monitoring people in employment or education.
 - Identifying people. The model does not recognise identities and must not be adapted to.
@@ -90,7 +90,7 @@ Group T participants ([Datasheet](#part-2--datasheet-blink-study-dataset) below)
 
 - A small sample (about 10–12 evaluation participants) gives wide intervals. The results describe these participants and conditions, not drivers in general.
 - Acted behaviours are cleaner than real ones; staged accuracy likely overstates real-world accuracy.
-- Eating and drinking are hard to separate when hands or objects are hidden (Q01).
+- Eating and drinking are hard to separate when hands or objects are hidden (CONDITIONS).
 - Re-evaluate before any use outside the study conditions.
 
 ---

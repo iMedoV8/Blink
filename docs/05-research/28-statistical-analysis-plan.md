@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Document ID | BLK-DOC-28 |
-| Version | 0.1 |
+| Version | 0.2 |
 | Status | Draft — awaiting team review (to be frozen as v1.0 before Group E, tag `prereg-v1.0`) |
 | Owner | Statistics lead |
 | Reviewers | Whole team (second review required, RULES §3) |
@@ -15,10 +15,13 @@
 | Version | Date | Author | Change |
 |---|---|---|---|
 | 0.1 | 2026-11-23 | Drafted with Claude Code | First draft; structure adapted from Gamble et al. (2017); sample size pending (phase 5) |
+| 0.2 | 2026-11-24 | Drafted with Claude Code | Plain-language explanations added to every section; methods unchanged |
 
 ---
 
 ## 1. Administrative information
+
+> **What this document is, in plain words:** the **Statistical Analysis Plan (SAP)** says, *before* we collect the main data, exactly which questions we will answer and which statistical methods we will use. Fixing it in advance (**pre-registration**) stops us from trying many analyses and reporting only the one that looks good. That is a common, often accidental, way studies mislead. Once frozen (Git tag `prereg-v1.0`), any change must be reported openly as a deviation.
 
 | Item | Content |
 |---|---|
@@ -36,6 +39,8 @@ See the [Literature Review](../01-initiation/05-literature-review.md). Common we
 
 ### 2.2 Objectives and hypotheses
 
+> **In plain words:** a **hypothesis** is a claim we test. **Confirmatory** hypotheses (H1–H3) are planned in advance, and we draw firm conclusions from them. **Exploratory** ones (H4) are interesting to look at, but treated as ideas for future work, not proof.
+
 | ID | Type | Hypothesis |
 |---|---|---|
 | **H1** | Confirmatory (primary) | Personalised Level 1 parameters reduce **false Drowsy events per valid hour** compared with population ("fixed") parameters, **without** a reduction in Drowsy trial recall larger than the non-inferiority margin. |
@@ -43,9 +48,11 @@ See the [Literature Review](../01-initiation/05-literature-review.md). Common we
 | **H3** | Confirmatory (secondary) | Participants with more **detected Drowsy time** in the fatigue block show a larger **slowing on the PVT-B** (post − pre). |
 | **H4** | Exploratory | Trial-level accuracy is lower in **dim** light, at the **side** camera angle, and for participants wearing **glasses**. |
 
-The brief's descriptive analyses (F11) and accuracy metrics (F12) are pre-specified in §8.
+The brief's descriptive analyses (ANALYSIS) and accuracy metrics (ACCURACY) are pre-specified in §8.
 
 ## 3. Study methods
+
+> **In plain words:** both detectors (personal and fixed thresholds) are run on **the same recordings**, so any difference comes from the thresholds, not from different people or sessions. That is called a **paired** comparison, and it is much more powerful.
 
 | Item | Content |
 |---|---|
@@ -58,9 +65,11 @@ The brief's descriptive analyses (F11) and accuracy metrics (F12) are pre-specif
 
 ## 4. Sample size
 
+> **In plain words:** how many volunteers do we need? Too few, and a real improvement could be missed by bad luck. To find out, we use the **simulator**: R generates thousands of fake studies with a known 30% improvement, for different numbers of volunteers, and counts how often the analysis detects it. That share is the **power**. We pick the smallest number of volunteers that gives at least 80% power.
+
 ### 4.1 Method (fixed now)
 
-**Simulation-based power analysis for H1** with `blinkstats::power_h1()` (X05), using the Monte-Carlo simulator calibrated to Group T. For each candidate N in {6, 8, …, 20}, 1,000 simulated Group E studies are generated, and the full H1 decision rule (§7.1) is applied. Power is the proportion of simulations in which both H1 conditions hold.
+**Simulation-based power analysis for H1** with `blinkstats::power_h1()` (SIMULATOR), using the Monte-Carlo simulator calibrated to Group T. For each candidate N in {6, 8, …, 20}, 1,000 simulated Group E studies are generated, and the full H1 decision rule (§7.1) is applied. Power is the proportion of simulations in which both H1 conditions hold.
 
 **Assumptions** come from Group T data (not guessed):
 - baseline false-alert rate under fixed parameters, λ₀
@@ -78,6 +87,12 @@ H2 and H3 are not powered separately. With N ≈ 10–12 participants and 6 KSS 
 
 ## 5. Statistical principles
 
+> **In plain words:**
+> - A **95% confidence interval** is the range of plausible values for a result.
+> - A **p-value below 0.05** means the result would be surprising if there were no real effect.
+> - Testing several hypotheses raises the chance of a lucky "significant" result, so the **Holm correction** tightens the bar a little for each.
+> - We always count **people or trials, never camera frames**: one person gives thousands of frames, but they are not thousands of independent pieces of evidence.
+
 | Item | Rule |
 |---|---|
 | Significance level | Two-sided α = 0.05, except the non-inferiority bound in H1 (one-sided 0.025, i.e. the lower limit of a two-sided 95% interval) |
@@ -94,12 +109,14 @@ Deviations from the protocol (§13 of the protocol) are tabulated. Trials marked
 
 ### 5.2 Analysis populations
 
+> **In plain words:** an *analysis population* is just "whose data go into which analysis". For example, someone who skipped the second reaction test can't be used for the reaction-time question, but still counts for accuracy.
+
 | Population | Definition | Used for |
 |---|---|---|
-| Evaluation set | All Group E participants with at least one completed staged block | H1, H4, F12 |
+| Evaluation set | All Group E participants with at least one completed staged block | H1, H4, ACCURACY |
 | Fatigue set | Group E participants who completed ≥ 15 minutes of the fatigue block and ≥ 3 KSS ratings | H2 |
 | PVT set | Group E participants with both PVT-B pre and post | H3 |
-| All sessions | All sessions of all groups | F11 descriptive analyses (by group) |
+| All sessions | All sessions of all groups | ANALYSIS descriptive analyses (by group) |
 
 ## 6. Study population (reporting)
 
@@ -115,6 +132,8 @@ Demographics are **not** collected (data minimisation, DMP).
 ## 7. Analysis of hypotheses
 
 ### 7.1 H1 — personal versus fixed thresholds
+
+> **In plain words:** does fitting the cut-off to each person reduce false alarms? We count **false Drowsy alarms per hour** while people were *not* asked to act drowsy, under both versions. A **negative-binomial mixed model** (a standard model for counts that gives each person their own baseline) estimates the **rate ratio**: 0.7 would mean 30% fewer false alarms. We also check that personal thresholds don't **miss** noticeably more real drowsiness (no more than 10 percentage points lower recall: the **non-inferiority margin**). H1 is supported only if both hold.
 
 **Data:** the staged blocks of the evaluation set. Both variants are produced by `replay_detector()` on identical observations (Methods §10), with frozen `params_v1`.
 
@@ -138,6 +157,8 @@ Demographics are **not** collected (data minimisation, DMP).
 
 ### 7.2 H2 — PERCLOS and KSS
 
+> **In plain words:** when a person *says* they feel sleepier (KSS), are their eyes *measured* as more closed (PERCLOS)? We look at this **within each person** (repeated-measures correlation), because people differ a lot in their baseline. What matters is whether each person's own values move together.
+
 **Data:** the fatigue set.
 - For each KSS rating at time t, **PERCLOS** is averaged over the 5 minutes before t (valid time only). The minute-0 rating uses minutes 0–1 of the video plus the end of the break, or is excluded if there are fewer than 30 valid seconds.
 - **Primary:** repeated-measures correlation `rmcorr::rmcorr(participant, perclos, kss)`, giving r_rm and its 95% interval. Supported if r_rm > 0 and its Holm-adjusted p < 0.05.
@@ -145,6 +166,8 @@ Demographics are **not** collected (data minimisation, DMP).
 - **Secondary:** a linear mixed model `perclos ~ minute + (minute | participant)`, testing whether PERCLOS rises over the drive. Fallback: random intercept only.
 
 ### 7.3 H3 — detected drowsiness and PVT slowing
+
+> **In plain words:** do people whom the camera saw as more drowsy during the drive also get slower on the reaction test afterwards? With only about 10–12 people, this is a rough check, so we report it with its uncertainty and don't over-interpret it.
 
 **Data:** the PVT set.
 - **Exposure:** the share of valid fatigue-block time in Drowsy events (live detector, personal parameters).
@@ -154,12 +177,14 @@ Demographics are **not** collected (data minimisation, DMP).
 
 ### 7.4 H4 — conditions (exploratory)
 
+> **In plain words:** is the system less accurate in dim light, at the side angle, or for people with glasses? A **mixed-effects logistic model** estimates how much each factor changes the chance of a correct answer, while allowing each person their own baseline.
+
 **Data:** the evaluation set, all 24 trials per participant, under the live (personal) variant.
 - **Model:** `glmer(correct ~ lighting + camera_angle + glasses + behavior + (1 | participant), family = binomial)`, giving odds ratios with 95% profile-likelihood intervals.
 - **Fallback** for a singular fit: drop the random effect and use cluster-robust standard errors.
 - Per-condition accuracy with Wilson intervals is shown descriptively.
 
-## 8. Pre-specified descriptive and performance analyses (brief F11, F12)
+## 8. Pre-specified descriptive and performance analyses (brief ANALYSIS, ACCURACY)
 
 | Analysis | Method | Population |
 |---|---|---|
@@ -177,6 +202,8 @@ Demographics are **not** collected (data minimisation, DMP).
 
 ## 9. Missing data
 
+> **In plain words:** what we do when something is missing, decided now so we can't choose later whatever helps the results. For example, a trial where the face wasn't visible counts as *wrong* in the main analysis: the strict choice.
+
 | Situation | Handling |
 |---|---|
 | Trial predicted Unknown (less than 50% valid window) | Primary: counted as incorrect. Sensitivity: excluded. The Unknown rate is reported. |
@@ -188,6 +215,8 @@ Demographics are **not** collected (data minimisation, DMP).
 No imputation is planned; the amount of missing data is expected to be small and mostly non-informative. If more than 20% of fatigue-block KSS ratings are missing, a multiple-imputation sensitivity analysis is added and labelled exploratory.
 
 ## 10. Sensitivity analyses
+
+> **In plain words:** we repeat the main analysis with slightly different reasonable choices. If the conclusion stays the same, it is robust; if it changes, we say so.
 
 1. Excluding operator-marked deviation trials.
 2. Using annotator A's labels instead of adjudicated labels.

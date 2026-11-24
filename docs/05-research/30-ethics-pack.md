@@ -139,7 +139,7 @@ The team; the course instructor; the university ethics / data-protection office 
 | Hazard | Who | Control | Residual |
 |---|---|---|---|
 | Sleepiness after the fatigue block | Participant | Final KSS; advice; rest; do not schedule a session right before the participant has to drive | Low |
-| Photosensitive seizure | Participant | Exclusion criterion; no flashing above 3 Hz (Q02.3) | Very low |
+| Photosensitive seizure | Participant | Exclusion criterion; no flashing above 3 Hz (SAFETY-3) | Very low |
 | Food allergy or choking | Participant | Ask before; allergy-checked snack; skip option; water available | Low |
 | Discomfort from sitting | Participant | Break between blocks; can stop any time | Low |
 | Trip hazard (cables) | All | Tape cables; tidy room | Low |

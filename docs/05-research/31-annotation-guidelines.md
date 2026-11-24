@@ -20,7 +20,7 @@
 
 ## 1. Purpose
 
-Annotators decide **what the participant actually did** in each staged trial. These labels are the ground truth for every accuracy figure (F12, H1, H4), so they must be consistent between people and independent of the system's predictions.
+Annotators decide **what the participant actually did** in each staged trial. These labels are the ground truth for every accuracy figure (ACCURACY, H1, H4), so they must be consistent between people and independent of the system's predictions.
 
 ## 2. Who annotates and how
 
@@ -48,7 +48,7 @@ Each trial gets exactly **one** label: the behaviour that was **mainly** shown d
 
 ## 4. Decision rules for hard cases
 
-1. **Two behaviours in one trial:** label the one that lasted longest. If they were about equal, use the priority Drowsy > Using Phone > Distracted > Drinking > Eating > Normal (the same priority as the display rule, F07.3). Add a note.
+1. **Two behaviours in one trial:** label the one that lasted longest. If they were about equal, use the priority Drowsy > Using Phone > Distracted > Drinking > Eating > Normal (the same priority as the display rule, CLASSIFY-3). Add a note.
 2. **Instruction not followed:** label what was done, not what was asked. For example, "drink" was asked but the participant only held the bottle → Normal, with a note.
 3. **Behaviour partly outside the window:** count only what falls inside the trial window shown in the form.
 4. **Laughing or talking:** ignore unless it hides the face for most of the window (then Unknown).

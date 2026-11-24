@@ -1,28 +1,28 @@
 requirement,source,srs_subrequirements,stakeholder_needs,use_cases,design_elements,test_cases,hypotheses,status
-F01,brief p.1 objective 1,F01.1-F01.6,SN-01,UC-01,capture;storage.db;ui.live_window,TC-001;TC-002;TC-003;TC-004;TC-120;TC-122,,Specified
-F02,brief p.1 objective 2,F02.1-F02.7,SN-01;SN-61,UC-01;UC-02,vision.face;vision.features;engine.detectors;R:calibrate;R:train,TC-010;TC-011;TC-012;TC-013;TC-014;TC-015;TC-016,H1,Specified
-F03,brief p.1 objective 3,F03.1-F03.5,SN-01,UC-01;UC-02,vision.face;vision.features;engine.detectors;R:calibrate,TC-020;TC-021;TC-022;TC-023;TC-024,,Specified
-F04,brief p.1 objective 4,F04.1-F04.3,SN-01,UC-01,vision.objects;vision.hands;vision.features;engine.detectors;R:train,TC-030;TC-031,H4,Specified
-F05,brief p.1 objective 5,F05.1-F05.3,SN-01,UC-01,vision.objects;vision.hands;vision.features;engine.detectors;R:train,TC-040;TC-042,H4,Specified
-F06,brief p.1 objective 5,F06.1-F06.3,SN-01,UC-01,vision.objects;vision.hands;vision.features;engine.detectors;R:train,TC-041,H4,Specified
-F07,brief p.2 objective 6,F07.1-F07.5,SN-01,UC-01,engine.hmm_filter;engine.events;R:train,TC-050;TC-051;TC-052;TC-053;TC-054;TC-210,,Specified
-F08,brief p.2 objective 7,F08.1-F08.4,SN-02;SN-35,UC-01,engine.alerts;ui.live_window,TC-060;TC-061,,Specified
-F09,brief p.1-2,F09.1-F09.2,SN-02,UC-01,engine.alerts,TC-062,,Specified
-F10,brief p.2 objective 8 and table,F10.1-F10.7,SN-03,UC-01;UC-12,storage.db;storage.export;schema.sql,TC-070;TC-071;TC-072;TC-073;TC-074;TC-075,,Specified
-F11,brief p.2 expected analysis,F11.1-F11.7,SN-04;SN-22,UC-13,R:ingest;R:analytics;quarto:paper,TC-080;TC-081;TC-082;TC-083;TC-084;TC-085;TC-191,,Specified
-F12,brief p.3,F12.1-F12.3,SN-05;SN-06,UC-13,R:evaluate,TC-090;TC-091;TC-092,H1;H4,Specified
-F13,brief p.3 optional,F13.1-F13.3,SN-12,UC-08,shiny:live;storage.db,TC-100;TC-102,,Specified
-Q01,brief p.3 notes,Q01.1-Q01.2,SN-10,UC-03,study.runner;R:evaluate,TC-110;TC-111,H4,Specified
-Q02,brief p.1 and p.3,Q02.1-Q02.3,SN-11;SN-31;SN-34,UC-01,ui.live_window;capture,TC-120;TC-121;TC-122,,Specified
-X01,plan P1,X01.1-X01.5,SN-07;SN-20;SN-23,UC-01;UC-07,engine.params;R:train;R:export_params,TC-130;TC-131;TC-132;TC-163,H1,Specified
-X02,plan P2,X02.1-X02.3,SN-06;SN-60,UC-07;UC-13,engine.detectors;R:train;R:evaluate,TC-140;TC-141,,Specified
-X03,plan P3,X03.1-X03.4,SN-07,UC-04;UC-05,study.fatigue;study.pvt;R:fatigue,TC-150;TC-151;TC-152,H2;H3,Specified
-X04,plan P4,X04.1-X04.4,SN-06;SN-40;SN-41,UC-03;UC-06,study.runner;study.annotation;R:evaluate,TC-160;TC-161;TC-162;TC-163,H1;H2;H3;H4,Specified
-X05,plan P5,X05.1-X05.3,SN-21;SN-25,UC-13,R:simulate;R:power,TC-170;TC-171;TC-172;TC-173,H1,Specified
-X06,plan P6,X06.1-X06.3,SN-23;SN-60,UC-02,study.calibration;R:calibrate,TC-180;TC-181,H1,Specified
-X07,plan P7,X07.1-X07.3,SN-09,UC-09;UC-11,ui.blackbox;shiny:blackbox;quarto:trip_report,TC-190;TC-191,,Specified
-X08,plan P8,X08.1-X08.3,SN-08,UC-10,study.challenge;R:challenge,TC-200;TC-201;TC-202,,Specified
-NFR-PERF-01,plan §14,QS-01;QS-14,SN-24,UC-01,live pipeline,TC-220,,Specified
-NFR-PERF-02,plan §14,QS-02,SN-24,UC-01,engine.alerts;ui.live_window,TC-221,,Specified
-NFR-PERF-03,plan §7,QS-03,SN-12,UC-08,shiny:live,TC-222,,Specified
-NFR-PERF-04,plan §14,QS-04,SN-22,UC-13,quarto:paper,TC-223,,Specified
+MONITORING,brief p.1 objective 1,MONITORING-1 to MONITORING-6,SN-01,UC-01,capture;storage.db;ui.live_window,TEST-MONITORING-1;TEST-MONITORING-2;TEST-MONITORING-3;TEST-MONITORING-4;TEST-SAFETY-1;TEST-SAFETY-3,,Specified
+DROWSINESS,brief p.1 objective 2,DROWSINESS-1 to DROWSINESS-7,SN-01;SN-61,UC-01;UC-02,vision.face;vision.features;engine.detectors;R:calibrate;R:train,TEST-DROWSINESS-1;TEST-DROWSINESS-2;TEST-DROWSINESS-3;TEST-DROWSINESS-4;TEST-DROWSINESS-5;TEST-DROWSINESS-6;TEST-DROWSINESS-7,H1,Specified
+DISTRACTION,brief p.1 objective 3,DISTRACTION-1 to DISTRACTION-5,SN-01,UC-01;UC-02,vision.face;vision.features;engine.detectors;R:calibrate,TEST-DISTRACTION-1;TEST-DISTRACTION-2;TEST-DISTRACTION-3;TEST-DISTRACTION-4;TEST-DISTRACTION-5,,Specified
+PHONE,brief p.1 objective 4,PHONE-1 to PHONE-3,SN-01,UC-01,vision.objects;vision.hands;vision.features;engine.detectors;R:train,TEST-PHONE-1;TEST-PHONE-2,H4,Specified
+EATING,brief p.1 objective 5,EATING-1 to EATING-3,SN-01,UC-01,vision.objects;vision.hands;vision.features;engine.detectors;R:train,TEST-EATING-1;TEST-EATING-2,H4,Specified
+DRINKING,brief p.1 objective 5,DRINKING-1 to DRINKING-3,SN-01,UC-01,vision.objects;vision.hands;vision.features;engine.detectors;R:train,TEST-DRINKING-1,H4,Specified
+CLASSIFY,brief p.2 objective 6,CLASSIFY-1 to CLASSIFY-5,SN-01,UC-01,engine.hmm_filter;engine.events;R:train,TEST-CLASSIFY-1;TEST-CLASSIFY-2;TEST-CLASSIFY-3;TEST-CLASSIFY-4;TEST-CLASSIFY-5;TEST-PYTHON-R-MATCH-1,,Specified
+SCREEN-WARNING,brief p.2 objective 7,SCREEN-WARNING-1 to SCREEN-WARNING-4,SN-02;SN-35,UC-01,engine.alerts;ui.live_window,TEST-SCREEN-WARNING-1;TEST-SCREEN-WARNING-2,,Specified
+SOUND-ALERT,brief p.1-2,SOUND-ALERT-1 to SOUND-ALERT-2,SN-02,UC-01,engine.alerts,TEST-SOUND-ALERT-1,,Specified
+EVENT-LOG,brief p.2 objective 8 and table,EVENT-LOG-1 to EVENT-LOG-7,SN-03,UC-01;UC-12,storage.db;storage.export;schema.sql,TEST-EVENT-LOG-1;TEST-EVENT-LOG-2;TEST-EVENT-LOG-3;TEST-EVENT-LOG-4;TEST-EVENT-LOG-5;TEST-EVENT-LOG-6,,Specified
+ANALYSIS,brief p.2 expected analysis,ANALYSIS-1 to ANALYSIS-7,SN-04;SN-22,UC-13,R:ingest;R:analytics;quarto:paper,TEST-ANALYSIS-1;TEST-ANALYSIS-2;TEST-ANALYSIS-3;TEST-ANALYSIS-4;TEST-ANALYSIS-5;TEST-ANALYSIS-6;TEST-BLACK-BOX-2,,Specified
+ACCURACY,brief p.3,ACCURACY-1 to ACCURACY-3,SN-05;SN-06,UC-13,R:evaluate,TEST-ACCURACY-1;TEST-ACCURACY-2;TEST-ACCURACY-3,H1;H4,Specified
+DASHBOARD,brief p.3 optional,DASHBOARD-1 to DASHBOARD-3,SN-12,UC-08,shiny:live;storage.db,TEST-DASHBOARD-1;TEST-DASHBOARD-2,,Specified
+CONDITIONS,brief p.3 notes,CONDITIONS-1 to CONDITIONS-2,SN-10,UC-03,study.runner;R:evaluate,TEST-CONDITIONS-1;TEST-CONDITIONS-2,H4,Specified
+SAFETY,brief p.1 and p.3,SAFETY-1 to SAFETY-3,SN-11;SN-31;SN-34,UC-01,ui.live_window;capture,TEST-SAFETY-1;TEST-SAFETY-2;TEST-SAFETY-3,,Specified
+STAT-MODELS,plan P1,STAT-MODELS-1 to STAT-MODELS-5,SN-07;SN-20;SN-23,UC-01;UC-07,engine.params;R:train;R:export_params,TEST-STAT-MODELS-1;TEST-STAT-MODELS-2;TEST-STAT-MODELS-3;TEST-EXPERIMENT-4,H1,Specified
+CONFIDENCE,plan P2,CONFIDENCE-1 to CONFIDENCE-3,SN-06;SN-60,UC-07;UC-13,engine.detectors;R:train;R:evaluate,TEST-CONFIDENCE-1;TEST-CONFIDENCE-2,,Specified
+FATIGUE-STUDY,plan P3,FATIGUE-STUDY-1 to FATIGUE-STUDY-4,SN-07,UC-04;UC-05,study.fatigue;study.pvt;R:fatigue,TEST-FATIGUE-STUDY-1;TEST-FATIGUE-STUDY-2;TEST-FATIGUE-STUDY-3,H2;H3,Specified
+EXPERIMENT,plan P4,EXPERIMENT-1 to EXPERIMENT-4,SN-06;SN-40;SN-41,UC-03;UC-06,study.runner;study.annotation;R:evaluate,TEST-EXPERIMENT-1;TEST-EXPERIMENT-2;TEST-EXPERIMENT-3;TEST-EXPERIMENT-4,H1;H2;H3;H4,Specified
+SIMULATOR,plan P5,SIMULATOR-1 to SIMULATOR-3,SN-21;SN-25,UC-13,R:simulate;R:power,TEST-SIMULATOR-1;TEST-SIMULATOR-2;TEST-SIMULATOR-3;TEST-SIMULATOR-4,H1,Specified
+CALIBRATION,plan P6,CALIBRATION-1 to CALIBRATION-3,SN-23;SN-60,UC-02,study.calibration;R:calibrate,TEST-CALIBRATION-1;TEST-CALIBRATION-2,H1,Specified
+BLACK-BOX,plan P7,BLACK-BOX-1 to BLACK-BOX-3,SN-09,UC-09;UC-11,ui.blackbox;shiny:blackbox;quarto:trip_report,TEST-BLACK-BOX-1;TEST-BLACK-BOX-2,,Specified
+CHALLENGE,plan P8,CHALLENGE-1 to CHALLENGE-3,SN-08,UC-10,study.challenge;R:challenge,TEST-CHALLENGE-1;TEST-CHALLENGE-2;TEST-CHALLENGE-3,,Specified
+SPEED-FPS,plan §14,QS-01;QS-14,SN-24,UC-01,live pipeline,TEST-SPEED-1,,Specified
+SPEED-ALERT,plan §14,QS-02,SN-24,UC-01,engine.alerts;ui.live_window,TEST-SPEED-2,,Specified
+SPEED-DASHBOARD,plan §7,QS-03,SN-12,UC-08,shiny:live,TEST-SPEED-3,,Specified
+SPEED-REPORT,plan §14,QS-04,SN-22,UC-13,quarto:paper,TEST-SPEED-4,,Specified

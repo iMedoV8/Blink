@@ -16,6 +16,7 @@ command -v npx >/dev/null || { echo "npx not found (install Node.js)" >&2; exit 
 
 FILES=(
   README.md
+  PROJECT_SUMMARY.md
   00-open-questions.md
   01-initiation/01-project-charter.md
   01-initiation/02-vision-and-scope.md
@@ -56,6 +57,11 @@ FILES=(
   07-delivery/36-coding-standards.md
   07-delivery/37-release-and-deployment-plan.md
   07-delivery/38-demo-plan.md
+  08-implementation/40-implementation-guide.md
+  08-implementation/41-vision-lead.md
+  08-implementation/42-app-lead.md
+  08-implementation/43-statistics-lead.md
+  08-implementation/44-research-lead.md
   decisions.md
   glossary.md
 )

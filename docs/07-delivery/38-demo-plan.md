@@ -68,7 +68,7 @@ Results shown in the Science scene are whatever the study found, including null 
 | Camera fails | Replay mode (labelled), then continue with the Science scene |
 | Poor lighting | Turn on the desk lamp; recalibrate; if still poor, replay mode |
 | A behaviour is missed live | Say so honestly; show the study's rate for that behaviour (that is the point of the evaluation) |
-| Blink Lab freezes | Restart it (live app unaffected, F13.3); show the paper's figures meanwhile |
+| Blink Lab freezes | Restart it (live app unaffected, DASHBOARD-3); show the paper's figures meanwhile |
 | Running late | Skip the reproducibility scene |
 
 ## 6. Likely questions and where the answers are
@@ -82,4 +82,4 @@ Results shown in the Science scene are whatever the study found, including null 
 | Why not deep learning end-to-end? | Small data, interpretability, exportable parameters (D-002), and the course is statistics | ADR-011, ADR-015 |
 | Where is R used? | Every estimate and every statistic; Python only measures and applies R's parameters | D-002 |
 | Privacy? | No frames stored by default; pseudonyms; offline; deletion schedule | DMP; Threat Model |
-| Does it work while driving? | It is not designed or allowed for that | Q02 |
+| Does it work while driving? | It is not designed or allowed for that | SAFETY |

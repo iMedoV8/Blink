@@ -72,7 +72,7 @@
 
 | Target ID | Why this change can affect it | Benchmark or measurement | Baseline | Budget |
 |---|---|---|---|---|
-| [e.g. NFR-PERF-03] | [reason] | [name] | [number, or "to measure first"] | [number] |
+| [e.g. SPEED-DASHBOARD] | [reason] | [name] | [number, or "to measure first"] | [number] |
 
 ## Test levels used
 

@@ -33,7 +33,7 @@ This document fixes **what each screen contains and how users move between them*
 
 **Principles:**
 1. **Evidence over verdicts.** Show the probability bars and the reason, not only a label.
-2. **Calm by default.** Escalate once; no repeated beeping (F08.3); never flash faster than 3 Hz (Q02.3).
+2. **Calm by default.** Escalate once; no repeated beeping (SCREEN-WARNING-3); never flash faster than 3 Hz (SAFETY-3).
 3. **Colour is never the only signal.** Every state has a text label and an icon shape as well as a colour.
 4. **Honest states.** `Unknown` and `UNCALIBRATED` are shown plainly, never hidden.
 5. **Participant-facing text** lives in `ui/strings.py` for translation (OQ-11).
@@ -42,17 +42,17 @@ This document fixes **what each screen contains and how users move between them*
 
 | ID | Screen | App | Users | Requirements | UC |
 |---|---|---|---|---|---|
-| S-01 | Session setup | Blink Live | Operator | F01.2 | UC-01 |
-| S-02 | Live monitor | Blink Live | Operator, participant, professor | F01.6, F07, F08, F13 | UC-01 |
-| S-03 | Calibration wizard | Blink Live | Participant | X06 | UC-02 |
-| S-04 | Study runner (staged block) | Blink Live | Operator, participant | X04.1 | UC-03 |
-| S-05 | Fatigue block | Blink Live | Participant, operator | X03.1, X03.2 | UC-04 |
-| S-06 | PVT-B | Blink Live | Participant | X03.3 | UC-05 |
-| S-07 | Annotation form | Blink Live | Annotator | X04.2 | UC-06 |
-| S-08 | Black Box | Blink Live + Blink Lab | Operator, professor | X07 | UC-09 |
-| S-09 | Challenge Mode | Blink Live + Blink Lab | Professor, operator | X08 | UC-10 |
-| S-10 | Settings / about | Blink Live | Operator | Q02.2 | — |
-| L-01…L-07 | Blink Lab tabs: Live, Sessions, Black Box, Model Lab, Fatigue Study, Simulator, Challenge | Shiny | All | F11–F13, X02–X08 | UC-08, UC-13 |
+| S-01 | Session setup | Blink Live | Operator | MONITORING-2 | UC-01 |
+| S-02 | Live monitor | Blink Live | Operator, participant, professor | MONITORING-6, CLASSIFY, SCREEN-WARNING, DASHBOARD | UC-01 |
+| S-03 | Calibration wizard | Blink Live | Participant | CALIBRATION | UC-02 |
+| S-04 | Study runner (staged block) | Blink Live | Operator, participant | EXPERIMENT-1 | UC-03 |
+| S-05 | Fatigue block | Blink Live | Participant, operator | FATIGUE-STUDY-1, FATIGUE-STUDY-2 | UC-04 |
+| S-06 | PVT-B | Blink Live | Participant | FATIGUE-STUDY-3 | UC-05 |
+| S-07 | Annotation form | Blink Live | Annotator | EXPERIMENT-2 | UC-06 |
+| S-08 | Black Box | Blink Live + Blink Lab | Operator, professor | BLACK-BOX | UC-09 |
+| S-09 | Challenge Mode | Blink Live + Blink Lab | Professor, operator | CHALLENGE | UC-10 |
+| S-10 | Settings / about | Blink Live | Operator | SAFETY-2 | — |
+| L-01…L-07 | Blink Lab tabs: Live, Sessions, Black Box, Model Lab, Fatigue Study, Simulator, Challenge | Shiny | All | ANALYSIS, ACCURACY, DASHBOARD, CONFIDENCE, FATIGUE-STUDY, EXPERIMENT, SIMULATOR, CALIBRATION, BLACK-BOX, CHALLENGE | UC-08, UC-13 |
 
 ## 4. Navigation
 
@@ -103,7 +103,7 @@ The study order (PVT pre → calibration → staged → fatigue → PVT post) is
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-- The state card shows the primary state: label, icon shape, colour, and a one-line reason (F08.2).
+- The state card shows the primary state: label, icon shape, colour, and a one-line reason (SCREEN-WARNING-2).
 - `Unknown` shows a grey card: "Face not visible".
 - `UNCALIBRATED` shows a yellow banner across the top.
 - Clicking an event (▸) opens the Black Box.
@@ -192,7 +192,7 @@ State colours and icon shapes are defined in `DESIGN.md`. Requirements: colour-b
 
 - Text ≥ 18 px for state labels in the live monitor; ≥ 32 px in the participant-facing prompts.
 - Keyboard operation for all operator actions; shortcuts in the annotation form.
-- Sound volume moderate and adjustable; mute always available (F09.1).
+- Sound volume moderate and adjustable; mute always available (SOUND-ALERT-1).
 - No flashing above 3 Hz anywhere (photosensitivity).
 - Plain-language prompts; translations through `ui/strings.py`.
 

@@ -51,29 +51,29 @@ Brief requirements (all mandatory):
 
 | ID | Feature |
 |---|---|
-| F01 | Live monitoring from the laptop webcam |
-| F02 | Drowsiness: eye closure, blinking (EAR) |
-| F03 | Distraction: head orientation, looking away |
-| F04 | Phone use |
-| F05, F06 | Eating, drinking |
-| F07 | Six-state classification |
-| F08, F09 | On-screen warning; optional sound |
-| F10 | Structured event logging (brief's 7 columns) |
-| F11, F12 | Statistical analysis; accuracy metrics |
-| F13 | Live dashboard |
+| MONITORING | Live monitoring from the laptop webcam |
+| DROWSINESS | Drowsiness: eye closure, blinking (EAR) |
+| DISTRACTION | Distraction: head orientation, looking away |
+| PHONE | Phone use |
+| EATING, DRINKING | Eating, drinking |
+| CLASSIFY | Six-state classification |
+| SCREEN-WARNING, SOUND-ALERT | On-screen warning; optional sound |
+| EVENT-LOG | Structured event logging (brief's 7 columns) |
+| ANALYSIS, ACCURACY | Statistical analysis; accuracy metrics |
+| DASHBOARD | Live dashboard |
 
 Our additions, the "stand out" features (the 8 pillars of `PROJECT_PLAN.md` §1):
 
 | ID | Feature |
 |---|---|
-| X01 | Statistically trained detectors (GMM, Mahalanobis, CUSUM, classifier, HMM) |
-| X02 | Calibrated confidence |
-| X03 | Real-fatigue validation study (KSS, PVT, monotonous drive) |
-| X04 | Pre-registered staged experiment with held-out participants |
-| X05 | Monte-Carlo simulator and power analysis |
-| X06 | Personal calibration wizard |
-| X07 | Black Box incident replay and per-trip report |
-| X08 | Professor Challenge Mode with a live Bayesian posterior |
+| STAT-MODELS | Statistically trained detectors (GMM, Mahalanobis, CUSUM, classifier, HMM) |
+| CONFIDENCE | Calibrated confidence |
+| FATIGUE-STUDY | Real-fatigue validation study (KSS, PVT, monotonous drive) |
+| EXPERIMENT | Pre-registered staged experiment with held-out participants |
+| SIMULATOR | Monte-Carlo simulator and power analysis |
+| CALIBRATION | Personal calibration wizard |
+| BLACK-BOX | Black Box incident replay and per-trip report |
+| CHALLENGE | Professor Challenge Mode with a live Bayesian posterior |
 
 ### 2.3 Assumptions and dependencies
 
@@ -96,7 +96,7 @@ Our additions, the "stand out" features (the 8 pillars of `PROJECT_PLAN.md` §1)
 
 ### 3.2 Limitations and exclusions
 
-- Not a safety device; never used while driving (brief, Q02).
+- Not a safety device; never used while driving (brief, SAFETY).
 - No real roads, no crash prediction, no medical diagnosis.
 - Eating and drinking detection is attempted "where visually observable" (brief); failures are reported.
 - Results from a small volunteer sample do not generalise to all drivers; the paper says so.

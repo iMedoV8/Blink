@@ -28,48 +28,48 @@ The RTM shows, for every requirement, where it comes from (backward) and what de
 
 | Req | Source (brief) | SRS sub-requirements | Stakeholder needs | Use cases | Design elements (SDD modules) | Test cases | Hypothesis | Status |
 |---|---|---|---|---|---|---|---|---|
-| F01 | p.1 objective 1 | F01.1–F01.6 | SN-01 | UC-01 | `capture`, `storage.db`, `ui.live_window` | TC-001–TC-004, TC-120, TC-122 | — | Specified |
-| F02 | p.1 objective 2 | F02.1–F02.7 | SN-01, SN-61 | UC-01, UC-02 | `vision.face`, `vision.features`, `engine.detectors`; R `calibrate`, `train` | TC-010–TC-016 | H1 | Specified |
-| F03 | p.1 objective 3 | F03.1–F03.5 | SN-01 | UC-01, UC-02 | `vision.face`, `vision.features`, `engine.detectors`; R `calibrate` | TC-020–TC-024 | — | Specified |
-| F04 | p.1 objective 4 | F04.1–F04.3 | SN-01 | UC-01 | `vision.objects`, `vision.hands`, `vision.features`, `engine.detectors`; R `train` | TC-030, TC-031 | H4 | Specified |
-| F05 | p.1 objective 5 | F05.1–F05.3 | SN-01 | UC-01 | `vision.objects`, `vision.hands`, `vision.features`, `engine.detectors`; R `train` | TC-040, TC-042 | H4 | Specified |
-| F06 | p.1 objective 5 | F06.1–F06.3 | SN-01 | UC-01 | `vision.objects`, `vision.hands`, `vision.features`, `engine.detectors`; R `train` | TC-041 | H4 | Specified |
-| F07 | p.2 objective 6 | F07.1–F07.5 | SN-01 | UC-01 | `engine.hmm_filter`, `engine.events`; R `train` | TC-050–TC-054, TC-210 | — | Specified |
-| F08 | p.2 objective 7 | F08.1–F08.4 | SN-02, SN-35 | UC-01 | `engine.alerts`, `ui.live_window` | TC-060, TC-061 | — | Specified |
-| F09 | p.1–2 | F09.1–F09.2 | SN-02 | UC-01 | `engine.alerts` | TC-062 | — | Specified |
-| F10 | p.2 objective 8 + table | F10.1–F10.7 | SN-03 | UC-01, UC-12 | `storage.db`, `storage.export`, `schema.sql` | TC-070–TC-075 | — | Specified |
-| F11 | p.2 Expected Analysis | F11.1–F11.7 | SN-04, SN-22 | UC-13 | R `ingest`, `analytics`; Quarto `paper` | TC-080–TC-085, TC-191 | — | Specified |
-| F12 | p.3 | F12.1–F12.3 | SN-05, SN-06 | UC-13 | R `evaluate` | TC-090–TC-092 | H1, H4 | Specified |
-| F13 | p.3 (optional) | F13.1–F13.3 | SN-12 | UC-08 | Shiny `live`; `storage.db` | TC-100, TC-102 | — | Specified |
-| Q01 | p.3 notes | Q01.1–Q01.2 | SN-10 | UC-03 | `study.runner`; R `evaluate` | TC-110, TC-111 | H4 | Specified |
-| Q02 | p.1, p.3 | Q02.1–Q02.3 | SN-11, SN-31, SN-34 | UC-01 | `ui.live_window`, `capture` | TC-120–TC-122 | — | Specified |
-| X01 | Plan §1 P1 | X01.1–X01.5 | SN-07, SN-20, SN-23 | UC-01, UC-07 | `engine.params`; R `train`, `export_params` | TC-130–TC-132, TC-163 | H1 | Specified |
-| X02 | Plan §1 P2 | X02.1–X02.3 | SN-06, SN-60 | UC-07, UC-13 | `engine.detectors`; R `train`, `evaluate` | TC-140, TC-141 | — | Specified |
-| X03 | Plan §1 P3 | X03.1–X03.4 | SN-07 | UC-04, UC-05 | `study.fatigue`, `study.pvt`; R `fatigue` | TC-150–TC-152 | H2, H3 | Specified |
-| X04 | Plan §1 P4 | X04.1–X04.4 | SN-06, SN-40, SN-41 | UC-03, UC-06 | `study.runner`, `study.annotation`; R `evaluate` | TC-160–TC-163 | H1–H4 | Specified |
-| X05 | Plan §1 P5 | X05.1–X05.3 | SN-21, SN-25 | UC-13 | R `simulate`, `power` | TC-170–TC-173 | H1 (power) | Specified |
-| X06 | Plan §1 P6 | X06.1–X06.3 | SN-23, SN-60 | UC-02 | `study.calibration`; R `calibrate` | TC-180, TC-181 | H1 | Specified |
-| X07 | Plan §1 P7 | X07.1–X07.3 | SN-09 | UC-09, UC-11 | `ui.blackbox`; Shiny `blackbox`; Quarto `trip_report` | TC-190, TC-191 | — | Specified |
-| X08 | Plan §1 P8 | X08.1–X08.3 | SN-08 | UC-10 | `study.challenge`; R `challenge` | TC-200–TC-202 | — | Specified |
-| NFR-PERF-01 | Plan §14 | QS-01, QS-14 | SN-24 | UC-01 | whole live pipeline | TC-220 | — | Specified |
-| NFR-PERF-02 | Plan §14 | QS-02 | SN-24 | UC-01 | `engine.alerts`, `ui.live_window` | TC-221 | — | Specified |
-| NFR-PERF-03 | Plan §7 | QS-03 | SN-12 | UC-08 | Shiny `live` | TC-222 | — | Specified |
-| NFR-PERF-04 | Plan §14 | QS-04 | SN-22 | UC-13 | Quarto `paper` | TC-223 | — | Specified |
+| MONITORING | p.1 objective 1 | MONITORING-1 to MONITORING-6 | SN-01 | UC-01 | `capture`, `storage.db`, `ui.live_window` | TEST-MONITORING-1 to TEST-MONITORING-4, TEST-SAFETY-1, TEST-SAFETY-3 | — | Specified |
+| DROWSINESS | p.1 objective 2 | DROWSINESS-1 to DROWSINESS-7 | SN-01, SN-61 | UC-01, UC-02 | `vision.face`, `vision.features`, `engine.detectors`; R `calibrate`, `train` | TEST-DROWSINESS-1 to TEST-DROWSINESS-7 | H1 | Specified |
+| DISTRACTION | p.1 objective 3 | DISTRACTION-1 to DISTRACTION-5 | SN-01 | UC-01, UC-02 | `vision.face`, `vision.features`, `engine.detectors`; R `calibrate` | TEST-DISTRACTION-1 to TEST-DISTRACTION-5 | — | Specified |
+| PHONE | p.1 objective 4 | PHONE-1 to PHONE-3 | SN-01 | UC-01 | `vision.objects`, `vision.hands`, `vision.features`, `engine.detectors`; R `train` | TEST-PHONE-1, TEST-PHONE-2 | H4 | Specified |
+| EATING | p.1 objective 5 | EATING-1 to EATING-3 | SN-01 | UC-01 | `vision.objects`, `vision.hands`, `vision.features`, `engine.detectors`; R `train` | TEST-EATING-1, TEST-EATING-2 | H4 | Specified |
+| DRINKING | p.1 objective 5 | DRINKING-1 to DRINKING-3 | SN-01 | UC-01 | `vision.objects`, `vision.hands`, `vision.features`, `engine.detectors`; R `train` | TEST-DRINKING-1 | H4 | Specified |
+| CLASSIFY | p.2 objective 6 | CLASSIFY-1 to CLASSIFY-5 | SN-01 | UC-01 | `engine.hmm_filter`, `engine.events`; R `train` | TEST-CLASSIFY-1 to TEST-CLASSIFY-5, TEST-PYTHON-R-MATCH-1 | — | Specified |
+| SCREEN-WARNING | p.2 objective 7 | SCREEN-WARNING-1 to SCREEN-WARNING-4 | SN-02, SN-35 | UC-01 | `engine.alerts`, `ui.live_window` | TEST-SCREEN-WARNING-1, TEST-SCREEN-WARNING-2 | — | Specified |
+| SOUND-ALERT | p.1–2 | SOUND-ALERT-1 to SOUND-ALERT-2 | SN-02 | UC-01 | `engine.alerts` | TEST-SOUND-ALERT-1 | — | Specified |
+| EVENT-LOG | p.2 objective 8 + table | EVENT-LOG-1 to EVENT-LOG-7 | SN-03 | UC-01, UC-12 | `storage.db`, `storage.export`, `schema.sql` | TEST-EVENT-LOG-1 to TEST-EVENT-LOG-6 | — | Specified |
+| ANALYSIS | p.2 Expected Analysis | ANALYSIS-1 to ANALYSIS-7 | SN-04, SN-22 | UC-13 | R `ingest`, `analytics`; Quarto `paper` | TEST-ANALYSIS-1 to TEST-ANALYSIS-6, TEST-BLACK-BOX-2 | — | Specified |
+| ACCURACY | p.3 | ACCURACY-1 to ACCURACY-3 | SN-05, SN-06 | UC-13 | R `evaluate` | TEST-ACCURACY-1 to TEST-ACCURACY-3 | H1, H4 | Specified |
+| DASHBOARD | p.3 (optional) | DASHBOARD-1 to DASHBOARD-3 | SN-12 | UC-08 | Shiny `live`; `storage.db` | TEST-DASHBOARD-1, TEST-DASHBOARD-2 | — | Specified |
+| CONDITIONS | p.3 notes | CONDITIONS-1 to CONDITIONS-2 | SN-10 | UC-03 | `study.runner`; R `evaluate` | TEST-CONDITIONS-1, TEST-CONDITIONS-2 | H4 | Specified |
+| SAFETY | p.1, p.3 | SAFETY-1 to SAFETY-3 | SN-11, SN-31, SN-34 | UC-01 | `ui.live_window`, `capture` | TEST-SAFETY-1 to TEST-SAFETY-3 | — | Specified |
+| STAT-MODELS | Plan §1 P1 | STAT-MODELS-1 to STAT-MODELS-5 | SN-07, SN-20, SN-23 | UC-01, UC-07 | `engine.params`; R `train`, `export_params` | TEST-STAT-MODELS-1 to TEST-STAT-MODELS-3, TEST-EXPERIMENT-4 | H1 | Specified |
+| CONFIDENCE | Plan §1 P2 | CONFIDENCE-1 to CONFIDENCE-3 | SN-06, SN-60 | UC-07, UC-13 | `engine.detectors`; R `train`, `evaluate` | TEST-CONFIDENCE-1, TEST-CONFIDENCE-2 | — | Specified |
+| FATIGUE-STUDY | Plan §1 P3 | FATIGUE-STUDY-1 to FATIGUE-STUDY-4 | SN-07 | UC-04, UC-05 | `study.fatigue`, `study.pvt`; R `fatigue` | TEST-FATIGUE-STUDY-1 to TEST-FATIGUE-STUDY-3 | H2, H3 | Specified |
+| EXPERIMENT | Plan §1 P4 | EXPERIMENT-1 to EXPERIMENT-4 | SN-06, SN-40, SN-41 | UC-03, UC-06 | `study.runner`, `study.annotation`; R `evaluate` | TEST-EXPERIMENT-1 to TEST-EXPERIMENT-4 | H1–H4 | Specified |
+| SIMULATOR | Plan §1 P5 | SIMULATOR-1 to SIMULATOR-3 | SN-21, SN-25 | UC-13 | R `simulate`, `power` | TEST-SIMULATOR-1 to TEST-SIMULATOR-4 | H1 (power) | Specified |
+| CALIBRATION | Plan §1 P6 | CALIBRATION-1 to CALIBRATION-3 | SN-23, SN-60 | UC-02 | `study.calibration`; R `calibrate` | TEST-CALIBRATION-1, TEST-CALIBRATION-2 | H1 | Specified |
+| BLACK-BOX | Plan §1 P7 | BLACK-BOX-1 to BLACK-BOX-3 | SN-09 | UC-09, UC-11 | `ui.blackbox`; Shiny `blackbox`; Quarto `trip_report` | TEST-BLACK-BOX-1, TEST-BLACK-BOX-2 | — | Specified |
+| CHALLENGE | Plan §1 P8 | CHALLENGE-1 to CHALLENGE-3 | SN-08 | UC-10 | `study.challenge`; R `challenge` | TEST-CHALLENGE-1 to TEST-CHALLENGE-3 | — | Specified |
+| SPEED-FPS | Plan §14 | QS-01, QS-14 | SN-24 | UC-01 | whole live pipeline | TEST-SPEED-1 | — | Specified |
+| SPEED-ALERT | Plan §14 | QS-02 | SN-24 | UC-01 | `engine.alerts`, `ui.live_window` | TEST-SPEED-2 | — | Specified |
+| SPEED-DASHBOARD | Plan §7 | QS-03 | SN-12 | UC-08 | Shiny `live` | TEST-SPEED-3 | — | Specified |
+| SPEED-REPORT | Plan §14 | QS-04 | SN-22 | UC-13 | Quarto `paper` | TEST-SPEED-4 | — | Specified |
 
 ## 3. Hypotheses → requirements (backward)
 
 | Hypothesis | Requirements it depends on |
 |---|---|
-| H1 Personal thresholds reduce false drowsiness alerts without significant loss of recall | F02, F12, X01, X04, X05, X06 |
-| H2 PERCLOS correlates with KSS within participants | F02, X03 |
-| H3 More detected drowsy time goes with larger PVT slowdown | F02, F07, X03 |
-| H4 (exploratory) Accuracy drops in dim light and with glasses | F04–F06, F12, Q01, X04 |
+| H1 Personal thresholds reduce false drowsiness alerts without significant loss of recall | DROWSINESS, ACCURACY, STAT-MODELS, EXPERIMENT, SIMULATOR, CALIBRATION |
+| H2 PERCLOS correlates with KSS within participants | DROWSINESS, FATIGUE-STUDY |
+| H3 More detected drowsy time goes with larger PVT slowdown | DROWSINESS, CLASSIFY, FATIGUE-STUDY |
+| H4 (exploratory) Accuracy drops in dim light and with glasses | PHONE, EATING, DRINKING, ACCURACY, CONDITIONS, EXPERIMENT |
 
 ## 4. Coverage summary
 
 | Group | IDs | With a use case | With a design element | With test cases |
 |---|---|---|---|---|
-| Brief (F, Q) | 15 | 15 | 15 | 15 |
-| Additions (X) | 8 | 8 | 8 | 8 |
-| Performance (NFR-PERF) | 4 | 4 | 4 | 4 |
+| From the brief | 15 | 15 | 15 | 15 |
+| Our extra features | 8 | 8 | 8 | 8 |
+| Speed targets (SPEED-…) | 4 | 4 | 4 | 4 |
 | **Total** | **27** | **27** | **27** | **27** |

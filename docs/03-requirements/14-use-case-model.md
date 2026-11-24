@@ -93,19 +93,19 @@ flowchart LR
 
 | ID | Name | Primary actor | Goal | Requirements |
 |---|---|---|---|---|
-| UC-01 | Run a monitoring session | Operator | Monitor a participant live and log everything | F01–F10, F13.3, X01 |
-| UC-02 | Calibrate a driver | Participant | Personal baseline for eyes and head | X06, F02.4, F03.3 |
-| UC-03 | Run the staged trial block | Operator | Labelled trials in Latin-square order | X04, Q01 |
-| UC-04 | Run the fatigue block | Operator | Monitor during a monotonous drive with KSS ratings | X03 |
-| UC-05 | Take the PVT-B | Participant | Reaction-time measure of fatigue | X03 |
-| UC-06 | Annotate trials | Annotator | Ground-truth labels | X04 |
-| UC-07 | Train models and export params | Statistician | `params_vN.json` from Group T | X01, X02, X06 |
-| UC-08 | Watch the live dashboard | Professor | See state and history live | F13 |
-| UC-09 | Investigate an incident | Operator | See why an alert fired | X07 |
-| UC-10 | Run Challenge Mode | Professor | Test the system and see it scored | X08 |
-| UC-11 | Generate a trip report | Statistician | A report for one session | X07 |
-| UC-12 | Export the brief table | Operator | The brief's 7-column CSV | F10 |
-| UC-13 | Run the study analysis | Statistician | Results for F11, F12, H1–H4 | F11, F12, X02–X05 |
+| UC-01 | Run a monitoring session | Operator | Monitor a participant live and log everything | MONITORING, DROWSINESS, DISTRACTION, PHONE, EATING, DRINKING, CLASSIFY, SCREEN-WARNING, SOUND-ALERT, EVENT-LOG, DASHBOARD-3, STAT-MODELS |
+| UC-02 | Calibrate a driver | Participant | Personal baseline for eyes and head | CALIBRATION, DROWSINESS-4, DISTRACTION-3 |
+| UC-03 | Run the staged trial block | Operator | Labelled trials in Latin-square order | EXPERIMENT, CONDITIONS |
+| UC-04 | Run the fatigue block | Operator | Monitor during a monotonous drive with KSS ratings | FATIGUE-STUDY |
+| UC-05 | Take the PVT-B | Participant | Reaction-time measure of fatigue | FATIGUE-STUDY |
+| UC-06 | Annotate trials | Annotator | Ground-truth labels | EXPERIMENT |
+| UC-07 | Train models and export params | Statistician | `params_vN.json` from Group T | STAT-MODELS, CONFIDENCE, CALIBRATION |
+| UC-08 | Watch the live dashboard | Professor | See state and history live | DASHBOARD |
+| UC-09 | Investigate an incident | Operator | See why an alert fired | BLACK-BOX |
+| UC-10 | Run Challenge Mode | Professor | Test the system and see it scored | CHALLENGE |
+| UC-11 | Generate a trip report | Statistician | A report for one session | BLACK-BOX |
+| UC-12 | Export the brief table | Operator | The brief's 7-column CSV | EVENT-LOG |
+| UC-13 | Run the study analysis | Statistician | Results for ANALYSIS, ACCURACY, H1–H4 | ANALYSIS, ACCURACY, CONFIDENCE, FATIGUE-STUDY, EXPERIMENT, SIMULATOR |
 
 ## 4. Fully dressed use cases
 
@@ -131,13 +131,13 @@ flowchart LR
 
 **Extensions:**
 - 2a. Params file missing or invalid: the system enters UNCALIBRATED mode, shows a banner, and records it on the session.
-- 3a. Camera unavailable: the system shows "Camera not available", offers retry and camera selection; no crash (F01.4).
-- 4a. Face not visible: the state shows Unknown; measures are NULL; time is not valid (F07.2).
+- 3a. Camera unavailable: the system shows "Camera not available", offers retry and camera selection; no crash (MONITORING-4).
+- 4a. Face not visible: the state shows Unknown; measures are NULL; time is not valid (CLASSIFY-2).
 - 4b. Frame rate drops below target: the system logs the FPS; YOLO cadence is reduced per configuration.
 - 5a. The participant is not calibrated: the population threshold is used; the event records it.
 - *a. The app crashes: on restart, the last session is closed with its last observation time and open events flagged incomplete.
 
-**Special requirements:** NFR-PERF-01, NFR-PERF-02; no network use.
+**Special requirements:** SPEED-FPS, SPEED-ALERT; no network use.
 
 ### UC-02 Calibrate a driver
 
@@ -157,7 +157,7 @@ flowchart LR
 
 **Extensions:**
 - 2a. The face is lost for a step: the step repeats.
-- 4a. Quality insufficient: the system shows "Calibration insufficient", offers to repeat; if declined, it uses the population threshold and records it (X06.3).
+- 4a. Quality insufficient: the system shows "Calibration insufficient", offers to repeat; if declined, it uses the population threshold and records it (CALIBRATION-3).
 - 4b. R fails or is not installed: the system shows the error, keeps the population threshold, and logs it.
 
 ### UC-03 Run the staged trial block
@@ -255,7 +255,7 @@ flowchart LR
 2. Blink Lab polls the database every second and shows the current state, probabilities, warning status and the event history of the running session.
 3. If no session is running, it shows the last session's summary.
 
-**Extension:** the database is locked or missing: Blink Lab shows "No data" without crashing; the live app is unaffected (F13.3).
+**Extension:** the database is locked or missing: Blink Lab shows "No data" without crashing; the live app is unaffected (DASHBOARD-3).
 
 ### UC-09 Investigate an incident
 
@@ -281,7 +281,7 @@ flowchart LR
 ### UC-12 Export the brief table
 
 1. The operator chooses "Export brief CSV" for one or more sessions.
-2. The system writes the CSV from `brief_export` with the brief's columns (F10.3).
+2. The system writes the CSV from `brief_export` with the brief's columns (EVENT-LOG-3).
 
 ### UC-13 Run the study analysis
 

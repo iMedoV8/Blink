@@ -56,13 +56,13 @@ $$\mathrm{EAR} = \frac{\lVert p_2 - p_6\rVert + \lVert p_3 - p_5\rVert}{2\,\lVer
 - Commonly used indices: right eye (33, 160, 158, 133, 153, 144); left eye (362, 385, 387, 263, 373, 380).
 - Distances use 2D image coordinates in pixels; EAR is dimensionless.
 - `ear_avg` is the mean over visible eyes; `NULL` if neither eye is visible (visibility below the landmark quality floor in `policy`).
-- **Test:** TC-010 computes EAR on a fixture of hand-placed landmarks against a hand-computed value (tolerance 1e-9).
+- **Test:** TEST-DROWSINESS-1 computes EAR on a fixture of hand-placed landmarks against a hand-computed value (tolerance 1e-9).
 
 ### 2.2 Mouth Aspect Ratio
 
 $$\mathrm{MAR} = \frac{\lVert m_{13} - m_{14}\rVert}{\lVert m_{61} - m_{291}\rVert}$$
 
-This is inner-lip opening over mouth width (MediaPipe indices 13, 14, 61, 291). **Test:** TC-015.
+This is inner-lip opening over mouth width (MediaPipe indices 13, 14, 61, 291). **Test:** TEST-DROWSINESS-6.
 
 ### 2.3 Head pose
 
@@ -70,7 +70,7 @@ OpenCV `solvePnP` (iterative) matches six 2D landmarks to a generic 3D face mode
 - the six landmarks: nose tip 1, chin 152, right eye outer corner 33, left eye outer corner 263, right mouth corner 61, left mouth corner 291
 - the camera matrix: focal length equal to the image width, principal point at the image centre, no distortion
 
-The rotation vector is converted to Euler angles (yaw, pitch, roll) with the conventions in ICD §5. **Test:** TC-020 projects a synthetic 3D model at known angles to 2D, then recovers the angles within 2°.
+The rotation vector is converted to Euler angles (yaw, pitch, roll) with the conventions in ICD §5. **Test:** TEST-DISTRACTION-1 projects a synthetic 3D model at known angles to 2D, then recovers the angles within 2°.
 
 ### 2.4 Gaze ratio
 
@@ -78,7 +78,7 @@ The iris centre is the mean of the iris landmarks (468–472 for one eye, 473–
 
 $$g_x = \frac{(c - p_{\text{inner}})\cdot u}{\lVert p_{\text{outer}} - p_{\text{inner}}\rVert}, \quad u = \frac{p_{\text{outer}} - p_{\text{inner}}}{\lVert p_{\text{outer}} - p_{\text{inner}}\rVert}$$
 
-g_y is defined analogously between the upper- and lower-lid midpoints. The two eyes are averaged. **Test:** TC-021.
+g_y is defined analogously between the upper- and lower-lid midpoints. The two eyes are averaged. **Test:** TEST-DISTRACTION-2.
 
 ### 2.5 Hand and object geometry
 
@@ -87,11 +87,11 @@ g_y is defined analogously between the upper- and lower-lid midpoints. The two e
 - **Object–mouth distance:** from the object box centre to the mouth centre, divided by inter-ocular distance.
 - **Hand–object IoU:** intersection over union of the hand's landmark bounding box and the object box.
 
-**Test:** TC-030 with synthetic boxes and points.
+**Test:** TEST-PHONE-1 with synthetic boxes and points.
 
 ## 3. Level 1 — Eye evidence (R estimates, Python applies)
 
-### 3.1 Personal EAR mixture (X06)
+### 3.1 Personal EAR mixture (CALIBRATION)
 
 During calibration, EAR samples $e_1,\dots,e_n$ come from steps with the eyes open and closed. They are modelled as a two-component Gaussian mixture:
 
@@ -103,12 +103,12 @@ $$f(e) = \pi\,\phi(e;\mu_c,\sigma_c) + (1-\pi)\,\phi(e;\mu_o,\sigma_o), \quad \m
 $$\pi\,\phi(t;\mu_c,\sigma_c) = (1-\pi)\,\phi(t;\mu_o,\sigma_o),$$
 
   which reduces to a quadratic in $t$. If $\sigma_c=\sigma_o$ it is linear.
-- **Quality rating** (X06.3):
+- **Quality rating** (CALIBRATION-3):
   1. *Accepted* if valid n ≥ `n_min` (proposed 150 samples), ≥ 20 samples assigned to each component, and Ashman's $D = \sqrt{2}\,|\mu_o-\mu_c|/\sqrt{\sigma_o^2+\sigma_c^2} > 2$ (clean separation).
   2. Otherwise *insufficient*, and the population mixture is used.
 - **Population mixture:** the same fit on pooled Group T calibration samples, after standardising each person by their open-eye median, then mapped back. A simple pooled fit is the fallback, recorded.
 - **Exported:** `ear` = {closed_mu, closed_sd, open_mu, open_sd, closed_weight, threshold}.
-- **Tests:** TC-180 simulates mixtures with known parameters and requires recovery within 10% relative error for n = 300. TC-181 gives too few closed samples and requires "insufficient".
+- **Tests:** TEST-CALIBRATION-1 simulates mixtures with known parameters and requires recovery within 10% relative error for n = 300. TEST-CALIBRATION-2 gives too few closed samples and requires "insufficient".
 
 ### 3.2 Eye closure and PERCLOS (P80)
 
@@ -122,20 +122,20 @@ $$\mathrm{PERCLOS}_t = \frac{\sum_{s\in W_t} \text{closed}_s\,\Delta_s}{\sum_{s\
 - Frames without a visible eye are excluded from both sums.
 - PERCLOS is undefined (NULL) until the window holds at least 50% valid time.
 
-**Exported:** `perclos.window_s`, `perclos.closure_fraction`. **Test:** TC-012 uses synthetic EAR sequences with known closed fractions, including missing frames.
+**Exported:** `perclos.window_s`, `perclos.closure_fraction`. **Test:** TEST-DROWSINESS-3 uses synthetic EAR sequences with known closed fractions, including missing frames.
 
 ### 3.3 Blinks
 
 A blink is a maximal run of `closed` frames, with total duration in [`blink.min_ms`, `blink.max_ms`], followed by open frames. Longer runs are closure candidates, not blinks.
 - **Estimated:** `min_ms` and `max_ms` are the 1st and 99th percentiles of closed-run durations in the "blink normally" calibration step, pooled over Group T.
 - **Per window:** the blink rate per valid minute and the mean blink duration.
-- **Test:** TC-011.
+- **Test:** TEST-DROWSINESS-2.
 
 ### 3.4 Yawns
 
 A yawn is MAR above `mar_threshold` for at least `min_ms`.
 - **Estimated:** the threshold is chosen in R as the MAR value that best separates labelled yawns from speech and chewing in Group T data, by maximising Youden's J on the ROC curve. `min_ms` is the 5th percentile of labelled yawn durations.
-- **Test:** TC-015.
+- **Test:** TEST-DROWSINESS-6.
 
 ### 3.5 CUSUM on the EAR deficit
 
@@ -147,7 +147,7 @@ $$C_0 = 0, \qquad C_t = \max\bigl(0,\; C_{t-1} + z_t - k\bigr), \qquad \text{sig
 - **h** is chosen so the in-control Average Run Length is $\mathrm{ARL}_0$ samples, the false-alarm budget. The proposal is one false signal per hour of normal driving at 15 Hz, i.e. ARL₀ = 54,000.
 - **Autocorrelation:** EAR samples are autocorrelated, and blinks are frequent, legitimate excursions. So h is **calibrated by simulation**, not taken from independent-sample tables. Block-bootstrap Normal segments from Group T (block length ≈ 2 s), run the CUSUM, and search h by bisection until the mean run length matches ARL₀. The CUSUM statistic itself (not only its signal) is passed to the emission model as a feature.
 - **Exported:** `cusum` = {k, h, arl0_samples, sample_hz}.
-- **Test:** TC-172 requires that on simulated in-control AR(1) data, the h found gives a simulated ARL within ±10% of the target.
+- **Test:** TEST-SIMULATOR-3 requires that on simulated in-control AR(1) data, the h found gives a simulated ARL within ±10% of the target.
 
 ## 4. Level 1 — Head and gaze evidence
 
@@ -166,7 +166,7 @@ $$D_t^2 = (x_t-\mu)^\top \Sigma^{-1} (x_t-\mu), \qquad \text{look-away}_t = \mat
 - **Minimum duration:** a look-away becomes evidence for Distracted after it lasts longer than `min_ms`. This duration is chosen on Group T by maximising event-level F1 for Distracted subject to ≤ 1 false Distracted event per valid hour.
 - **Features** passed to Level 2: $D_t^2$ (log-transformed) and the current look-away run length.
 - **Exported:** `distraction` = {alpha, d2_threshold, min_ms}.
-- **Test:** TC-022 simulates in-control MVN data and requires a false look-away rate within the 99% binomial interval of α.
+- **Test:** TEST-DISTRACTION-3 simulates in-control MVN data and requires a false look-away rate within the 99% binomial interval of α.
 
 ### 4.3 Head-pose category (brief's Head_Pose)
 
@@ -179,7 +179,7 @@ With standardised components $z_{\text{yaw}} = (\text{yaw}-\mu_1)/\sqrt{\Sigma_{
 | $\lvert z_{\text{yaw}}\rvert > z_{\text{side}}$ and $z_{\text{pitch}} \ge -z_{\text{down}}$ | Side |
 | $\lvert z_{\text{yaw}}\rvert > z_{\text{side}}$ and $z_{\text{pitch}} < -z_{\text{down}}$ | Down/Side |
 
-The proposed cut-off is $z_{\text{side}} = z_{\text{down}} = \Phi^{-1}(0.995) = 2.58$. The event category is the most frequent category during the event. **Test:** TC-024.
+The proposed cut-off is $z_{\text{side}} = z_{\text{down}} = \Phi^{-1}(0.995) = 2.58$. The event category is the most frequent category during the event. **Test:** TEST-DISTRACTION-5.
 
 ## 5. Level 2 — Emission model
 
@@ -204,7 +204,7 @@ $$P(S=k \mid x) = \frac{\exp(\beta_{0k} + \beta_k^\top \tilde x)}{\sum_{j}\exp(\
 - **Selection:** λ by leave-one-participant-out cross-validation (LOPO-CV) on multiclass log-loss.
 - **Benchmark:** a random forest (`ranger`, 500 trees) under the same LOPO-CV. It is reported in the paper but not deployed unless OQ-16 decides otherwise.
 - **Exported:** `emission_model` = {features, scaling c and s, intercepts, coefficients (6 × p), class_priors}.
-- **Test:** TC-016 requires the Python `emission_probs()` to equal R's `predict(type = "probs")` on 1,000 random vectors (max abs diff < 1e-9).
+- **Test:** TEST-DROWSINESS-7 requires the Python `emission_probs()` to equal R's `predict(type = "probs")` on 1,000 random vectors (max abs diff < 1e-9).
 
 ## 6. Level 3 — HMM forward filter
 
@@ -226,9 +226,9 @@ From Group T labelled sequences resampled to the step rate:
 - Smooth with a Dirichlet(1) prior, $\hat a_{ij} = (n_{ij}+1)/(\sum_j n_{ij} + 6)$.
 - Check that the implied mean dwell time $1/(1-\hat a_{ii})$ steps matches the observed mean episode length per state. If they disagree by more than 25%, adjust the diagonal to the observed dwell time and renormalise. This is recorded.
 
-**Exported:** `hmm` = {step_ms, initial, transition}. **Test:** TC-210 requires that the Python `HmmFilter` and R's reference implementation agree within 1e-6 on simulated sequences, including missing steps (RULES §2).
+**Exported:** `hmm` = {step_ms, initial, transition}. **Test:** TEST-PYTHON-R-MATCH-1 requires that the Python `HmmFilter` and R's reference implementation agree within 1e-6 on simulated sequences, including missing steps (RULES §2).
 
-## 7. Level 4 — Probability calibration (X02)
+## 7. Level 4 — Probability calibration (CONFIDENCE)
 
 For each state k, the filtered posterior $\alpha_t(k)$ is mapped by a one-vs-rest calibration function $g_k$ fitted on Group T LOPO-CV predictions; the results are then renormalised:
 
@@ -242,7 +242,7 @@ $$\hat p_t(k) = \frac{g_k(\alpha_t(k))}{\sum_j g_j(\alpha_t(j))}$$
   - multiclass Brier score $\frac{1}{N}\sum_i\sum_k(\hat p_{ik} - y_{ik})^2$
   - reliability diagram with 5 equal-count bins and Wilson intervals per bin
   - expected calibration error (ECE)
-- **Test:** TC-140 checks that the Python calibration equals R's on a grid. TC-141 simulates perfectly calibrated scores and requires ECE near 0 and a Brier score matching the analytic value.
+- **Test:** TEST-CONFIDENCE-1 checks that the Python calibration equals R's on a grid. TEST-CONFIDENCE-2 simulates perfectly calibrated scores and requires ECE near 0 and a Brier score matching the analytic value.
 
 ## 8. Level 5 — Event segmentation
 
@@ -251,11 +251,11 @@ For each risky state k, an event:
 - **closes** when $\hat p_t(k) <$ `exit_prob` continuously for `min_gap_ms`
 - has `exit_prob` < `enter_prob` (hysteresis)
 
-Different states may have overlapping events (multi-label, F07.3). Invalid steps neither open nor close an event. More than `min_gap_ms` of invalid time closes the event with a quality flag.
+Different states may have overlapping events (multi-label, CLASSIFY-3). Invalid steps neither open nor close an event. More than `min_gap_ms` of invalid time closes the event with a quality flag.
 
 - **Estimated:** `enter_prob`, `exit_prob`, `min_event_ms` and `min_gap_ms` are chosen on Group T by grid search, maximising mean event-level F1 across states subject to ≤ 1 false event per valid hour.
 - **Event matching:** an event is a true positive if it overlaps a ground-truth trial window of the same state by at least 50% of the shorter one.
-- **Test:** TC-053 (counted once, durations exact on synthetic posteriors); TC-054 (incomplete at stop).
+- **Test:** TEST-CLASSIFY-4 (counted once, durations exact on synthetic posteriors); TEST-CLASSIFY-5 (incomplete at stop).
 
 ## 9. Policy parameters (design choices, not estimates)
 
@@ -279,9 +279,9 @@ Alert timing and sampling rates are **chosen**, not estimated. They are kept in 
 
 It writes `predictions` rows for every trial. The **trial-level prediction** is the state with the highest mean calibrated probability over the trial window, excluding the first 500 ms. It is `Unknown` if less than 50% of the window is valid. Latency is the time from trial start to the first event of the predicted state.
 
-Agreement: TC-210 also checks that `replay_detector(variant = "personal")` reproduces the live app's logged posteriors for a recorded test session within 1e-6. This proves the offline comparison evaluates the same system that ran live.
+Agreement: TEST-PYTHON-R-MATCH-1 also checks that `replay_detector(variant = "personal")` reproduces the live app's logged posteriors for a recorded test session within 1e-6. This proves the offline comparison evaluates the same system that ran live.
 
-## 11. Metric definitions (used by F12 and the SAP)
+## 11. Metric definitions (used by ACCURACY and the SAP)
 
 | Metric | Definition | Unit |
 |---|---|---|
@@ -297,9 +297,9 @@ Agreement: TC-210 also checks that `replay_detector(variant = "personal")` repro
 | Cohen's κ | $(p_o - p_e)/(1 - p_e)$ between annotators A and B | — |
 | AUC | Area under the ROC of the Drowsy score, Drowsy versus Normal trials | — |
 
-**Uncertainty:** 95% percentile intervals from a participant-clustered bootstrap, with B = 2000. Whole participants are resampled with replacement, with all their trials. If a resample has no trials of a class, that class metric is NA for that resample, and the number of such resamples is reported. **Test:** TC-092 checks interval coverage on simulated clustered data (93–97% over 1000 simulations).
+**Uncertainty:** 95% percentile intervals from a participant-clustered bootstrap, with B = 2000. Whole participants are resampled with replacement, with all their trials. If a resample has no trials of a class, that class metric is NA for that resample, and the number of such resamples is reported. **Test:** TEST-ACCURACY-3 checks interval coverage on simulated clustered data (93–97% over 1000 simulations).
 
-## 12. Monte-Carlo simulator (X05)
+## 12. Monte-Carlo simulator (SIMULATOR)
 
 `simulate_session()` (implemented, `r/blinkstats/R/simulate.R`) is a semi-Markov generative model:
 - **State sequence:** Normal sojourns are exponential, with a drowsiness hazard that rises linearly with session time (fatigue). Risky episodes have gamma-distributed durations.

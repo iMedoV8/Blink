@@ -25,7 +25,7 @@ This folder holds every document the project needs **before any code is written*
 When two documents disagree, the one higher in this list wins, and the disagreement goes in [00-open-questions.md](00-open-questions.md):
 
 1. The university brief: [reference/university-brief.pdf](reference/university-brief.pdf)
-2. [requirements.md](requirements.md): the requirement IDs (F, Q, X, NFR-PERF)
+2. [requirements.md](requirements.md): the requirement names (DROWSINESS, DASHBOARD, …)
 3. [decisions.md](decisions.md): what the team decided (D-numbers), mirrored in [adr/](adr/)
 4. [PROJECT_PLAN.md](PROJECT_PLAN.md): the design
 
@@ -34,17 +34,20 @@ Every other document cites these. None of them rewords a requirement or a decisi
 ## Reading order
 
 New to the project? Read these first, in order:
-1. [Vision & Scope](01-initiation/02-vision-and-scope.md)
-2. [Project Charter](01-initiation/01-project-charter.md)
-3. [Software Requirements Specification](03-requirements/13-software-requirements-specification.md)
-4. [Software Architecture Document](04-design/18-software-architecture-document.md)
-5. [Glossary](glossary.md)
+1. **[Project Summary](PROJECT_SUMMARY.md)**: the whole plan on a few pages
+   - Ready to build? Go to the **[Implementation Guide](08-implementation/40-implementation-guide.md)**: from a fresh laptop to the finished project, step by step, with one guide per team member.
+2. [Vision & Scope](01-initiation/02-vision-and-scope.md)
+3. [Project Charter](01-initiation/01-project-charter.md)
+4. [Software Requirements Specification](03-requirements/13-software-requirements-specification.md)
+5. [Software Architecture Document](04-design/18-software-architecture-document.md)
+6. [Glossary](glossary.md)
 
 ## The document set
 
 | ID | Document | Standard or basis | Status |
 |---|---|---|---|
 | BLK-DOC-00 | Documentation map (this file) | — | Draft |
+| BLK-DOC-00a | [Project summary](PROJECT_SUMMARY.md) | — | Draft |
 | BLK-DOC-00b | [Open questions](00-open-questions.md) | — | Draft |
 | BLK-DOC-39 | [Glossary & acronyms](glossary.md) | — | Draft |
 | **01 Initiation** | | | |
@@ -92,6 +95,12 @@ New to the project? Read these first, in order:
 | BLK-DOC-36 | [Coding Standards & Dev Environment](07-delivery/36-coding-standards.md) | PEP 8, tidyverse style | Draft |
 | BLK-DOC-37 | [Release & Deployment Plan](07-delivery/37-release-and-deployment-plan.md) | — | Draft |
 | BLK-DOC-38 | [Demo & Presentation Plan](07-delivery/38-demo-plan.md) | — | Draft |
+| **08 Implementation guide** | | | |
+| BLK-DOC-40 | [Implementation Guide: start here](08-implementation/40-implementation-guide.md) | — | Draft |
+| BLK-DOC-41 | [Vision lead guide](08-implementation/41-vision-lead.md) | — | Draft |
+| BLK-DOC-42 | [App lead guide](08-implementation/42-app-lead.md) | — | Draft |
+| BLK-DOC-43 | [Statistics lead guide](08-implementation/43-statistics-lead.md) | — | Draft |
+| BLK-DOC-44 | [Research & reporting lead guide](08-implementation/44-research-lead.md) | — | Draft |
 
 ## Document control
 
@@ -100,7 +109,7 @@ New to the project? Read these first, in order:
 - **Versions.** 0.x while draft; 1.0 at approval; +0.1 for each later change, with a change-log line.
 - **Placeholders.** Anything only the team can know (names, dates, the university's ethics route, the demo laptop) is written `[TEAM TO FILL]`. Unmeasured numbers are marked *proposed*. Nothing is invented.
 - **Changes.** A document changes through a pull request like code (RULES.md §1). A change to a requirement or a decision changes `requirements.md` or `decisions.md` first.
-- **IDs.** Documents `BLK-DOC-NN`; requirements as in `requirements.md`; sub-requirements `F02.1`; use cases `UC-NN`; user stories `US-NN`; quality scenarios `QS-NN`; risks `R-NN`; test cases `TC-NNN`; threats `T-NN`; open questions `OQ-NN`; ADRs `ADR-NNN`.
+- **IDs.** Documents `BLK-DOC-NN`; requirements as in `requirements.md`; sub-requirements `DROWSINESS-1`; use cases `UC-NN`; user stories `US-NN`; quality scenarios `QS-NN`; risks `R-NN`; test cases `TEST-<NAME>-<n>`; threats `T-NN`; open questions `OQ-NN`; ADRs `ADR-NNN`.
 
 ## Standards this set follows
 

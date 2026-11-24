@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Document ID | BLK-DOC-27 |
-| Version | 0.1 |
+| Version | 0.2 |
 | Status | Draft — awaiting team review |
 | Owner | Research & reporting lead |
 | Reviewers | Statistics lead, whole team |
@@ -15,10 +15,13 @@
 | Version | Date | Author | Change |
 |---|---|---|---|
 | 0.1 | 2026-11-23 | Drafted with Claude Code | First draft; staged design proposed as 4 blocks × 6 trials (OQ-18) |
+| 0.2 | 2026-11-24 | Drafted with Claude Code | Plain-language explanations added for every step |
 
 ---
 
 ## 1. Objectives
+
+> **In plain words:** this document is the step-by-step script for every study session: who takes part, what they do, minute by minute, and what the team says and records. Follow it exactly, so every volunteer gets the same experience and the results are comparable.
 
 1. Collect labelled **training data** (Group T) to estimate every detection parameter.
 2. Evaluate Blink on **held-out participants** (Group E):
@@ -30,6 +33,8 @@
 Hypotheses and analyses: [SAP](28-statistical-analysis-plan.md).
 
 ## 2. Design overview
+
+> **In plain words:** there are two groups of volunteers. **Group T** (training) teaches the system; **Group E** (evaluation) tests it. Keeping them separate is what makes the test fair: the system is always tested on people it has never seen.
 
 | Feature | Group T (training) | Group E (evaluation) |
 |---|---|---|
@@ -67,6 +72,8 @@ Participants may stop at any time without a reason. If they withdraw consent, th
 
 ## 4. Setting and equipment
 
+> **In plain words:** **lux** measures how much light falls on the face (an ordinary room is a few hundred lux; a dim room under 100). A free phone light-meter app is good enough to measure it.
+
 - **Room:** quiet, with controllable light. **Bright** = room lights on, about 300–500 lux at the face. **Dim** = lights off, screen plus one lamp behind the laptop, about 30–80 lux. Lux values are measured with a phone light meter app and recorded per session (proposal).
 - **Camera angles:** **centre** = laptop directly in front, camera at eye level, about 60 cm away. **Side** = laptop rotated about 30° to the participant's right, the same distance.
 - **Seating:** a chair at a desk; the desk edge is the "steering wheel" (hands rest there in Normal).
@@ -94,6 +101,8 @@ Participants may stop at any time without a reason. If they withdraw consent, th
 
 ### 6.1 Structure
 
+> **In plain words:** each volunteer acts out all six behaviours four times, once under each combination of light (bright, dim) and camera angle (centre, side). If everyone did the behaviours in the same order (say, always drinking last), tiredness or practice could make the last behaviour look different. So the order is shuffled by a **Williams square**: a table that makes every behaviour appear in every position, and after every other behaviour, equally often across each group of six volunteers. The four conditions are shuffled the same way with a smaller **Latin square**. You don't need to calculate anything: the Study Runner screen picks each volunteer's row automatically.
+
 Each participant does **4 blocks**, one per condition (2 lighting × 2 camera angles). Each block is one pass through the 6 behaviours, in the order given by the participant's row of a **6×6 Williams square**. This balances order and first-order carry-over across every 6 participants. Condition order is counterbalanced across participants with a 4×4 Latin square.
 
 That gives 24 trials per participant; each behaviour appears once in each condition.
@@ -118,7 +127,7 @@ That gives 24 trials per participant; each behaviour appears once in each condit
 | 3 | C | D | A | B |
 | 4 | D | C | B | A |
 
-Participant k gets Williams row ((k − 1) mod 6) + 1 and condition row ((k − 1) mod 4) + 1. The Study Runner assigns both from the participant number (TC-160).
+Participant k gets Williams row ((k − 1) mod 6) + 1 and condition row ((k − 1) mod 4) + 1. The Study Runner assigns both from the participant number (TEST-EXPERIMENT-1).
 
 ### 6.2 Trial timing
 
@@ -128,7 +137,7 @@ The operator says "go" when the prompt appears. The trial window is **10 s** (pr
 
 | Behaviour | Script | Notes |
 |---|---|---|
-| Normal | "Look at the road ahead (the screen centre), hands on the desk edge, behave naturally." | In blocks 2 and 4, the phone and the cup lie visible on the desk, untouched: false-positive check (TC-030, TC-041) |
+| Normal | "Look at the road ahead (the screen centre), hands on the desk edge, behave naturally." | In blocks 2 and 4, the phone and the cup lie visible on the desk, untouched: false-positive check (TEST-PHONE-1, TEST-DRINKING-1) |
 | Drowsy (acted) | "Act as if you are very tired: slow blinks, close your eyes for about three seconds, let your head drop slightly, you may yawn." | Acted; real drowsiness is tested in the fatigue block |
 | Distracted | "Look at the left mirror marker and hold for about three seconds, then back to the road." (Right marker or over the shoulder in alternate blocks) | |
 | Using Phone | Blocks 1 and 3: "Pick up the phone and hold it to your ear as if on a call." Blocks 2 and 4: "Pick up the phone and type a short message, looking down at it." | Both phone styles covered |
@@ -139,6 +148,8 @@ Deviations (dropped bottle, laughing, talking) are marked by the operator in the
 
 ## 7. Fatigue block
 
+> **In plain words:** to get **real** tiredness (not acting), the volunteer watches a calm, boring motorway video for 25 minutes in a dim room. Every 5 minutes the operator quietly asks "How sleepy are you, from 1 to 9?" (the **KSS** scale). The camera keeps measuring the whole time. Later we check whether the camera's drowsiness measure matches what the person said.
+
 - **Video:** 25 minutes of monotonous highway driving from the driver's viewpoint, with no faces or readable number plates. Source and licence recorded (OQ-08).
 - **Room:** dim (condition C lighting), comfortable temperature; the participant sits as for driving.
 - **Instruction:** "Watch the road as if you were driving. You do not need to do anything else."
@@ -147,6 +158,8 @@ Deviations (dropped bottle, laughing, talking) are marked by the operator in the
 - **Stopping rule:** the operator stops the block if the participant asks, feels unwell, or is asleep for more than about 1 minute (no response to the KSS prompt). The reason is recorded.
 
 ## 8. PVT-B
+
+> **In plain words:** the **PVT** is a simple reaction test: a number appears on screen at random moments, and you press the space bar as fast as you can. Tired people react more slowly and sometimes miss entirely (a **lapse**). We use the short 3-minute version (**PVT-B**) once before and once after the boring drive. The **inter-stimulus interval** is just the random waiting time between two numbers.
 
 - **Duration:** 3 minutes; the stimulus is a millisecond counter appearing in the screen centre.
 - **Inter-stimulus interval:** uniformly random between 1 and 4 s, following the PVT-B design (Basner et al. 2011; to confirm against the paper before implementation).
@@ -158,7 +171,7 @@ Deviations (dropped bottle, laughing, talking) are marked by the operator in the
 
 - All activities are seated and stationary; no driving takes place.
 - **After the fatigue block:** if the final KSS is ≥ 7, the participant is advised not to drive or cycle for at least 30 minutes, and is offered a rest and water. This is written in the debrief.
-- The alert visuals respect the photosensitivity rule (Q02.3); people with photosensitive epilepsy are excluded.
+- The alert visuals respect the photosensitivity rule (SAFETY-3); people with photosensitive epilepsy are excluded.
 - The food snack is allergy-checked; the participant may skip eating trials.
 - Video recording is **off** unless the participant ticks the optional video box on the consent form.
 

@@ -198,7 +198,7 @@ See the [QA Plan](11-quality-assurance-plan.md): spec-kit gates, local gate, CI,
 | Requirements traced to a passing test | RTM | Progress on O1–O9 |
 | Open questions open | `00-open-questions.md` | Decision backlog |
 | CI pass rate on `main` | GitHub Actions | Quality |
-| FPS and latency on the demo laptop | Benchmarks | NFR-PERF |
+| FPS and latency on the demo laptop | Benchmarks | SPEED-FPS, SPEED-ALERT |
 
 ## 6. Risk management
 

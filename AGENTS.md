@@ -69,7 +69,7 @@ Every task is built through spec-kit. No code is written without a spec, a plan 
 | 5 | `/speckit-analyze` | Consistency check. Fix findings before step 6. |
 | 6 | `/speckit-implement` | The code, tests first. |
 
-A spec links to requirement IDs (`F…`, `Q…`, `X…`, `NFR-PERF-…`) and decisions (`D-…`). It never restates or replaces them.
+A spec links to requirement names (such as `DROWSINESS`, `DASHBOARD`, `SPEED-FPS`, listed in `docs/requirements.md`) and decisions (`D-…`). It never restates or replaces them.
 
 ## Before you write code
 

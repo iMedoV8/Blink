@@ -17,4 +17,4 @@ Organise detection in levels (Methods Spec §1.1):
 ## Consequences
 - Every statistical method in the plan keeps a role, and they combine into one coherent probability per state, which is the logged confidence.
 - Personalisation is isolated in Level 1, which makes H1 a clean comparison (personal against population Level 1 parameters, all else equal).
-- The full pipeline must exist twice (Python live, R replay) and be kept identical by agreement tests (TC-210).
+- The full pipeline must exist twice (Python live, R replay) and be kept identical by agreement tests (TEST-PYTHON-R-MATCH-1).

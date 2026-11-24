@@ -59,47 +59,47 @@ flowchart LR
 
 | ID | Need | Priority | Satisfied by |
 |---|---|---|---|
-| SN-01 | See every behaviour in the brief detected live from a laptop webcam | Must | F01–F07 |
-| SN-02 | See a clear warning when a risky behaviour is detected | Must | F08, F09 |
-| SN-03 | Receive the event data in the structure the brief describes | Must | F10 |
-| SN-04 | See every analysis the brief lists, done in R | Must | F11 |
-| SN-05 | See accuracy measured against labelled data | Must | F12 |
-| SN-06 | Know how reliable the results are, with uncertainty and failures shown | Must | F12, X02, X04 |
-| SN-07 | See advanced statistics used meaningfully, not decoratively | Must | X01–X06 |
-| SN-08 | Be able to test the system personally during the demo | Should | X08 |
-| SN-09 | See why a given alert happened | Should | X07 |
-| SN-10 | See testing under different conditions and honest limits | Must | Q01 |
-| SN-11 | Be assured the prototype makes no safety claims | Must | Q02 |
-| SN-12 | Optionally see a live dashboard | Could | F13 |
+| SN-01 | See every behaviour in the brief detected live from a laptop webcam | Must | MONITORING, DROWSINESS, DISTRACTION, PHONE, EATING, DRINKING, CLASSIFY |
+| SN-02 | See a clear warning when a risky behaviour is detected | Must | SCREEN-WARNING, SOUND-ALERT |
+| SN-03 | Receive the event data in the structure the brief describes | Must | EVENT-LOG |
+| SN-04 | See every analysis the brief lists, done in R | Must | ANALYSIS |
+| SN-05 | See accuracy measured against labelled data | Must | ACCURACY |
+| SN-06 | Know how reliable the results are, with uncertainty and failures shown | Must | ACCURACY, CONFIDENCE, EXPERIMENT |
+| SN-07 | See advanced statistics used meaningfully, not decoratively | Must | STAT-MODELS, CONFIDENCE, FATIGUE-STUDY, EXPERIMENT, SIMULATOR, CALIBRATION |
+| SN-08 | Be able to test the system personally during the demo | Should | CHALLENGE |
+| SN-09 | See why a given alert happened | Should | BLACK-BOX |
+| SN-10 | See testing under different conditions and honest limits | Must | CONDITIONS |
+| SN-11 | Be assured the prototype makes no safety claims | Must | SAFETY |
+| SN-12 | Optionally see a live dashboard | Could | DASHBOARD |
 
 ### 4.2 Team (SH-02 to SH-05)
 
 | ID | Need | Priority | Satisfied by |
 |---|---|---|---|
-| SN-20 | Build Python and R parts in parallel, with a clear contract between them | Must | X01, ICD |
-| SN-21 | Test statistical code against known truth before real data exists | Must | X05 |
-| SN-22 | Rebuild every result with one command | Must | F11, X07 |
-| SN-23 | Avoid hand-tuning thresholds that cannot be defended | Must | X01, X06 |
-| SN-24 | A live app fast enough to react within a second | Must | NFR-PERF-01, 02 |
-| SN-25 | Know the sample size needed before recruiting | Should | X05 |
+| SN-20 | Build Python and R parts in parallel, with a clear contract between them | Must | STAT-MODELS, ICD |
+| SN-21 | Test statistical code against known truth before real data exists | Must | SIMULATOR |
+| SN-22 | Rebuild every result with one command | Must | ANALYSIS, BLACK-BOX |
+| SN-23 | Avoid hand-tuning thresholds that cannot be defended | Must | STAT-MODELS, CALIBRATION |
+| SN-24 | A live app fast enough to react within a second | Must | SPEED-FPS, SPEED-ALERT |
+| SN-25 | Know the sample size needed before recruiting | Should | SIMULATOR |
 
 ### 4.3 Participants (SH-06, SH-07)
 
 | ID | Need | Priority | Satisfied by |
 |---|---|---|---|
 | SN-30 | Understand what the study involves before agreeing | Must | Ethics pack |
-| SN-31 | Their face is not stored or shared without explicit consent | Must | Q02, RULES §3 |
+| SN-31 | Their face is not stored or shared without explicit consent | Must | SAFETY, RULES §3 |
 | SN-32 | Be identified only by a code | Must | RULES §3 |
 | SN-33 | Withdraw at any time without giving a reason | Must | Ethics pack |
-| SN-34 | Sessions are safe (seated, no driving) and not too long | Must | Q02, protocol |
-| SN-35 | Warnings are not startling or painfully loud | Should | F08, F09 |
+| SN-34 | Sessions are safe (seated, no driving) and not too long | Must | SAFETY, protocol |
+| SN-35 | Warnings are not startling or painfully loud | Should | SCREEN-WARNING, SOUND-ALERT |
 
 ### 4.4 Annotators (SH-08)
 
 | ID | Need | Priority | Satisfied by |
 |---|---|---|---|
 | SN-40 | Clear definitions of each behaviour and of start/end | Must | Annotation guidelines |
-| SN-41 | A simple way to record labels linked to each trial | Must | X04 |
+| SN-41 | A simple way to record labels linked to each trial | Must | EXPERIMENT |
 
 ### 4.5 Ethics office (SH-09)
 
@@ -112,8 +112,8 @@ flowchart LR
 
 | ID | Need | Priority | Satisfied by |
 |---|---|---|---|
-| SN-60 | Few false alarms, so the warnings are trusted | Should | X02, X06, F08 |
-| SN-61 | Drowsiness caught early | Should | F02, X01 |
+| SN-60 | Few false alarms, so the warnings are trusted | Should | CONFIDENCE, CALIBRATION, SCREEN-WARNING |
+| SN-61 | Drowsiness caught early | Should | DROWSINESS, STAT-MODELS |
 
 ## 5. Constraints from stakeholders
 

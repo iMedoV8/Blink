@@ -6,7 +6,7 @@
 
 Spec: `specs/NNN-name/` <!-- or "none: small fix" -->
 
-Requirement IDs that now pass (`docs/requirements.md`): <!-- e.g. F10, F11 -->
+Requirement IDs that now pass (`docs/requirements.md`): <!-- e.g. EVENT-LOG, ANALYSIS -->
 
 ## How it was tested
 
@@ -25,7 +25,7 @@ Requirement IDs that now pass (`docs/requirements.md`): <!-- e.g. F10, F11 -->
 
 - Statistical-integrity and privacy rules touched (`RULES.md` §3): <!-- or "none" -->
 - Numbers estimated by this change, and the R function that estimates each: <!-- or "none" -->
-- Performance targets touched (`NFR-PERF`), with the number before and after: <!-- or "none" -->
+- Speed targets touched (`SPEED-…`), with the number before and after: <!-- or "none" -->
 - Second review needed (split, pre-registration, metrics, personal data)? <!-- yes / no, and who reviewed -->
 
 ## Screenshots or plots

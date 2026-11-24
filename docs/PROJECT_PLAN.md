@@ -1,266 +1,329 @@
-# Blink — Full Project Plan (Advanced Statistics)
+# Blink — The Project Plan
 *"Every alert is a statistical decision."*
 
+> **New here?** Read the [Project Summary](PROJECT_SUMMARY.md) first. Any word you don't know is explained in the [Glossary](glossary.md). This plan keeps its section numbers (§1, §2, …) because other documents refer to them.
+
 ## Context
-- **Brief (university PDF):** a webcam-on-laptop driver monitor that detects Normal / Drowsy / Distracted / Using Phone / Eating / Drinking, shows warnings and plays sounds, logs events (timestamp, label, EAR, head pose, confidence, alert), then analyses them statistically (frequencies, durations, time patterns, confidence distributions, session comparison, confusion matrix / precision / recall).
-- **Course rule:** R must do the statistical and mathematical work.
-- **Team decisions:** 3–4 people, no hard deadline, Python does real-time detection, R does analysis. The study covers both staged behaviors and real fatigue.
-- **Existing work:** the ChatGPT blueprint (working title "SENTINEL AI", `docs/reference/sentinel-blueprint-v1.docx`) has good engineering and four strong ideas: calibration, Black Box, stress-test lab and Challenge Mode. Its weakness is that detection still runs on hand-picked "magic" thresholds, R only draws charts afterwards, and drowsiness is only ever *acted out*.
-- **Upgrade thesis:** every other team will build "webcam + EAR threshold + ggplot". We build a system where **each decision comes from a statistical model estimated in R**, every confidence score is a *calibrated probability*, and the detector is **validated against real fatigue** in a pre-registered experiment. That is an Advanced Statistics project, not just a computer-vision demo.
 
-### The boundary rule (how Python and R share the work)
+- **What the university asks for** (the [brief](reference/university-brief.pdf)): a driver monitor that runs on a laptop with a webcam. It must:
+  - detect six states (Normal, Drowsy, Distracted, Using Phone, Eating, Drinking)
+  - show warnings and optionally play a sound
+  - save every event
+  - analyse the saved data with statistics
+- **The course rule:** R must do the statistics and the maths.
+- **What we decided:** a team of 3–4, no fixed deadline, Python for the live detection and R for the analysis, and a study with both acted behaviours and real tiredness.
+- **Where we started:** an earlier ChatGPT plan ("SENTINEL AI", kept in `docs/reference/`) had good ideas: personal set-up, alert replay, a testing lab, Challenge Mode. Its weakness: the detector still used hand-picked cut-off numbers, R only drew charts at the end, and drowsiness was only ever acted.
+- **Our upgrade:** most teams will build "webcam + one fixed cut-off + a few charts". We build a system where:
+  - **every decision comes from a statistical model calculated in R**
+  - every confidence number is **trustworthy**
+  - the detector is **tested against real tiredness** in a fair, pre-planned experiment
+
+  That makes it an Advanced Statistics project, not just a computer-vision demo.
+
+### The boundary rule: how Python and R share the work
+
 > **Python measures, R decides how to decide.**
-> Python extracts raw features (landmarks → EAR, MAR, head angles, hand/object distances) and applies parameters at runtime.
-> **R estimates every data-driven number:** thresholds, mixture models, control-chart limits, classifier coefficients, HMM transition matrices and probability calibration. All of these are exported as `models/params_vX.json`. Python never "invents" a threshold.
+> - **Python** turns the camera image into numbers: eye openness, mouth opening, head angle, where the hands and objects are. Then it applies the rules.
+> - **R** calculates every rule from data: every cut-off, every model weight, every probability adjustment. It saves them all in one file, `models/params_vX.json`, which Python loads. Python never makes up a number.
 
-This gives us real-time speed and full compliance with the R rule. It is also a strong viva answer: "Our Python app contains no hand-tuned constants. Everything came from R."
-
----
-
-## 1. Concept: the 8 pillars
-
-| # | Pillar | Origin | Why it wins |
-|---|---|---|---|
-| P1 | **Statistically-trained detectors** (GMM, Mahalanobis, CUSUM, multinomial/RF, HMM) | **New** | Replaces magic thresholds with models, which is the core of the course |
-| P2 | **Calibrated confidence** (Platt/isotonic, reliability diagrams, Brier) | **New** | Makes the required "Confidence" column *mean* something |
-| P3 | **Real-fatigue validation study** (KSS + PVT + monotonous drive) | **New** | Nobody else validates drowsiness against real sleepiness |
-| P4 | **Pre-registered staged accuracy experiment** (Latin square, mixed models, kappa) | Upgraded (ChatGPT idea 4) | Rigorous evaluation with real uncertainty |
-| P5 | **R Monte-Carlo driver simulator + power analysis** | **New** | Justifies sample size; tests the pipeline against known truth |
-| P6 | **Personal calibration** via a 2-component Gaussian mixture | Upgraded (ChatGPT idea 1) | A principled personal threshold, not median×0.75 |
-| P7 | **Explainable Black Box + per-trip Quarto report** | Upgraded (ChatGPT idea 2) | Every alert shows its evidence |
-| P8 | **Professor Challenge Mode with a live Bayesian posterior** | Upgraded (ChatGPT idea 7) | Unforgettable demo moment |
-
-All seven ChatGPT ideas still have a home. Adaptive alerts go into P1/P7, Markov transitions become the HMM in P1 (used for *inference*, not just description), and Predictive Risk Radar is in §9 stretch.
+This keeps the app fast and follows the course rule. It is also a strong answer in the presentation: "There isn't a single hand-picked number in our app. Everything came from R."
 
 ---
 
-## 2. System architecture
+## 1. The 8 features that make us stand out
+
+Each feature has a short name used in all our documents ([requirements.md](requirements.md)).
+
+| # | Name | Feature, in plain words | New or improved | Why it matters |
+|---|---|---|---|---|
+| P1 | `STAT-MODELS` | **Statistical detectors.** The rules come from models fitted in R: a two-curve model of each person's eye openness, a "how unusual is this head position" score, a running-total alarm for slow drift (CUSUM), a probability model for the six states, and time smoothing (HMM) | New | Replaces guessed numbers with models, which is the heart of a statistics course |
+| P2 | `CONFIDENCE` | **Trustworthy confidence.** The confidence number is adjusted so "80%" really means right 80% of the time; shown with a reliability chart and a Brier score | New | Makes the brief's "Confidence" column actually mean something |
+| P3 | `FATIGUE-STUDY` | **Real tiredness.** A boring 25-minute drive video, sleepiness ratings every 5 minutes (KSS), and a reaction test (PVT) before and after | New | Nobody else checks their drowsiness detector against real sleepiness |
+| P4 | `EXPERIMENT` | **A fair, pre-planned experiment.** The analysis is written down in advance; behaviour order is shuffled fairly (Latin square); results come with honest uncertainty | Improved | Proves how reliable the system is |
+| P5 | `SIMULATOR` | **Fake drivers with known answers** in R, to test every analysis and work out how many volunteers we need | New | Justifies the sample size and checks our code before real data exist |
+| P6 | `CALIBRATION` | **Personal set-up.** 30 seconds to learn each person's eyes and head position; the cut-off is where their "open" and "closed" curves cross | Improved | A principled personal threshold instead of a rule of thumb |
+| P7 | `BLACK-BOX` | **Explainable alerts.** Replay the evidence behind any warning; one-click report for each session | Improved | Every alert can be checked |
+| P8 | `CHALLENGE` | **Professor Challenge Mode.** The professor tests the system live, and an accuracy curve updates after each try | Improved | An unforgettable demo moment |
+
+All seven ideas from the ChatGPT plan still have a home. Smarter alerts are part of P1 and P7. "State transitions" became the HMM smoothing in P1. "Predicting risk ahead" is an optional extra (§9).
+
+---
+
+## 2. How the system fits together
 
 ```
- Webcam ──► PYTHON "Blink Live" (real-time, ~15–30 FPS)
-            ├─ OpenCV capture + monotonic timestamps
-            ├─ MediaPipe Face Landmarker (478 pts incl. iris) → EAR, MAR, iris-gaze ratio, head pose (solvePnP)
-            ├─ MediaPipe Hand Landmarker → hand-to-mouth / hand-to-ear distances
-            ├─ YOLO11n (COCO: cell phone, cup, bottle, wine glass, sandwich, banana, donut, pizza…) at ~5 Hz
-            ├─ Runtime engine: applies R-exported params (GMM thresholds, CUSUM limits,
-            │   classifier coefficients, HMM matrix, calibration map) → posterior per class
-            ├─ Alert policy (INFO/WARNING/CRITICAL, hysteresis, cooldown) + sound
-            ├─ Calibration wizard, PVT reaction-time test, KSS prompt, Challenge Mode UI
-            └─ SQLite writer (observations @10 Hz, events, alerts, trials, KSS, PVT)
+ Webcam ──► BLINK LIVE  (Python app, live, ~15–30 images per second)
+            ├─ Read camera images, with exact timestamps
+            ├─ Face points (MediaPipe, 478 points) → eye openness (EAR), mouth (MAR),
+            │    where the eyes look, head angle
+            ├─ Hand points (MediaPipe) → how close the hands are to the mouth and ear
+            ├─ Objects (YOLO, about 5 times a second): phone, cup, bottle, food
+            ├─ Detection engine: applies R's rules from the params file
+            │    → a probability for each of the six states
+            ├─ Warnings that escalate calmly (INFO → WARNING → CRITICAL), with optional sound
+            ├─ Study tools: personal set-up, reaction test, sleepiness prompt, Challenge Mode
+            └─ Saves everything to the database (~10 rows per second)
                          │                                 ▲
-                         ▼                                 │ models/params_vX.json
-            ┌──────────── R "Blink Lab" ────────────────┴──────────┐
-            │ blinkstats (R package): ingest (DBI/RSQLite) → features│
-            │ → model training → calibration → export params            │
-            │ → required analytics → study analysis → simulator         │
-            │ Shiny live dashboard (reactivePoll on SQLite, 1 s)       │
-            │ Quarto: research paper, per-trip report, project website │
-            └──────────────────────────────────────────────────────────┘
+                         ▼                                 │ params file (models/params_vX.json)
+            ┌──────────────── R  "BLINK LAB" ─────────────┴───────────┐
+            │ blinkstats (our R package): reads the database           │
+            │  → trains the models → writes the params file            │
+            │  → runs every analysis the brief asks for                │
+            │  → runs the study analysis and the simulator             │
+            │ Shiny dashboard: live view, refreshed every second       │
+            │ Quarto: the paper, a report per session, a project site  │
+            └───────────────────────────────────────────────────────────┘
 ```
 
-**Stack.** Python 3.11, opencv-python, mediapipe, ultralytics, numpy, PySide6 (desktop UI), sqlite3, simpleaudio. R 4.4+: tidyverse, DBI/RSQLite, mclust, qcc, nnet, ranger, depmixS4, yardstick, rsample, pROC, boot, lme4, ordinal, mgcv, survival, rmcorr, irr, fitdistrplus, DALEX, simr, shiny, bslib, plotly, quarto, renv, testthat.
+**Tools.**
+- **Python 3.11:** OpenCV (camera), MediaPipe (face and hand points), Ultralytics YOLO (objects), PySide6 (the window), SQLite (the database).
+- **R 4.4+:** tidyverse, DBI/RSQLite (reading the database), mclust (mixture models), qcc (CUSUM), nnet and ranger (classifiers), depmixS4 (HMM), yardstick and pROC (accuracy), boot (bootstrap), lme4, ordinal and mgcv (mixed models and smooth curves), survival, rmcorr, irr (annotator agreement), fitdistrplus, DALEX, simr, shiny, bslib, plotly, quarto, renv, testthat.
 
-**Why the live dashboard is Shiny:** the "real-time dashboard" in the brief is then *R*, polling SQLite every second. It shows R statistics updating live next to the Python video window.
+**Why the live dashboard is in R (Shiny):** the brief's optional "real-time dashboard" then runs in R too. It reads the database every second and shows R statistics updating live, next to the Python camera window.
+
+Full design: [Architecture](04-design/18-software-architecture-document.md).
 
 ---
 
-## 3. Detection pipeline (Python features → R-estimated decision rules)
+## 3. How each behaviour is detected
 
-| Behavior | Python features (per frame) | R-estimated decision model |
+Python measures; R fitted the rule. Every number in the right-hand column comes from R, not from us guessing.
+
+| Behaviour | What Python measures | How the decision is made (rule fitted in R) |
 |---|---|---|
-| **Drowsy** | EAR (both eyes), blink events, blink duration, PERCLOS (60 s window), **MAR → yawns**, head-pitch "nodding" oscillation | (a) **Personal GMM**: `mclust` fits a 2-component mixture to calibration EAR (open vs closed). The threshold is where posterior(closed)=0.5. (b) **CUSUM/EWMA control chart** (`qcc`) on EAR deviation from the personal baseline, with limits chosen for a target **Average Run Length** (false-alarm rate controlled by design). (c) PERCLOS + yawn rate + blink duration → logistic model |
-| **Distracted** | Head yaw/pitch/roll, **iris gaze ratio** (better than head pose alone) | **Mahalanobis distance** of (yaw, pitch, gaze) from the personal forward-looking distribution. Alert when D² > χ²₍₃₎ quantile for longer than a duration fitted by ROC |
-| **Using Phone** | YOLO phone box + score, phone↔hand IoU, hand↔ear distance, hand↔face distance, head pitch down | Multinomial logistic regression (`nnet::multinom`) vs random forest (`ranger`), trained in R on our labeled clips and compared with grouped CV |
-| **Eating** | Food-class boxes, hand↔mouth distance over time, MAR chewing periodicity (FFT power 1–2 Hz, computed in R for training) | Same classifier (shared multi-class model) |
-| **Drinking** | Cup/bottle box, object↔mouth distance, head-pitch-up | Same classifier |
-| **Normal** | Everything else, with valid visibility | Default state; never assigned when the face is missing (we log `Unknown`) |
+| **Drowsy** | Eye openness (EAR) for both eyes; blinks and how long they last; PERCLOS (share of the last minute with eyes mostly closed); yawns (mouth opening, MAR); head dropping | (a) **Personal cut-off:** a two-curve model (Gaussian mixture) of this person's eye openness; the cut-off is where the "open" and "closed" curves cross. (b) **Slow-drift alarm (CUSUM):** a running total of how much more closed the eyes are than normal, with its limit set for about one false alarm per hour. (c) A model combining PERCLOS, yawns and blink length |
+| **Distracted** | Head angles (yaw, pitch, roll) and where the eyes look (iris position) | **How unusual is this head position for *you*?** (Mahalanobis distance from your normal forward position.) Alarm when it passes a standard cut-off (χ², 1% false-alarm rate) for longer than a duration fitted from data |
+| **Using Phone** | Phone seen by YOLO; phone overlapping a hand; hand near the ear or face; head tilted down | A probability model (multinomial logistic regression), compared against a random forest, trained in R on our own labelled recordings |
+| **Eating** | Food seen; hand-to-mouth distance over time; chewing rhythm in the mouth opening | Same model |
+| **Drinking** | Cup or bottle seen; object near the mouth; head tilted back | Same model |
+| **Normal** | Everything else, with the face clearly visible | Default. Never used when the face is hidden: that is `Unknown` |
 
-**Temporal fusion: HMM forward filter.** R estimates a 6×6 behavior **transition matrix** from labeled sequences (`depmixS4`, or counts with Dirichlet smoothing). Python runs the forward algorithm on the per-frame class likelihoods. The result is a smoothed **posterior probability per state**, which becomes the logged Confidence. This stops one-frame flicker without ad-hoc debounce.
+**Smoothing over time (HMM).** Behaviours last for seconds, not single frames. A hidden Markov model, with "how likely is one state to follow another" estimated in R, smooths the probabilities so the label doesn't flicker. The smoothed probability is the confidence we save.
 
-**Calibration of confidence.** R fits isotonic or Platt calibration on held-out data, so "Confidence 0.88" ≈ 88% observed correctness. We prove it with a reliability diagram and Brier score.
+**Trustworthy confidence.** R adjusts the probabilities (Platt scaling or isotonic regression) so "0.88" really means right about 88% of the time. We prove it with a reliability chart and a Brier score.
 
-**Multi-label & quality.** All active flags are stored, and the displayed primary state follows a documented priority (Drowsy > Phone > Distracted > Drinking > Eating > Normal). `Unknown` is logged when the face or eyes aren't visible, never silently "Normal".
+**Two things at once.** If someone is distracted *and* on the phone, both are saved. The screen shows one main state, by a fixed priority: Drowsy > Using Phone > Distracted > Drinking > Eating > Normal. If the face is hidden, the state is `Unknown`, never Normal.
 
-**Personal calibration wizard (30 s):** look forward → blink normally → close eyes 3 s → look at the left mirror, right mirror, and down at the "phone" position. R fits the GMM and forward-pose covariance, scores quality (enough valid samples, clear mixture separation), and writes the `calibration` row and params.
+**The 30-second personal set-up:**
+1. Look forward.
+2. Blink normally.
+3. Close your eyes for 3 seconds.
+4. Look at the left mirror, the right mirror, and down at a "phone".
+
+R fits the personal curves, checks the quality (enough clear samples), and saves the result.
+
+> *Later refinement (proposed in the design, [ADR-011](adr/ADR-011-layered-detection-pipeline.md)):* these pieces are combined into one pipeline. Personal measurements feed one six-state probability model, which is then smoothed, adjusted and turned into events. Details: [Statistical Methods](04-design/23-statistical-methods-specification.md).
 
 ---
 
-## 4. Data model (SQLite → R)
+## 4. What we save (the database)
 
-| Table | Key fields |
+| Table | What's in it |
 |---|---|
-| `participants` | code (P01…), glasses, consent flag (no names) |
-| `sessions` | session_id, participant, type (calibration / training / staged / fatigue / challenge), lighting, camera_angle, start/end UTC, params_version |
-| `observations` (10 Hz) | session_id, t_ms, ear_l, ear_r, mar, yaw, pitch, roll, gaze_x, gaze_y, hand_mouth_d, hand_ear_d, obj_class, obj_score, posterior_* (6), primary_state, visibility, alert_level |
-| `events` | event_id, session_id, behavior, start, end, duration_ms, peak_posterior, reason_codes, trigger_values_json, params_version |
-| `alerts` | alert_id, event_id, severity, on, off, acknowledged, sound |
-| `trials` | trial_id, session_id, instructed_behavior, true_label (annotator A/B), start, end, condition |
-| `kss` | session_id, t_min, score 1–9 |
-| `pvt` | session_id, phase (pre/post), trial, reaction_ms, lapse (>500 ms) |
-| `calibrations` | participant, gmm_mu/sigma/pi, threshold, pose_mean, pose_cov, quality |
+| `participants` | Code (P01, P02…), glasses yes/no, consent given. **No names.** |
+| `sessions` | One row per recording: who, what type (calibration, training, staged, fatigue, challenge), lighting, camera angle, start and end time, which params version |
+| `observations` | About 10 rows per second: eye openness, mouth, head angles, gaze, hand and object distances, the six probabilities, the main state, how visible the face was, the alert level |
+| `events` | One row per episode: behaviour, start, end, how long, highest probability, the reason, the evidence values, params version |
+| `alerts` | Each warning: how serious, when on and off, acknowledged or not, sound played or not |
+| `trials` | Each prompted behaviour: what was asked, what two annotators saw, the agreed label, start and end |
+| `kss`, `pvt` | Sleepiness ratings and reaction times |
+| `calibrations` | Each person's fitted set-up values |
 
-The university's 7-column CSV is produced as a **view/export** of `events`, so the required format is satisfied exactly. Missing values are NULL, never 0. Raw video is never stored by default.
+The brief's 7-column table is produced directly from `events`, so we meet the brief exactly. Missing values are left empty (NULL), never written as 0. No video is saved by default.
+
+Full details, with a diagram: [Database design](04-design/20-database-design.md).
 
 ---
 
-## 5. R statistical program (the heart of the project)
+## 5. The statistics (the heart of the project)
 
-### 5A. Required analyses from the brief, done properly
-| Brief item | Our method |
+### 5A. What the brief asks for, done properly
+
+| The brief asks for | How we do it |
 |---|---|
-| Frequency & % per behavior | Event counts **and** % of valid time; χ² goodness-of-fit vs uniform/expected; Wilson CIs for proportions |
-| Number & duration of drowsy/distraction events per session | Event-level segmentation; duration distribution fitted with `fitdistrplus` (log-normal vs gamma vs Weibull, AIC); median + bootstrap CI |
-| Phone / eating / drinking frequency | Counts per valid hour with Poisson CIs |
-| Time-based patterns | Heatmap of minute-in-session × behavior; **GAM** (`mgcv`) of risky-event probability over elapsed time |
-| Confidence distribution per behavior | Ridgeline/violin; Kruskal–Wallis + Dunn post-hoc; **reliability diagram + Brier** |
-| Session comparison | **Negative-binomial GLM**: events ~ session_type + condition + offset(log(valid_hours)); rate ratios with CIs |
-| Accuracy / precision / recall / confusion matrix | `yardstick` per class + macro; **participant-clustered bootstrap CIs**; trial-level, not frame-level |
+| How often, and what share, for each behaviour | Count episodes **and** share of visible time, with confidence intervals; a test of whether the behaviours appear as often as planned |
+| Number and length of drowsy and distracted episodes per session | Count episodes properly (not frames); fit and compare shapes for how long they last; median length with an uncertainty range |
+| How often phone, eating and drinking happen | Episodes per hour of visible time, with confidence intervals |
+| When risky behaviour happens | Minute-by-minute heat map; a smooth curve of risk over the session (GAM) |
+| Confidence for each behaviour | Distribution plots; a test of whether they differ; a reliability chart |
+| Compare sessions | A count model that adjusts for session length (negative binomial), giving "X times more often" with an interval |
+| Accuracy, precision, recall, confusion matrix | Per trial (not per frame), for each behaviour, with uncertainty computed by re-sampling **people** |
 
-### 5B. Advanced analyses (the upgrade)
-1. **Fixed vs personalized threshold:** McNemar test on paired trial correctness; ROC/AUC per method with a **DeLong test** (`pROC`); difference in false alerts/hour with a cluster bootstrap CI.
-2. **Condition effects:** mixed-effects logistic regression `glmer(correct ~ lighting + angle + glasses + behavior + (1|participant))`, with Holm correction for multiple comparisons.
-3. **Model comparison for phone/eat/drink:** multinomial logit vs random forest vs LDA, using **leave-one-participant-out CV**; DALEX variable importance and partial dependence.
-4. **Inter-rater reliability:** Cohen's κ between two annotators (`irr`) to show the ground truth is trustworthy.
-5. **Fatigue validation (P3):**
-   - Repeated-measures correlation PERCLOS ↔ KSS (`rmcorr`)
-   - Cumulative-link mixed model `clmm(KSS ~ PERCLOS + blink_dur + yawn_rate + (1|participant))`
-   - Linear mixed model `PERCLOS ~ minute + (minute|participant)`: does fatigue rise over the drive?
-   - Paired pre/post PVT: median RT and lapses (Wilcoxon signed-rank; effect size r). Does camera-detected drowsiness predict the RT slowdown?
-   - **Survival analysis:** time to first drowsy event (Kaplan–Meier; Cox model with glasses/lighting)
-6. **Blink statistics:** blink inter-arrival times. Test a Poisson process (exponential fit, dispersion test). Blink rate vs KSS.
-7. **Sequential-detection theory:** CUSUM ARL calibrated by simulation, and detection delay vs false-alarm trade-off curve.
+### 5B. The advanced analyses (our upgrade)
 
-### 5C. Monte-Carlo driver simulator (P5)
-`simulate_session()` in R is an HMM generative model that produces realistic 10 Hz feature streams (EAR, yaw, etc.) with *known* true states. Uses:
-- **Pipeline testing:** every analytics function is tested on data with known answers (testthat).
-- **Power analysis:** simulate the planned study (via `simr` or a custom loop) to choose the number of participants needed to detect, say, a 30% reduction in false alerts with 80% power. This goes into the pre-registration.
-- **Parameter recovery:** fitting the HMM to simulated data should recover the true matrix, which validates the estimation code.
-- Demo data for the Shiny app before real data exists.
+1. **Personal vs fixed cut-off:** are personal thresholds better? Compared on exactly the same trials (McNemar and DeLong tests), plus the difference in false alarms per hour with an interval.
+2. **Effect of conditions:** does accuracy drop in dim light, at side angles or with glasses? A mixed-effects model that gives each person their own baseline.
+3. **Which model is best** for phone, eating and drinking: logistic regression vs random forest, tested by leaving one person out at a time.
+4. **Do our annotators agree?** Cohen's kappa, to show our "true labels" are trustworthy.
+5. **Real tiredness:**
+   - Does eye closure (PERCLOS) go with feeling sleepy (KSS) *within* each person?
+   - Does eye closure rise during the boring drive?
+   - Do reactions get slower after the drive, and is that linked to detected drowsiness?
+   - How long until the first drowsy episode?
+6. **Blinks:** do blinks arrive at random (like a Poisson process)? Does blink rate change with sleepiness?
+7. **Alarm design:** how the CUSUM limit trades fast detection against false alarms, checked by simulation.
 
----
+### 5C. The driver simulator
 
-## 6. Study design (pre-registered)
+`simulate_session()` in R creates realistic fake sessions (eye openness, head angle and so on) where we **know the true behaviour at every moment**. We use it to:
+- **test our code:** every analysis must give the known right answer on fake data
+- **plan the study:** simulate it many times to find how many volunteers we need, e.g. to detect a 30% drop in false alarms with an 80% chance (power analysis)
+- **check our models:** fitting a model to fake data should recover the true values
+- **demo the dashboard** before we have real data
 
-**Write a pre-registration document *before* the main study** (hypotheses, metrics, analysis plan, sample-size justification from the simulator). Professors love this.
+The first version already exists: `r/blinkstats/R/simulate.R`.
 
-**Hypotheses**
-- H1: Personalized GMM thresholds reduce false drowsiness alerts per hour vs a fixed EAR=0.21, with no significant loss of recall.
-- H2: Detected PERCLOS correlates positively with self-rated sleepiness (KSS) within participants.
-- H3: Participants with more detected drowsy time show larger PVT slowdowns (pre→post).
-- H4 (exploratory): Detection accuracy drops in low light and with glasses.
-
-**Participants:** Group T (training, ~6 people) is used only to fit models. Group E (evaluation, ~10–12 people, N set by power analysis) is held out entirely, so there is no leakage.
-
-**Protocol per Group E participant (~45 min, seated, stationary):**
-1. Consent → code assigned → PVT pre (3 min, built into the app)
-2. Calibration wizard (30 s)
-3. **Staged block:** 6 behaviors × 3 reps, **Latin-square order**, under 2 lighting conditions (bright / dim) × camera angle (center / side), split counterbalanced across participants. App prompts "Now: drink from the bottle" and logs trial start/end.
-4. **Fatigue block:** 25 min of a monotonous highway dashcam video (low-stimulation "drive"), ideally scheduled after lunch or in the evening. KSS prompt every 5 min (on-screen 1–9 tap).
-5. PVT post (3 min).
-
-**Ground truth:** trial boundaries come from the app prompts. Two annotators review a numeric replay (or a consented clip) and label each trial. Cohen's κ is reported.
-
-**Ethics:** information sheet + consent form, pseudonyms, no raw video by default, right to withdraw, stationary only. Disclaimer: educational prototype, not a safety device.
+Full study analysis: [Analysis plan](05-research/28-statistical-analysis-plan.md). Every method's maths: [Statistical Methods](04-design/23-statistical-methods-specification.md).
 
 ---
 
-## 7. Interfaces
+## 6. The study
 
-**Blink Live (Python, PySide6):** video with landmark/box overlay; big state card (green/amber/red) with posterior bars for all 6 classes; live EAR/gaze sparklines; alert banner with escalation + sound + acknowledge; tabs for Calibration, PVT, Study Runner (prompts trials, KSS), Challenge Mode; event list → click → Black Box.
+**We write the analysis plan before the main study** (pre-registration): the hypotheses, the measures, the tests, and the number of volunteers from the simulator. Professors value this, because it shows we didn't pick the analysis after seeing the results.
 
-**Blink Lab (R Shiny, bslib dark theme):**
-1. *Live*: current state, rolling posteriors, event feed, alerts (reactivePoll)
-2. *Sessions*: every required brief analysis with filters
-3. *Incident Black Box*: pick an event to see the ±10 s telemetry replay (plotly with a moving cursor), trigger values vs personal thresholds, reason text
-4. *Model Lab*: ROC curves, confusion matrices with CIs, reliability diagram, fixed vs personal comparison, DALEX importance
-5. *Fatigue Study*: PERCLOS vs KSS, PVT pre/post, KM curves, GAM curve
-6. *Simulator*: sliders for HMM parameters → simulate → see the power curve
-7. *Challenge*: live scoreboard + Bayesian posterior
+**What we test (hypotheses):**
+- **H1:** personal cut-offs give fewer false drowsiness alarms per hour than one fixed cut-off for everyone, without missing noticeably more real drowsiness.
+- **H2:** within each person, more eye closure (PERCLOS) goes with feeling sleepier (KSS).
+- **H3:** people with more detected drowsy time get slower on the reaction test after the drive.
+- **H4** (exploratory): accuracy is lower in dim light and with glasses.
 
-**Quarto outputs:** (a) research paper (IMRaD, figures, methods, limitations); (b) **parameterized per-trip report**, "Driver Trip Report" PDF per session; (c) project website bundling everything.
+**Who:**
+- **Group T** (training, ~6 people) only teaches the system.
+- **Group E** (evaluation, ~10–12 people, the number set by the power analysis) only tests it.
+- Nobody is in both, so the test is fair.
 
----
+**What a Group E volunteer does** (~45–55 minutes, seated, no driving):
+1. Consent, get a code, 3-minute reaction test.
+2. 30-second personal set-up.
+3. **Acted behaviours:** each of the six behaviours, in a fairly shuffled order (Latin square), under bright and dim light and two camera angles. The app says "Now: drink from the bottle" and records the start and end.
+4. **Boring drive:** 25 minutes of a calm motorway video, ideally after lunch. A sleepiness rating (1–9) every 5 minutes.
+5. Reaction test again.
 
-## 8. Professor Challenge Mode (demo centerpiece)
-The professor picks any behavior and performs it. The system predicts it, then the operator enters the true label. R updates:
-- the confusion matrix and exact **Clopper–Pearson CI** (honest with tiny n)
-- a live **Beta-binomial posterior** for accuracy: a Beta(1,1) prior, with the curve sharpening on screen after each trial. Its prior can come from the main study, which shows "our study predicted X, your challenges agree or disagree."
+> *Proposed update ([OQ-18](00-open-questions.md)):* to cover every light and camera combination for every person, the acted part becomes 4 rounds × 6 behaviours = 24 trials, making sessions about 55 minutes. Details: [Study Protocol](05-research/27-study-protocol.md).
 
-## 9. Stretch ideas (parking lot, ranked)
-1. **Predictive Risk Radar:** penalized logistic (`glmnet`) predicting a drowsy event in the next 15 s from preceding windows, with blocked/grouped CV and comparison to a no-skill baseline.
-2. **Bayesian online changepoint detection** as an alternative to CUSUM, with a head-to-head comparison.
-3. Behavioral fingerprint: per-session state-mix profiles + transition heatmaps, clustering only if n supports it.
-4. Driving-game or simulator task instead of video (original simple game) for higher engagement.
-5. Public-dataset pretraining (State Farm, RLDD) for the classifier, with a domain-shift analysis vs our webcam.
-6. Microsleep detection from head-nod frequency (spectral analysis of pitch).
+**True labels:** each trial's window comes from the app's prompt. Two team members label what really happened, and we report how well they agree (kappa).
+
+**Ethics:** information sheet and consent form, codes instead of names, no video by default, the right to stop at any time, seated only. Blink is a student prototype, not a safety device.
 
 ---
 
-## 10. Repository structure
+## 7. The screens
+
+**Blink Live (Python window):**
+- the camera picture with optional face and hand points drawn on it
+- a big state card (green, amber or red) with probability bars for all six states
+- small live charts of eye openness and head angle
+- a warning banner that escalates, with sound and an acknowledge button
+- tabs for set-up, reaction test, study runner, sleepiness prompt and Challenge Mode
+- an event list: click an event to open its Black Box replay
+
+**Blink Lab (R Shiny dashboard):**
+1. *Live:* current state, probabilities, events, warnings (updates every second)
+2. *Sessions:* every analysis the brief asks for, with filters
+3. *Black Box:* replay of any event: the 10 seconds before and after, the thresholds, and the reason
+4. *Model Lab:* ROC curves, confusion matrices with intervals, reliability chart, personal vs fixed, which measurements matter most
+5. *Fatigue Study:* eye closure vs sleepiness, reaction test before and after, time to first drowsy episode, risk over time
+6. *Simulator:* move sliders to change the fake drivers and watch how many volunteers we'd need
+7. *Challenge:* the live scoreboard and accuracy curve
+
+**Quarto:** the research paper; a "trip report" PDF for each session; a project website with everything.
+
+Wireframes: [UI/UX design](04-design/24-ui-ux-design-specification.md).
+
+---
+
+## 8. Professor Challenge Mode (the demo highlight)
+
+The professor picks any behaviour and acts it out. Blink makes its guess, and the operator types in what the professor really did. After each try, R updates:
+- the confusion matrix and an **exact** confidence interval (Clopper–Pearson), which stays honest even with only a few tries
+- a **Bayesian accuracy curve** (Beta-binomial) that starts wide and gets narrower after every try. It can start from what our study found, to show "our study predicted this; let's see if your tries agree".
+
+## 9. Optional extras (only if there's time)
+
+1. **Predicting risk ahead:** estimate the chance of a drowsy episode in the next 15 seconds from the last few seconds.
+2. **Automatic change detection** (Bayesian changepoint) as an alternative to CUSUM, compared head to head.
+3. **Behaviour fingerprint:** the mix of states per session and how they follow each other.
+4. **A simple driving game** instead of the video, for more realism.
+5. **Pre-training on public datasets** (State Farm, RLDD), and checking how well that carries over to our webcam.
+6. **Micro-sleep detection** from the rhythm of head nodding.
+
+---
+
+## 10. Folder structure
+
 ```
 AdvStatisticsProject/
-  README.md                    setup, run, demo, disclaimer
-  docs/                        prereg.md, protocol.md, consent.md, data_dictionary.md, decisions.md
+  README.md                    setup, how to run, demo, disclaimer
+  docs/                        all documents (start at docs/README.md)
   python_app/
     main.py
-    capture.py
-    vision/face.py  hands.py  objects.py  features.py   (EAR, MAR, gaze, pose, distances)
-    engine/params.py  hmm_filter.py  detectors.py  alerts.py  state.py
-    study/calibration.py  pvt.py  kss.py  runner.py  challenge.py
-    storage/db.py  schema.sql  export_csv.py
-    ui/                        PySide6 windows
-    tests/                     pytest (EAR on fixture landmarks, HMM filter, event segmentation)
+    capture.py                 the camera
+    vision/                    face, hands, objects, measurements
+    engine/                    params loader, detectors, HMM smoothing, alerts
+    study/                     set-up, reaction test, sleepiness, study runner, challenge
+    storage/                   database, schema, CSV export
+    ui/                        the windows
+    tests/
   r/
-    blinkstats/             R package: R/ingest.R features.R calibrate.R train.R
-                               export_params.R analytics.R evaluate.R fatigue.R simulate.R
-                               tests/testthat/
-    shiny/app.R + modules/
-    quarto/paper.qmd  trip_report.qmd  _quarto.yml (website)
-    renv.lock
-  models/params_vX.json        R → Python handoff (versioned)
-  data/                        blink.sqlite (gitignored), synthetic/, fixtures/
+    blinkstats/                our R package (ingest, simulate, calibrate, train,
+                               export params, analyses, evaluation, fatigue)
+    shiny/                     Blink Lab
+    quarto/                    paper, trip report, website
+  models/params_vX.json        R → Python handover (versioned)
+  data/                        the database (never on GitHub), fake data, test files
 ```
 
 ---
 
-## 11. Phased roadmap (no deadline, so ordered by dependency)
+## 11. The phases (in the order things depend on each other)
 
-| Phase | Goal | Exit evidence |
+| Phase | Goal | Done when |
 |---|---|---|
-| **0. Setup** | Repo, Python venv + renv, schema, roles, consent docs drafted | Camera opens, empty DB created, R reads it |
-| **1. Sensing MVP** | Face/hand/YOLO features, heuristic placeholders for all 6 classes, events, simple alert, SQLite logging, CSV export in brief format | All 6 behaviors attempted live; brief CSV produced |
-| **2. R foundation** | `blinkstats` ingest + **all required analytics** + simulator + testthat; Shiny v1 on synthetic data | Every brief analysis renders on simulated + real logs |
-| **3. Training data** | Group T sessions with labeled trials; R fits GMM, Mahalanobis, CUSUM, classifier, HMM, calibration → `params_v1.json` | LOPO-CV report; params file loaded by Python |
-| **4. Statistical engine** | Python runtime applies params; HMM filter; calibration wizard; alert policy; Black Box; PVT/KSS/Study Runner | Posterior bars live; no hard-coded thresholds remain (grep check) |
-| **5. Pre-registration + power** | Simulation-based N; freeze params_v1; write prereg | Signed prereg doc before Group E |
-| **6. Main study** | Group E staged + fatigue sessions; double annotation | Complete DB, κ computed |
-| **7. Analysis & outputs** | All 5B analyses; Shiny lab complete; Quarto paper + trip reports + website | Paper draft with every figure reproducible from one `quarto render` |
-| **8. Challenge & demo** | Challenge Mode + Bayesian posterior; demo rehearsals; fallback replay mode | Two full dry runs; backup recorded numeric replay |
+| **0. Setup** | Repository, Python and R environments, database design, roles, draft consent forms | Camera opens, empty database created, R can read it |
+| **1. Sensing MVP** | Face, hand and object measurements; simple placeholder rules for all six states; events; a basic warning; saving to the database; the brief's CSV | All six behaviours tried live; brief CSV produced |
+| **2. R foundation** | The R package reads the data and runs **every analysis the brief asks for**; the simulator; tests; dashboard version 1 on fake data | Every brief analysis works on fake and real logs |
+| **3. Training data** | Group T sessions with labelled trials; R fits all the models → `params_v1.json` | Leave-one-person-out results; Python loads the params file |
+| **4. Statistical engine** | Python uses the R rules; HMM smoothing; set-up wizard; calm alerts; Black Box; study tools | Live probability bars; no hand-picked numbers left in Python |
+| **5. Pre-registration + power** | Simulator decides the number of volunteers; params frozen; analysis plan written | Analysis plan agreed before Group E starts |
+| **6. Main study** | Group E sessions (acted + fatigue); two annotators | Complete database; kappa computed |
+| **7. Analysis & outputs** | All the advanced analyses; dashboard complete; paper, reports, website | The whole paper rebuilds with one `quarto render` |
+| **8. Challenge & demo** | Challenge Mode with the accuracy curve; rehearsals; backup replay mode | Two full dry runs; backup ready |
+
+Phases 1 and 2 run at the same time: Python people build sensing while R people build analyses on simulated data. Detailed tasks and effort: [Work breakdown](02-planning/07-work-breakdown-structure.md).
 
 ## 12. Team roles (4 people)
-- **Vision lead:** MediaPipe face/hands, YOLO, feature extraction, FPS.
-- **App lead:** PySide6 UI, runtime engine, HMM filter, alerts, SQLite, study tools (PVT/KSS/Challenge).
-- **Statistics lead:** `blinkstats` package, model training, calibration, advanced analyses, simulator, power analysis.
-- **Research & reporting lead:** protocol, prereg, consent, recruitment, annotation, Shiny lab, Quarto paper/website, demo script.
-(With 3 people, merge App and Vision. The stats lead owns params export, the app lead owns params import, and the JSON schema is the contract between them.)
 
-## 13. Demo script (10 min)
-1. **Hook (0:45):** "Every decision you're about to see was estimated in R."
-2. **Calibration (1:00):** a volunteer runs the wizard; the Shiny Live tab shows their GMM fit appearing.
-3. **Live six behaviors (2:00):** posterior bars move; one escalating alert, not constant beeping.
-4. **Black Box (1:00):** click the alert to see the evidence replay and the threshold it crossed.
-5. **Science (2:30):** fixed vs personal (McNemar/DeLong), reliability diagram, PERCLOS↔KSS, PVT effect, KM curve.
-6. **Challenge Mode (2:00):** the professor tests it, and the Bayesian posterior updates live.
-7. **Close (0:45):** one-click Quarto trip report, then limitations and next steps.
+- **Vision lead:** face and hand points, object detection, measurements, speed.
+- **App lead:** the desktop window, detection engine, HMM smoothing, alerts, database, study tools (reaction test, sleepiness prompt, Challenge Mode).
+- **Statistics lead:** the R package, model training, probability adjustment, advanced analyses, simulator, power analysis.
+- **Research & reporting lead:** study protocol, pre-registration, consent, recruiting, labelling, dashboard, paper and website, demo script.
 
-## 14. Verification
-- **Python:** pytest on EAR/MAR/pose with fixture landmarks, HMM forward filter vs an R reference implementation on the same input (outputs must match within 1e-6), event segmentation (no frame-counted duplicates), plus a grep test that no numeric thresholds exist outside `params.py`.
-- **R:** testthat on simulator data with known truth (counts, durations, rates exact; HMM parameter recovery within tolerance; CI coverage ≈95% over 1000 sims).
-- **Integration:** an end-to-end run (Python session → SQLite → R analytics → params → Python reload). Run all 16 acceptance tests from the blueprint §27 (camera loss, occlusion → Unknown, phone-on-table ≠ phone use, etc.).
-- **Performance:** ≥15 FPS on the demo laptop, with p95 alert latency logged.
-- **Reproducibility:** `renv::restore()` + `pip install -r requirements.txt` + `quarto render` rebuilds every figure from the DB on a clean machine.
+With 3 people, one person takes both App and Vision. The Statistics lead owns writing the params file and the App lead owns reading it; the file's format is the agreement between them. Who does what for every deliverable: [RACI table](01-initiation/04-stakeholder-register.md#3-raci-matrix).
 
-## 15. First implementation steps (once approved)
-1. Scaffold the repo structure above, `schema.sql`, `requirements.txt`, the `blinkstats` package skeleton and `renv`.
-2. Python capture + face features (EAR/MAR/pose/gaze) logging to SQLite at 10 Hz.
-3. R ingest + simulator + the first required analytics, running on simulated data, so the stats team can start in parallel with the vision team on day one.
+## 13. The 10-minute demo
+
+1. **Hook (0:45):** "Every decision you're about to see was calculated in R."
+2. **Personal set-up (1:00):** a volunteer does the 30-second set-up; the dashboard shows their two curves appear.
+3. **Live six behaviours (2:00):** the probability bars move; one calm escalating warning, no constant beeping.
+4. **Black Box (1:00):** click the alert to see the evidence and the threshold it crossed.
+5. **The science (2:30):** personal vs fixed results, reliability chart, eye closure vs sleepiness, reaction-test effect, time to first drowsy episode.
+6. **Challenge Mode (2:00):** the professor tests it, and the accuracy curve updates live.
+7. **Close (0:45):** one-click trip report, then our limits and next steps.
+
+Full script and backup plans: [Demo plan](07-delivery/38-demo-plan.md).
+
+## 14. How we check everything works
+
+- **Python:** tests on hand-made face points with known answers (eye openness, mouth, head angle). The Python HMM smoothing must match R's to within 0.000001. Episodes are never double-counted. A check confirms no numbers are hard-coded outside the params loader.
+- **R:** tests on simulated data with known answers: counts, lengths and rates exact; fitted models recover the true values; 95% intervals contain the truth about 95% of the time.
+- **Whole system:** run a session in Python → database → R analysis → params file → Python reloads it. Plus the 16 acceptance checks (camera unplugged, face hidden → Unknown, phone on the desk is not phone use, and so on).
+- **Speed:** at least 15 images per second on the demo laptop; warning delay measured.
+- **Reproducible:** on a fresh computer, install the packages and run `quarto render`, and every figure is rebuilt from the data.
+
+Full test plan: [Master Test Plan](06-verification/33-master-test-plan.md).
+
+## 15. First steps
+
+1. Set up the folders, the database design, the Python requirements, the R package skeleton and the R environment. *(Done.)*
+2. Python: camera and face measurements (eye openness, mouth, head angle, gaze), saved to the database 10 times a second.
+3. R: read the database, extend the simulator, and run the first brief analyses on fake data, so the statistics people can start on day one alongside the camera people.

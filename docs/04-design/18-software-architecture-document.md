@@ -46,7 +46,7 @@ See the [Stakeholder Register](../01-initiation/04-stakeholder-register.md). For
 | Constraint | Background |
 |---|---|
 | Python for real time, R for every statistic (D-001, D-002) | Course rule plus computer-vision libraries |
-| One laptop, offline, webcam only (brief, Q02) | Software-only prototype |
+| One laptop, offline, webcam only (brief, SAFETY) | Software-only prototype |
 | SQLite storage (D-005) | One file both languages read |
 | Python 3.11/3.12 | MediaPipe support |
 | No raw video by default (RULES §3) | Participant privacy |
@@ -127,12 +127,12 @@ flowchart LR
 
 | Container | Responsibility | Technology | Main requirements |
 |---|---|---|---|
-| Blink Live | All real-time work and study tools | Python 3.11, OpenCV, MediaPipe, Ultralytics, PySide6 | F01–F10, F13.3, X01, X03, X04, X06–X08 |
-| Database | System of record for all logged data | SQLite 3, WAL | F10 |
-| Params file | The R → Python contract | JSON + JSON Schema | X01, X02 |
-| blinkstats | Every estimate and every statistic | R 4.4+ | F11, F12, X01–X06, X08 |
-| Blink Lab | Dashboard | Shiny, bslib, plotly | F13, X07 |
-| Reports | Paper and per-session reports | Quarto | F11.7, X07.3 |
+| Blink Live | All real-time work and study tools | Python 3.11, OpenCV, MediaPipe, Ultralytics, PySide6 | MONITORING, DROWSINESS, DISTRACTION, PHONE, EATING, DRINKING, CLASSIFY, SCREEN-WARNING, SOUND-ALERT, EVENT-LOG, DASHBOARD-3, STAT-MODELS, FATIGUE-STUDY, EXPERIMENT, CALIBRATION, BLACK-BOX, CHALLENGE |
+| Database | System of record for all logged data | SQLite 3, WAL | EVENT-LOG |
+| Params file | The R → Python contract | JSON + JSON Schema | STAT-MODELS, CONFIDENCE |
+| blinkstats | Every estimate and every statistic | R 4.4+ | ANALYSIS, ACCURACY, STAT-MODELS, CONFIDENCE, FATIGUE-STUDY, EXPERIMENT, SIMULATOR, CALIBRATION, CHALLENGE |
+| Blink Lab | Dashboard | Shiny, bslib, plotly | DASHBOARD, BLACK-BOX |
+| Reports | Paper and per-session reports | Quarto | ANALYSIS-7, BLACK-BOX-3 |
 
 ### 5.2 Level 3: Components of Blink Live
 
@@ -176,17 +176,17 @@ flowchart TB
 
 | Component (R files) | Responsibility | Requirements |
 |---|---|---|
-| `ingest.R` | Read the database (read-only), the brief export | F10, F11 |
-| `simulate.R` | Monte-Carlo sessions and studies | X05 |
-| `calibrate.R` | Personal GMM, forward pose, quality | X06 |
-| `train.R` | Population params, emission model, HMM, event and calibration maps; LOPO-CV | X01, X02 |
-| `export_params.R` | Write and validate `params_vN.json` | X01 |
-| `replay.R` | Offline Levels 1–5 for fixed/personal predictions | H1, F12 |
-| `analytics.R` | Every brief analysis | F11 |
-| `evaluate.R` | Metrics, cluster bootstrap, McNemar, DeLong, κ | F12, X04 |
-| `fatigue.R` | KSS, PVT, PERCLOS analyses | X03 |
-| `power.R` | Simulation-based power analysis | X05 |
-| `challenge.R` | Clopper–Pearson, Beta posterior | X08 |
+| `ingest.R` | Read the database (read-only), the brief export | EVENT-LOG, ANALYSIS |
+| `simulate.R` | Monte-Carlo sessions and studies | SIMULATOR |
+| `calibrate.R` | Personal GMM, forward pose, quality | CALIBRATION |
+| `train.R` | Population params, emission model, HMM, event and calibration maps; LOPO-CV | STAT-MODELS, CONFIDENCE |
+| `export_params.R` | Write and validate `params_vN.json` | STAT-MODELS |
+| `replay.R` | Offline Levels 1–5 for fixed/personal predictions | H1, ACCURACY |
+| `analytics.R` | Every brief analysis | ANALYSIS |
+| `evaluate.R` | Metrics, cluster bootstrap, McNemar, DeLong, κ | ACCURACY, EXPERIMENT |
+| `fatigue.R` | KSS, PVT, PERCLOS analyses | FATIGUE-STUDY |
+| `power.R` | Simulation-based power analysis | SIMULATOR |
+| `challenge.R` | Clopper–Pearson, Beta posterior | CHALLENGE |
 
 ## 6. Runtime view
 
@@ -264,7 +264,7 @@ sequenceDiagram
 
 ### 6.4 Live dashboard refresh
 
-Every 1 s, Blink Lab's `reactivePoll` runs a cheap check: the maximum `observation_id` for the running session. If it has changed, Blink Lab reads the new rows and re-renders the Live tab. If the database is locked or missing, the tab shows "No data" (F13.3).
+Every 1 s, Blink Lab's `reactivePoll` runs a cheap check: the maximum `observation_id` for the running session. If it has changed, Blink Lab reads the new rows and re-renders the Live tab. If the database is locked or missing, the tab shows "No data" (DASHBOARD-3).
 
 ### 6.5 Challenge Mode trial
 
@@ -359,7 +359,7 @@ All scenarios are in [NFR](../03-requirements/16-non-functional-requirements.md)
 | Item | Type | Mitigation |
 |---|---|---|
 | CPU budget for face + hands + YOLO | Risk (R-03) | Spikes S1/S2; YOLO cadence and resolution fallbacks |
-| Duplicate implementation of Levels 1–5 in Python and R | Debt (deliberate) | Agreement tests within 1e-6 (TC-210); R is the reference |
+| Duplicate implementation of Levels 1–5 in Python and R | Debt (deliberate) | Agreement tests within 1e-6 (TEST-PYTHON-R-MATCH-1); R is the reference |
 | SQLite concurrency under load | Risk | WAL; single writer; spike S3 |
 | Random forest not exportable | Risk (OQ-16) | Deploy multinomial logistic |
 | Ultralytics AGPL licence | Risk (R-18) | Private use; ADR-013 |

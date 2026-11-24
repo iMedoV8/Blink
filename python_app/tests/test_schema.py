@@ -1,4 +1,4 @@
-"""Schema tests: the database meets F10 (event records) and the brief's 7-column table."""
+"""Schema tests: the database meets EVENT-LOG (event records) and the brief's 7-column table."""
 
 import sqlite3
 import sys
@@ -21,13 +21,13 @@ def _session(conn: sqlite3.Connection, sid: str = "S01") -> None:
     )
 
 
-def test_f10_brief_export_has_the_seven_brief_columns(tmp_path):
+def test_event_log_brief_export_has_the_seven_brief_columns(tmp_path):
     conn = _fresh(tmp_path)
     cols = [r[1] for r in conn.execute("PRAGMA table_info(brief_export)")]
     assert cols == BRIEF_COLUMNS
 
 
-def test_f10_event_with_alert_exports_as_on_and_without_as_off(tmp_path):
+def test_event_log_event_with_alert_exports_as_on_and_without_as_off(tmp_path):
     conn = _fresh(tmp_path)
     _session(conn)
     conn.executemany(
@@ -43,7 +43,7 @@ def test_f10_event_with_alert_exports_as_on_and_without_as_off(tmp_path):
     assert rows == [("Drowsy", "ON"), ("Using Phone", "OFF")]
 
 
-def test_f07_unknown_label_is_rejected_for_events(tmp_path):
+def test_event_log_unknown_label_is_rejected_for_events(tmp_path):
     conn = _fresh(tmp_path)
     _session(conn)
     try:

@@ -51,7 +51,7 @@ To decide, before any code, whether Blink can be built and evaluated as planned,
 
 ### 3.2 Compute budget (to verify by Spike S1/S2)
 
-The live loop must reach ≥ 15 FPS (NFR-PERF-01). Proposed budget per frame at 15 FPS (≈ 66 ms):
+The live loop must reach ≥ 15 FPS (SPEED-FPS). Proposed budget per frame at 15 FPS (≈ 66 ms):
 
 | Step | Rate | Proposed budget |
 |---|---|---|
@@ -69,11 +69,11 @@ The live loop must reach ≥ 15 FPS (NFR-PERF-01). Proposed budget per frame at 
 
 | ID | Question | Pass condition | Feeds |
 |---|---|---|---|
-| S1 | Does face landmarks + EAR + head pose reach ≥ 15 FPS on the study laptop? | Median FPS ≥ 15 over 2 minutes | NFR-PERF-01, OQ-12 |
-| S2 | Can YOLO11n and hand landmarks run alongside without dropping below 15 FPS? | Median FPS ≥ 15 with YOLO at 5 Hz on a worker thread | NFR-PERF-01 |
-| S3 | Can R read the SQLite database while Python writes at 10 Hz without locks or errors? | 10 minutes, no lock errors, Shiny refresh ≤ 1 s | NFR-PERF-03 |
-| S4 | Does MediaPipe EAR separate open from closed eyes clearly enough for a 2-component GMM? | Visible bimodality on 3 team members' calibration data | X06, OQ-02 |
-| S5 | Does COCO's food and drink coverage suffice, or do we need fine-tuning? | Cup/bottle/phone detected in ≥ 80% of staged frames by the team | F04–F06 |
+| S1 | Does face landmarks + EAR + head pose reach ≥ 15 FPS on the study laptop? | Median FPS ≥ 15 over 2 minutes | SPEED-FPS, OQ-12 |
+| S2 | Can YOLO11n and hand landmarks run alongside without dropping below 15 FPS? | Median FPS ≥ 15 with YOLO at 5 Hz on a worker thread | SPEED-FPS |
+| S3 | Can R read the SQLite database while Python writes at 10 Hz without locks or errors? | 10 minutes, no lock errors, Shiny refresh ≤ 1 s | SPEED-DASHBOARD |
+| S4 | Does MediaPipe EAR separate open from closed eyes clearly enough for a 2-component GMM? | Visible bimodality on 3 team members' calibration data | CALIBRATION, OQ-02 |
+| S5 | Does COCO's food and drink coverage suffice, or do we need fine-tuning? | Cup/bottle/phone detected in ≥ 80% of staged frames by the team | PHONE, EATING, DRINKING |
 
 Spikes are throwaway code. Their results are recorded in this document and in `decisions.md`.
 
@@ -82,10 +82,10 @@ Spikes are throwaway code. Their results are recorded in this document and in `d
 | Question | Assessment |
 |---|---|
 | Is the unit of analysis right? | Yes: trials, events and participants, never frames (RULES §3). Uncertainty by participant-clustered bootstrap and mixed models. |
-| Is the sample big enough? | Unknown until the simulation-based power analysis (X05). With about 10–12 Group E participants × 6 behaviours × 3 repetitions × 2 conditions, there are about 360–430 trials, but only 10–12 independent clusters. Participant-level conclusions will have wide intervals; the paper must say so. |
+| Is the sample big enough? | Unknown until the simulation-based power analysis (SIMULATOR). With about 10–12 Group E participants × 6 behaviours × 3 repetitions × 2 conditions, there are about 360–430 trials, but only 10–12 independent clusters. Participant-level conclusions will have wide intervals; the paper must say so. |
 | Can mixed models be fitted with ~10 clusters? | Random intercepts are feasible; random slopes may not converge. The SAP pre-specifies a simpler fallback model. |
 | Is real fatigue inducible in 25 minutes? | Partly. Monotonous tasks raise sleepiness ratings in some people, especially after lunch or in the evening; effects vary. H2/H3 are tested within participants, which helps. Scheduling sessions after lunch is advised. |
-| Is ground truth reliable? | Prompted trial windows plus annotators; Cohen's κ is reported (X04). |
+| Is ground truth reliable? | Prompted trial windows plus annotators; Cohen's κ is reported (EXPERIMENT). |
 | Is calibration measurable? | Reliability diagrams need enough predictions per bin; with ~400 trials, 5 bins are realistic, not 10. |
 
 ## 5. Operational feasibility

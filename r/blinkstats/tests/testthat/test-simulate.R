@@ -1,4 +1,4 @@
-test_that("F11: episodes are counted once with correct durations", {
+test_that("ANALYSIS: episodes are counted once with correct durations", {
   st <- c("Normal", "Drowsy", "Drowsy", "Normal", "Distracted", "Distracted", "Distracted", "Normal")
   t <- seq(0L, by = 100L, length.out = length(st))
   ev <- episodes_from_states(st, t, "S1")
@@ -7,7 +7,7 @@ test_that("F11: episodes are counted once with correct durations", {
   expect_equal(ev$start_t_ms, c(100L, 400L))
 })
 
-test_that("X05: simulated session matches the observations schema and is reproducible", {
+test_that("SIMULATOR: simulated session matches the observations schema and is reproducible", {
   a <- simulate_session(120, seed = 42)
   b <- simulate_session(120, seed = 42)
   expect_identical(a$observations, b$observations)
@@ -16,7 +16,7 @@ test_that("X05: simulated session matches the observations schema and is reprodu
   expect_true(all(is.na(a$observations$ear_avg[a$observations$true_state == "Unknown"])))
 })
 
-test_that("X05: drowsy frames have lower EAR than normal frames (known-truth check)", {
+test_that("SIMULATOR: drowsy frames have lower EAR than normal frames (known-truth check)", {
   s <- simulate_session(1800, seed = 7)
   o <- s$observations
   expect_lt(mean(o$ear_avg[o$true_state == "Drowsy"], na.rm = TRUE),

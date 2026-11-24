@@ -24,7 +24,7 @@ Some checks named here do not exist yet. Each one says so. The rules themselves 
 ## 2. Testing
 
 - Never delete, weaken or skip a test to make a task pass. No skipping without a recorded decision.
-- A test names the requirement it checks: `test_f10_brief_export_has_seven_columns` in Python, `test_that("F11: events are counted once", …)` in R (IDs in `docs/requirements.md`).
+- A test names the requirement it checks: `test_event_log_brief_export_has_seven_columns` in Python, `test_that("ANALYSIS: events are counted once", …)` in R (IDs in `docs/requirements.md`).
 - **Statistical code is tested against known truth.**
   - R functions are tested on simulator data (`r/blinkstats/R/simulate.R`) or hand-made rows whose correct answer is known in advance: counts, durations, rates.
   - A new estimator also gets a recovery test: fit it to simulated data and check it recovers the true parameters within a stated tolerance.
@@ -52,7 +52,7 @@ Never break these. If a task seems to need it, stop and ask.
 - Written consent before any session. Participants are coded `P01`, `P02`, …; names never enter the database or the repository.
 - No raw video is stored by default. A clip is kept only with written consent for that session, outside the repository, and deleted at the end of the project.
 - The database file (`data/*.sqlite`) is never committed. Shared data is an anonymised export the team has reviewed.
-- All sessions are seated and stationary. Nothing claims the system is a certified safety device or predicts crashes (brief, Q02).
+- All sessions are seated and stationary. Nothing claims the system is a certified safety device or predicts crashes (brief, SAFETY).
 - Secrets (none exist yet) never go in logs, tests, fixtures or the repository.
 - **Fail closed:** if the params file is missing, malformed or of the wrong version, the app says it is `UNCALIBRATED` and does not present its labels as calibrated.
 
@@ -64,7 +64,7 @@ Never break these. If a task seems to need it, stop and ask.
 
 ## 4. Performance
 
-- The targets are in `docs/requirements.md` (`NFR-PERF-01` to `04`). All are proposed and none has been measured.
+- The targets are in `docs/requirements.md` (`SPEED-FPS` to `04`). All are proposed and none has been measured.
 - The plan for every task states which targets it can affect, or says "none" with a reason.
 - A task that touches a target reports the number before and after in the pull request.
 - A measured regression blocks the merge, unless a recorded decision accepts the miss.

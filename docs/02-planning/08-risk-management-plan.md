@@ -42,7 +42,7 @@
 
 | ID | Risk | Category | P | I | Score | Response (strategy: action) | Owner | Trigger | Contingency |
 |---|---|---|---|---|---|---|---|---|---|
-| R-01 | Eating and drinking are not visually separable often enough | Technical | 4 | 3 | 12 | Reduce: interaction features over time; S5 spike; controlled lighting and props | Vision | S5 shows < 80% object detection | Report class-level limits honestly (Q01); merge into "hand-to-mouth" for analysis only if the team agrees |
+| R-01 | Eating and drinking are not visually separable often enough | Technical | 4 | 3 | 12 | Reduce: interaction features over time; S5 spike; controlled lighting and props | Vision | S5 shows < 80% object detection | Report class-level limits honestly (CONDITIONS); merge into "hand-to-mouth" for analysis only if the team agrees |
 | R-02 | Phone visible but not used is flagged as phone use | Technical | 3 | 3 | 9 | Reduce: require hand–phone and phone–ear/face interaction over time (T06) | Vision | False phone alerts in staged "phone on table" trials | Raise the minimum interaction duration via the R-estimated rule |
 | R-03 | Laptop too slow for face + hands + YOLO at ≥ 15 FPS | Technical | 3 | 4 | 12 | Reduce: S1/S2 spikes; YOLO on a worker thread at 5 Hz | Vision | S2 median FPS < 15 | Lower resolution, hands at 7.5 Hz, YOLO at 2–3 Hz |
 | R-04 | MediaPipe does not support the installed Python | Technical | 5 | 2 | 10 | Avoid: Python 3.11 venv (README) | App | Install fails | Use 3.12 |

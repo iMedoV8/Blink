@@ -26,7 +26,7 @@ Written consent comes before any session. Participants are coded, never named. N
 
 ### VI. Performance is a requirement
 
-The `NFR-PERF` targets in `docs/requirements.md` are requirements with numbers, proposed until measured. Every plan states which targets it can affect, or "none" with a reason. A task that touches a target reports the number before and after. A measured regression blocks the merge unless a recorded decision accepts it. Nothing blocks the live window.
+The speed targets (`SPEED-…`) in `docs/requirements.md` are requirements with numbers, proposed until measured. Every plan states which targets it can affect, or "none" with a reason. A task that touches a target reports the number before and after. A measured regression blocks the merge unless a recorded decision accepts it. Nothing blocks the live window.
 
 ### VII. Reproducible by construction
 

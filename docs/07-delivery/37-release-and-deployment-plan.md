@@ -50,7 +50,7 @@ Everything runs on **one laptop**, the study and demo laptop (OQ-12). There is n
 5. Download the model weights once (MediaPipe task files, YOLO11n) with the setup script; verify the checksums; disable library telemetry or sync settings (T-04).
 6. `python python_app/storage/db.py` to create the database; apply migrations.
 7. Copy the released `models/params_vN.json` (in the repository) and confirm Blink Live shows its version.
-8. Run the camera test (spike S1 script) and record FPS (TC-220).
+8. Run the camera test (spike S1 script) and record FPS (TEST-SPEED-1).
 9. Turn off notifications, automatic updates and sleep during sessions.
 10. Put the drive video in place (OQ-08); confirm it plays offline.
 
