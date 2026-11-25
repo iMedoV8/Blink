@@ -20,7 +20,7 @@ Four technical roles ([D-015](decisions.md)). Nobody trains a model in Python: M
 | Job | Coordinator | Everyone |
 |---|---|---|
 | Project board and the weekly meeting | Team lead (the repository owner unless the team picks someone else) | Keep your own cards up to date |
-| Ethics request (**week 1**), information sheet, consent form | Analysis lead | Read [study.md](study.md) and the email before it goes |
+| Information sheet and consent form, printed before the pilot ([study.md §6–7](study.md#6-information-sheet-hand-to-each-volunteer)) | Analysis lead | Read them before they are printed |
 | Open questions, one per meeting | Team lead | Come with an opinion |
 | Recruiting 10–12 volunteers (not team members) | Model lead (keeps the list of codes) | Each person brings about three |
 | Pilot sessions (2) | Vision lead (camera and chair marks) | Two team members are the pilots |
@@ -40,11 +40,11 @@ Whoever changes one tells the other person first.
 
 ## 2. Timeline (suggested, about 12 weeks part-time)
 
-There is no fixed deadline ([D-004](decisions.md)). The slowest part is the **ethics approval**: no volunteer before it.
+There is no fixed deadline ([D-004](decisions.md)). Volunteers take part from week 7, once the app is frozen and the analysis plan is tagged; everything before that runs on simulated data.
 
 | Week | Vision lead | App lead | Model lead | Analysis lead |
 |---|---|---|---|---|
-| 1 | Laptop set-up; speed spike | Laptop set-up; database writer | Laptop set-up; R practice | Laptop set-up; R practice; **ethics request** |
+| 1 | Laptop set-up; speed spike | Laptop set-up; database writer | Laptop set-up; R practice | Laptop set-up; R practice |
 | 2 | Camera, face points | Params loader, softmax | **`params_v0`** from simulated data | Design stills (`DESIGN.md`); consent forms with the team |
 | 3 | Eyes, mouth, head angles | Window features, events | Simulated database | The brief's analyses on simulated data |
 | 4 | Hands, objects, `FrameFeatures` | Warnings, sound, window | Accuracy: leave-one-person-out, bootstrap | Brief analyses; Shiny Live tab |
@@ -62,7 +62,7 @@ gantt
     dateFormat  YYYY-MM-DD
     axisFormat  W%W
     section Everyone
-    Set-up and ethics request     :2027-01-04, 7d
+    Laptop set-up                 :2027-01-04, 7d
     section Python
     Live app v1                   :2027-01-11, 28d
     Set-up and study tools        :2027-02-08, 14d
@@ -133,7 +133,7 @@ check_session(): observations ______ trials ___ ratings ___
 
 | Risk | Chance | Effect | What we do |
 |---|---|---|---|
-| Ethics approval is slow | Medium | Sessions are late | Ask in week 1; build everything on simulated data meanwhile |
+| Too few volunteers | Medium | A small sample, wide intervals | Each person brings about three; start asking in week 5 |
 | Too few volunteers | Medium | Wide intervals | Recruit early; report the honest interval; the plan works with 8 |
 | The laptop is too slow (< 15 FPS) | Medium | Laggy warnings | Measure in week 1; lower resolution; run YOLO less often |
 | Eating and drinking are hard to see | High | Low accuracy for them | Report it honestly (CONDITIONS); it is an expected limit |

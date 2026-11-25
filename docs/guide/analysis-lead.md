@@ -10,20 +10,20 @@ You turn Blink's logs into **answers**: every analysis the university brief asks
 
 | Phase | Steps | Weeks | Done |
 |---|---|---|---|
-| 0 Set-up and the ethics request | 1–2 | 1–2 | [ ] |
+| 0 Set-up | 1 | 1 | [ ] |
 | 2 The brief's analyses and the dashboard | 1–4 | 2–5 | [ ] |
 | 3 Check the pilot | 1 | 6 | [ ] |
 | 4 Freeze the analysis plan | 1 | 7 | [ ] |
 | 6 Fatigue, results, paper, reports | 1–4 | 8–11 | [ ] |
 | 7 Challenge statistics and the demo | 1–3 | 11–12 | [ ] |
 
-You also take your turn in the shared jobs ([team-plan.md §1](../team-plan.md#1-roles)): you coordinate the ethics request and the paper, and run sessions on the rota.
+You also take your turn in the shared jobs ([team-plan.md §1](../team-plan.md#1-roles)): you coordinate the information sheet, the consent form and the paper, and run sessions on the rota.
 
 > 💡 **How to read the code blocks.** The first line names the file. `# r/blinkstats/R/analysis.R` means "create this file"; `# add to ...` means "add this at the end"; `# replace analysis_tab in r/shiny/app.R` means "replace the line that starts with `analysis_tab <-`"; `# add inside server (r/shiny/app.R)` means "add this inside the `server` function, above the line `}  # end of server`". The R and Shiny blocks with a file name were run and their tests pass; the Quarto templates were not rendered when this guide was written (Quarto was not installed on that laptop), so check them on yours.
 
 ---
 
-## Phase 0 — Set-up and the ethics request
+## Phase 0 — Set-up
 
 ### Phase 0 · Step 1 — Set up R and practise
 
@@ -49,37 +49,6 @@ tapply(sim$events$duration_ms / 1000, sim$events$behavior, median)   # median se
 ✅ You can say what each column of `sim$events` means.
 
 - [ ] Set-up done
-
-### Phase 0 · Step 2 — Send the ethics request (week 1, a shared job you coordinate)
-
-The slowest thing in the project; no volunteer before it ([OQ-09](../00-open-questions.md)).
-
-> 💡 **New idea: research ethics.** Face measurements are sensitive (biometric) personal data, so universities review studies with volunteers. Our study, information sheet, consent form and data handling are in [study.md](../study.md).
-
-Email the course instructor (adapt the words; attach [study.md](../study.md)):
-
-```text
-Subject: Ethics process for our Advanced Statistics project (Blink)
-
-Dear <instructor>,
-
-Our team is building Blink, a webcam prototype that detects drowsiness and distraction for the
-Advanced Statistics project. We would like to test it with 10-12 student volunteers: each sits at a
-desk for about 35 minutes (no driving), acts short behaviours such as drinking or looking at a
-phone, and watches a calm driving video. We store numbers only (eye openness, head angles), never
-video, and identify people only by a code such as P07.
-
-The full study description, information sheet and consent form are attached. Which ethics process
-applies to us, and what should we send?
-
-Kind regards,
-<names>
-```
-
-Follow the process you are told; the whole team reviews what you send. Record the answer as a decision and close OQ-09. You also coordinate the information sheet and consent form ([study.md §6–7](../study.md#6-information-sheet-hand-to-each-volunteer)) with the team.
-
-- [ ] Request sent (week 1)
-- [ ] Approval received (date: ________)
 
 ---
 

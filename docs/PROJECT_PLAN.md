@@ -94,7 +94,7 @@ Full list and methods: [statistics.md](statistics.md).
 
 **Hypotheses:** **H1:** personal cut-offs give fewer false alarms than population cut-offs. **H2:** within each person, more eye closure goes with feeling sleepier. Conditions (lighting) are explored without a formal test.
 
-Ethics, consent and the session script: [study.md](study.md).
+Consent and the session script: [study.md](study.md).
 
 ## 7. The screens
 
@@ -127,7 +127,7 @@ data/                blink.sqlite (never on GitHub)
 
 | Phase | Goal | Done when |
 |---|---|---|
-| **0. Setup** | Laptops ready, ethics request sent, roles chosen | `make check` passes on every laptop |
+| **0. Setup** | Laptops ready, roles chosen | `make check` passes on every laptop |
 | **1. Live app v1** | Measurements, a first model from simulated data (`params_v0`), events, warnings, saving, the brief's CSV | All six behaviours tried live; CSV exported |
 | **2. R foundation** | Every brief analysis on simulated data; dashboard v1 | Every analysis works on simulated data |
 | **3. Set-up and study tools** | Personal set-up, trial prompts, sleepiness ratings; a pilot session with a team member | A full pilot session is saved correctly |
@@ -145,7 +145,7 @@ Phases 1 and 2 run at the same time. Week-by-week plan and roles: [team-plan.md]
 - **Model lead (R):** features, personal set-up fit, the six-state model, params file, simulated database, fair accuracy, confidence check, H1.
 - **Analysis lead (R):** the brief's analyses, fatigue (H2), conditions, Challenge statistics, the dashboard, session reports, the paper's results.
 
-The non-coding jobs (ethics request, recruiting, running sessions, the paper, the demo) are shared, each with a coordinator ([team-plan.md §1](team-plan.md#1-roles), [D-015](decisions.md)).
+The non-coding jobs (consent forms, recruiting, running sessions, the paper, the demo) are shared, each with a coordinator ([team-plan.md §1](team-plan.md#1-roles), [D-015](decisions.md)).
 
 With three people, one person takes both Vision and App.
 

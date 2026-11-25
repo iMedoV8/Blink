@@ -12,7 +12,7 @@ This guide takes each of us **from a laptop with nothing installed to the finish
 | [Model lead](model-lead.md) | R: the features, personal set-up, the six-state model, params file, fair accuracy, H1 |
 | [Analysis lead](analysis-lead.md) | R: the brief's analyses, fatigue (H2), Challenge statistics, dashboard, paper results |
 
-Everyone also shares the non-coding jobs (ethics request, recruiting, running sessions, the paper, the demo); who coordinates each is in [team-plan.md §1](../team-plan.md#1-roles).
+Everyone also shares the non-coding jobs (consent forms, recruiting, running sessions, the paper, the demo); who coordinates each is in [team-plan.md §1](../team-plan.md#1-roles).
 
 The plan itself is in [PROJECT_PLAN.md](../PROJECT_PLAN.md); the week-by-week timeline is in [team-plan.md §2](../team-plan.md#2-timeline-suggested-about-12-weeks-part-time).
 

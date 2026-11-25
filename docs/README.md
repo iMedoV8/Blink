@@ -11,7 +11,7 @@ Eleven short documents and a build guide ([D-013](decisions.md)). Start with the
 | 3 | [Build guide](guide/start-here.md) | How to build it, step by step, one guide per role |
 | 4 | [Design](design.md) | The app, the database, the params file, the detection steps, the screens |
 | 5 | [Statistics](statistics.md) | Every statistic and test; also our analysis plan (frozen before the study) |
-| 6 | [Study](study.md) | Volunteers, the session, ethics, consent, data handling |
+| 6 | [Study](study.md) | Volunteers, the session, consent, data handling |
 | 7 | [Testing](testing.md) | The test for every requirement; acceptance and speed checks |
 | 8 | [Team plan](team-plan.md) | Roles, timeline, how we work, risks, the demo |
 | 9 | [Decisions](decisions.md) | What the team decided, and why |
@@ -34,6 +34,6 @@ If two documents disagree, this order wins, and the disagreement is reported to 
 
 - A document changes through a pull request, like code.
 - A change to a requirement or a decision changes `requirements.md` or `decisions.md` first.
-- Anything only the team can know (names, dates, the ethics route) is written `[TEAM TO FILL]`; unmeasured numbers say so. Nothing is invented.
+- Anything only the team can know (names, dates) is written `[TEAM TO FILL]`; unmeasured numbers say so. Nothing is invented.
 - `make docs-check` checks that every link works, every requirement has a test in [testing.md](testing.md), and every document is listed on this page.
 - `make docs` builds all of them into one Word file, `docs/build/out/Blink-Documentation-Pack.docx` (needs pandoc and Node.js).

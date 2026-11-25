@@ -2,7 +2,7 @@
 
 How we test Blink with volunteers: who takes part, what happens in a session, how we protect them, and how we handle the data ([D-010](decisions.md)). The analysis is in [statistics.md](statistics.md).
 
-> **Before anyone is recruited:** ask the course instructor which ethics process applies ([OQ-09](00-open-questions.md)). If the university has its own forms, copy the content below into them. Nothing here replaces the university's approval.
+> **No ethics request is sent ([D-016](decisions.md)).** Every volunteer still reads the information sheet and signs the consent form below before their session (a project rule that never bends).
 
 ## 1. Who takes part
 
@@ -15,7 +15,7 @@ How we test Blink with volunteers: who takes part, what happens in a session, ho
 | Can sit for about 35 minutes | A food allergy to the snack (an alternative is offered, or the eating trials are skipped) |
 | Gives written consent | **Team members** (they know how the system works; they may only do the pilot) |
 
-**Recruitment:** classmates and friends, by direct invitation, only after the ethics answer. Taking part is voluntary; refusing has no consequence.
+**Recruitment:** classmates and friends, by direct invitation, from week 7 (after the app is frozen and the analysis plan is tagged). Taking part is voluntary; refusing has no consequence.
 
 ## 2. The session (~35 minutes, seated, no driving)
 
