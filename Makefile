@@ -3,9 +3,9 @@
 PY ?= python3
 RSCRIPT ?= Rscript
 
-.PHONY: check check-python check-r security perf
+.PHONY: check check-python check-r docs-check docs security perf
 
-check: check-python check-r
+check: check-python check-r docs-check
 
 check-python:
 	$(PY) -m ruff check .
@@ -15,8 +15,16 @@ check-python:
 check-r:
 	$(RSCRIPT) r/blinkstats/tests/run_tests.R
 
+# Documentation consistency: headers, links and anchors, traceability, index (standard library only).
+docs-check:
+	$(PY) tools/docs_check.py
+
+# Word documentation pack: renders every Mermaid diagram (needs pandoc and Node.js/npx).
+docs:
+	bash docs/build/build_pack.sh
+
 security:
 	gitleaks git --no-banner --redact .
 
 perf:
-	@echo "Not set up yet: benchmarks for NFR-PERF-01..04 (RULES.md §4)." && exit 1
+	@echo "Not set up yet: the speed benchmark for SPEED-FPS and SPEED-ALERT (docs/guide/vision-lead.md)." && exit 1

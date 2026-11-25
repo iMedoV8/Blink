@@ -22,3 +22,6 @@ r/quarto/*_files/
 
 # OS
 .DS_Store
+
+# Documentation pack build output
+docs/build/out/

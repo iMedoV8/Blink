@@ -1,0 +1,1448 @@
+# Build Guide — Vision Lead
+
+You turn **camera images into numbers**. You measure; you never decide. Every frame, your code answers: how open are the eyes (EAR)? the mouth (MAR)? which way is the head turned? where are the hands? is there a phone, cup, bottle or food? You hand this to the App lead as one `FrameFeatures` record per frame. Then you build the study screens (personal set-up, trial prompts, sleepiness ratings) and the offline demo laptop.
+
+> 💡 **You do not train a model.** MediaPipe and YOLO arrive already trained; you turn their output into measurements. The only model that is trained is the Model lead's, in R.
+
+**Your files:** `python_app/camera.py`, `landmarks.py`, `measures.py`, `vision.py`, `bench.py`, `study.py` and their tests.
+
+**Read first (about 45 minutes):** [Start here](start-here.md) §1–6 (§4.4 if you know Java); [PROJECT_PLAN.md §3](../PROJECT_PLAN.md#3-how-each-behaviour-is-detected); [design.md §2 and §9](../design.md#2-the-python-app) (the `FrameFeatures` record and the sign conventions).
+
+> ⚠️ **Your rule.** If you catch yourself writing `if ear < 0.2:`, stop. That cut-off belongs to R. Your job ends at the number.
+
+| Phase | Steps | Weeks | Done |
+|---|---|---|---|
+| 0 Set-up and speed spike | 1–2 | 1 | [ ] |
+| 1 Measurements | 1–9 | 2–4 | [ ] |
+| 3 Speed, conditions and the study screens | 1–6 | 5–6 | [ ] |
+| 5 Study | 1 | 7–9 | [ ] |
+| 7 Demo | 1 | 10–12 | [ ] |
+
+In the weeks without steps, help the App lead, review pull requests, and take your turn in the shared jobs ([team-plan.md §1](../team-plan.md#1-roles)): you prepare the demo laptop and set up the camera for the pilot sessions.
+
+> 💡 **How to read the code blocks.** The first line names the file. `# python_app/measures.py` means "create this file with this code"; `# add to python_app/measures.py` means "add this to the end of that file" (move its `import` lines up to the top, where ruff wants them); `# add inside class Vision (python_app/vision.py)` means "add these methods inside that class". Every block in this file was run and its tests pass.
+
+---
+
+## Phase 0 — Set-up and speed spike
+
+### Phase 0 · Step 1 — Set up your laptop
+
+Do [Start here §3](start-here.md#3-set-up-your-laptop-everyone-about-half-a-day). Then download the three model files (about 4 MB, 8 MB and 6 MB) into a folder Git ignores:
+
+```bash
+mkdir -p python_app/models && cd python_app/models
+```
+
+```bash
+curl -L -O https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+```
+
+```bash
+curl -L -O https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+```
+
+```bash
+curl -L -O https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt
+```
+
+```bash
+cd ../..
+```
+
+In your first pull request, add these lines to `.gitignore` (model files are downloaded, never committed; `scratch/` is for throw-away experiments):
+
+```text
+python_app/models/
+scratch/
+```
+
+> ☕ **In Java terms.** The model files are like a big binary dependency (a `.jar` you download, never commit). `.gitignore` is the same file you know from Java projects (where `target/` or `build/` is ignored).
+
+- [ ] Set-up done; models downloaded
+
+### Phase 0 · Step 2 — Is the laptop fast enough? (a spike)
+
+> 💡 **New idea: a spike.** A short throw-away experiment that answers one question before building: "Can this laptop run face tracking at 15 frames per second?" Write quick code in `scratch/`, write down the answer, delete the code. **Use only your own face; save nothing.**
+
+> 💡 **New idea: landmarks.** MediaPipe finds a face and returns **478 points** (eye corners, lips, irises…), each with x and y between 0 and 1 (fractions of the picture's width and height). Our measurements are distances between particular points.
+
+```python
+# scratch/spike.py — run with: python scratch/spike.py
+import time
+
+import cv2
+import mediapipe as mp
+from mediapipe.tasks import python as mp_python
+from mediapipe.tasks.python import vision
+from ultralytics import YOLO
+
+face = vision.FaceLandmarker.create_from_options(vision.FaceLandmarkerOptions(
+    base_options=mp_python.BaseOptions(model_asset_path="python_app/models/face_landmarker.task"),
+    running_mode=vision.RunningMode.VIDEO, num_faces=1,
+    output_facial_transformation_matrixes=True))      # gives the head rotation (Phase 1 Step 6)
+yolo = YOLO("python_app/models/yolo11n.pt")
+
+cap = cv2.VideoCapture(0)                             # 0 = the laptop's first camera
+n, start = 0, time.monotonic()
+while time.monotonic() - start < 10:                  # measure for 10 seconds
+    ok, frame = cap.read()
+    if not ok:
+        break
+    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)      # OpenCV gives BGR; MediaPipe wants RGB
+    t_ms = int((time.monotonic() - start) * 1000)     # timestamps must always increase
+    face.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), t_ms)
+    if n % 6 == 0:                                    # YOLO on every 6th frame only
+        yolo.predict(frame, verbose=False)
+    n += 1
+cap.release()
+print(f"{n / 10:.1f} frames per second")
+```
+
+> ☕ **In Java terms.** A spike is the throw-away `public static void main` you write to try a library before wiring it into the Spring app. Python needs no class around it: the file runs top to bottom. `while ... :` with an indented body is Java's `while (...) { ... }`; the indentation **is** the braces.
+
+✅ **Done when** you have written the FPS and the laptop model in the team chat and in [testing.md §4](../testing.md#4-speed-checks). Under 15? Raise it at the weekly meeting (Phase 3 fixes it).
+
+🤝 The App lead and Model lead need this number: it sets how often rows are saved and how often YOLO runs.
+
+- [ ] Spike done; FPS recorded
+
+---
+
+## Phase 1 — Measurements
+
+> 💡 **New idea: a fixture.** Test data whose correct answer you know in advance. Real faces may not be in tests (privacy), so our fixtures are **made-up landmark points**: we place six fake eye points by hand so that the eye openness is exactly 0.30, then check the code says 0.30.
+
+### Phase 1 · Step 1 — Folders and the fake-face helper
+
+**Branch:** `task/vision-setup` · **Builds:** MONITORING · **About:** half a day
+
+1. Create two empty files: `python_app/__init__.py` and `python_app/storage/__init__.py`, so code and tests can write `from python_app.measures import ear`.
+2. In `pyproject.toml`, under `[tool.pytest.ini_options]`, add the line `pythonpath = ["."]`.
+3. Create `python_app/landmarks.py` and its smoke test:
+
+```python
+# python_app/landmarks.py
+"""MediaPipe face-mesh point numbers used by Blink, and a fake-face helper for tests."""
+import numpy as np
+
+# Eye points in the order p1..p6 of the EAR formula: p1 and p4 are the corners,
+# p2/p3 the upper lid, p6/p5 the lower lid.
+RIGHT_EYE = (33, 160, 158, 133, 153, 144)
+LEFT_EYE = (362, 385, 387, 263, 373, 380)
+MOUTH_CORNERS = (61, 291)
+MOUTH_INNER = (13, 14)          # upper and lower inner lip, centre
+EAR_SIDES = (234, 454)          # face edge near each ear (stands in for "the ear")
+EYE_OUTER = (33, 263)           # outer eye corners, for the eye-to-eye distance
+N_POINTS = 478
+
+
+def blank_face() -> np.ndarray:
+    """478 points all at (0, 0): tests then place only the points they need."""
+    return np.zeros((N_POINTS, 2))
+```
+
+```python
+# python_app/tests/test_landmarks.py
+from python_app.landmarks import N_POINTS, RIGHT_EYE, blank_face
+
+
+def test_monitoring_blank_face_has_one_row_per_point():
+    pts = blank_face()
+    assert pts.shape == (N_POINTS, 2)
+    assert len(RIGHT_EYE) == 6
+```
+
+> ☕ **In Java terms.** A folder with `__init__.py` is a Java **package**; `from python_app.landmarks import RIGHT_EYE` is a static import. `pyproject.toml` plays the role of `pom.xml` (tool settings), `requirements.txt` is the `<dependencies>` list, and `pythonpath = ["."]` puts the project folder on the classpath for tests. A module-level `RIGHT_EYE = (...)` is a `public static final` constant; a tuple `( , )` is an unmodifiable `List.of(...)`. A NumPy array `np.zeros((478, 2))` is a `double[478][2]`, but with maths built in.
+
+**Task description:**
+
+```text
+Create python_app/__init__.py and python_app/storage/__init__.py, add pythonpath = ["."] to the
+pytest settings in pyproject.toml, and add python_app/landmarks.py with the point numbers and
+blank_face() helper given in Phase 1 Step 1 of docs/guide/vision-lead.md, plus the smoke test.
+Requirement: MONITORING.
+```
+
+✅ **Done when** `make check` passes with the new test.
+
+- [ ] Step 1 merged
+
+### Phase 1 · Step 2 — The camera
+
+**Branch:** `task/vision-camera` · **Builds:** MONITORING · **About:** 1 day
+
+> 💡 **New idea: a monotonic clock.** The normal clock can jump (time sync, daylight saving). A **monotonic** clock only moves forward, so time differences are always right. Every frame gets `t_ms`, milliseconds since the camera started.
+
+> 💡 **New idea: making code testable.** Tests must never open the real camera. So `Camera` does not create `cv2.VideoCapture` itself; it is **given** something that behaves like one. The app gives the real camera; tests give a fake.
+
+```python
+# python_app/camera.py
+"""Frames from a camera (or anything that behaves like one), each with a monotonic t_ms."""
+import time
+from collections import deque
+from dataclasses import dataclass
+
+import numpy as np
+
+
+@dataclass
+class Frame:
+    image: np.ndarray   # the picture, height x width x 3 (BGR colours)
+    t_ms: int           # milliseconds since the camera started, monotonic
+
+
+class Camera:
+    def __init__(self, source):
+        """source: anything with .read() -> (ok, image) and .release(), e.g. cv2.VideoCapture(0)."""
+        self._source = source
+        self._t0 = time.monotonic_ns()
+        self.lost = False
+
+    def read(self) -> Frame | None:
+        ok, image = self._source.read()
+        if not ok:                     # no picture: camera unplugged or busy
+            self.lost = True
+            return None                # None, never a black frame: missing is missing
+        self.lost = False
+        return Frame(image=image, t_ms=(time.monotonic_ns() - self._t0) // 1_000_000)
+
+    def close(self) -> None:
+        self._source.release()
+
+
+class FpsCounter:
+    """Frames per second over the last second (shown in the status bar)."""
+
+    def __init__(self):
+        self._times = deque()          # t_ms of recent frames, oldest first
+
+    def tick(self, t_ms: int) -> float:
+        self._times.append(t_ms)
+        while t_ms - self._times[0] >= 1000:      # keep only the last second
+            self._times.popleft()
+        return float(len(self._times))
+```
+
+```python
+# python_app/tests/test_camera.py
+import numpy as np
+
+from python_app.camera import Camera, FpsCounter
+
+
+class FakeSource:
+    """Behaves like cv2.VideoCapture: hands out the images we give it."""
+
+    def __init__(self, frames):        # a list of images, or None for "no picture"
+        self.frames = list(frames)
+
+    def read(self):
+        img = self.frames.pop(0)
+        return (img is not None), img
+
+    def release(self):
+        pass
+
+
+def test_monitoring_camera_loss_returns_none_and_sets_lost():
+    cam = Camera(FakeSource([np.zeros((4, 4, 3)), None]))
+    assert cam.read() is not None
+    assert cam.read() is None and cam.lost
+
+
+def test_monitoring_fps_counts_the_frames_of_the_last_second():
+    fps = FpsCounter()
+    for t in range(0, 2000, 100):      # 10 frames per second for 2 seconds
+        value = fps.tick(t)
+    assert value == 10
+```
+
+> ☕ **In Java terms.** `Camera(source)` is **constructor injection**, exactly what Spring does for an `@Autowired` constructor, but by hand: `main.py` passes the real `cv2.VideoCapture(0)`, the test passes `FakeSource`. Python has no `interface` keyword: any object with `read()` and `release()` fits (**duck typing**: "if it reads like a camera, it is a camera"). `FakeSource` is a hand-written stub, like `when(source.read()).thenReturn(...)` in Mockito. `@dataclass` generates the constructor, `__eq__` and `__repr__`, like a Java `record`. `time.monotonic_ns()` is `System.nanoTime()`; `time.time()` is `System.currentTimeMillis()` (which can jump). `deque` is `ArrayDeque` (`append` = `addLast`, `popleft` = `pollFirst`). `Frame | None` means "a Frame or null".
+>
+> If you miss interfaces, `typing.Protocol` writes one down (optional; the code works without it):
+>
+> ```python
+> from typing import Protocol
+>
+> class FrameSource(Protocol):          # like: interface FrameSource { ... }
+>     def read(self) -> tuple[bool, np.ndarray | None]: ...
+>     def release(self) -> None: ...
+> ```
+
+**Task description:**
+
+```text
+Build python_app/camera.py for MONITORING as in Phase 1 Step 2 of docs/guide/vision-lead.md: a
+Camera taking an injected source, monotonic t_ms, a lost flag, and an FpsCounter over the last
+second. Test TEST-MONITORING-1 with a fake source; tests never open a real camera.
+```
+
+✅ **Done when** the tests pass, and this prints increasing `t_ms` from your camera:
+
+```python
+# scratch/try_camera.py
+import cv2
+
+from python_app.camera import Camera
+
+cam = Camera(cv2.VideoCapture(0))
+for _ in range(20):
+    frame = cam.read()
+    print(None if frame is None else frame.t_ms)
+cam.close()
+```
+
+- [ ] Step 2 merged
+
+### Phase 1 · Step 3 — Find the face points
+
+**Branch:** `task/vision-face` · **Builds:** DROWSINESS, DISTRACTION · **About:** 1 day
+
+Start `python_app/vision.py` with a `Vision` class that wraps the MediaPipe Face Landmarker from the spike. For each frame it returns the 478 points **in pixels** (`x × width`, `y × height`) as a NumPy array of shape (478, 2), plus the 4×4 head-rotation matrix, **or `None` when no face is found**.
+
+> 💡 **New idea: wrapping a library.** One small class talks to MediaPipe and gives the rest of the code simple results. If MediaPipe changes, only this class changes.
+
+```python
+# python_app/vision.py
+"""Turns one camera frame into numbers. Wraps MediaPipe and YOLO so nothing else touches them."""
+import cv2
+import mediapipe as mp
+import numpy as np
+
+
+def to_mp_image(bgr: np.ndarray) -> mp.Image:
+    """OpenCV gives BGR colours; MediaPipe wants an RGB mp.Image."""
+    return mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+
+
+class Vision:
+    def __init__(self, face, hands=None, objects=None):
+        """The trackers are given (injected), so tests pass fakes. The app uses Vision.create()."""
+        self.face = face          # MediaPipe FaceLandmarker
+        self.hands = hands        # MediaPipe HandLandmarker (Step 7)
+        self.objects = objects    # ObjectDetector (Step 8)
+
+    @classmethod
+    def create(cls, model_dir="python_app/models"):
+        """The real thing: loads the model files (slow; never called in tests)."""
+        from mediapipe.tasks import python as mp_python
+        from mediapipe.tasks.python import vision as mp_vision
+
+        def base(file):
+            return mp_python.BaseOptions(model_asset_path=f"{model_dir}/{file}")
+
+        face = mp_vision.FaceLandmarker.create_from_options(mp_vision.FaceLandmarkerOptions(
+            base_options=base("face_landmarker.task"), running_mode=mp_vision.RunningMode.VIDEO,
+            num_faces=1, output_facial_transformation_matrixes=True))
+        return cls(face)          # Steps 7 and 8 add the hand tracker and YOLO here
+
+    def face_points(self, mp_image, t_ms: int, width: int, height: int):
+        """(478 x 2 points in pixels, 4 x 4 head matrix), or None when no face is found."""
+        result = self.face.detect_for_video(mp_image, t_ms)
+        if not result.face_landmarks:
+            return None
+        pts = np.array([(p.x * width, p.y * height) for p in result.face_landmarks[0]])
+        return pts, np.asarray(result.facial_transformation_matrixes[0])
+```
+
+```python
+# python_app/tests/test_vision.py
+from types import SimpleNamespace
+
+import numpy as np
+
+from python_app.vision import Vision
+
+
+class FakeLandmarker:
+    """Pretends to be a MediaPipe landmarker: returns the result we give it."""
+
+    def __init__(self, result):
+        self.result = result
+
+    def detect_for_video(self, image, t_ms):
+        return self.result
+
+
+def face_result(points_px, width=640, height=480):
+    """A fake MediaPipe face result from points in pixels (MediaPipe uses 0..1 fractions)."""
+    marks = [SimpleNamespace(x=x / width, y=y / height) for x, y in points_px]
+    return SimpleNamespace(face_landmarks=[marks], facial_transformation_matrixes=[np.eye(4)])
+
+
+NO_FACE = SimpleNamespace(face_landmarks=[], facial_transformation_matrixes=[])
+
+
+def test_drowsiness_face_points_come_back_in_pixels():
+    vision = Vision(FakeLandmarker(face_result([(320, 120)] * 478)))
+    pts, matrix = vision.face_points(None, t_ms=0, width=640, height=480)
+    assert pts.shape == (478, 2)
+    assert tuple(pts[0]) == (320, 120)
+    assert matrix.shape == (4, 4)
+
+
+def test_drowsiness_no_face_gives_none():
+    assert Vision(FakeLandmarker(NO_FACE)).face_points(None, 0, 640, 480) is None
+```
+
+> ☕ **In Java terms.** `Vision` is the **Adapter pattern**, like a Spring `@Service` that hides a third-party SDK client so the rest of the app never imports the SDK. `@classmethod create(cls)` is a static factory method (`Vision.create()`), much like a `@Bean` method that builds the real object; tests call the constructor with fakes instead. `SimpleNamespace(x=0.5, y=0.25)` is a throw-away object with two fields, handy for test doubles. `[... for p in marks]` is a **list comprehension**: `marks.stream().map(p -> ...).toList()`. The `self` parameter is Java's `this`, written out.
+
+**Task description:**
+
+```text
+Start python_app/vision.py for DROWSINESS and DISTRACTION as in Phase 1 Step 3 of
+docs/guide/vision-lead.md: to_mp_image(), a Vision class taking injected trackers, Vision.create()
+loading the MediaPipe Face Landmarker in VIDEO mode, and face_points() returning the points in
+pixels (478 x 2) and the 4x4 transformation matrix, or None when no face is found. Unit tests use a
+fake landmarker and never load the model or a camera.
+```
+
+✅ **Done when** tests pass and this prints "face" when you look at the camera and "None" when you cover it:
+
+```python
+# scratch/try_face.py
+import cv2
+
+from python_app.camera import Camera
+from python_app.vision import Vision, to_mp_image
+
+cam, vision = Camera(cv2.VideoCapture(0)), Vision.create()
+for _ in range(50):
+    frame = cam.read()
+    h, w = frame.image.shape[:2]
+    found = vision.face_points(to_mp_image(frame.image), frame.t_ms, w, h)
+    print("None" if found is None else "face")
+cam.close()
+```
+
+- [ ] Step 3 merged
+
+### Phase 1 · Step 4 — How open are the eyes (EAR)
+
+**Branch:** `task/vision-eye-openness` · **Builds:** DROWSINESS · **About:** 1 day
+
+> 💡 **New idea: the Eye Aspect Ratio.** The eye's height divided by its width: about 0.3 open, near 0 closed. Being a ratio, it doesn't change when you move closer. With six points around the eye (Soukupová & Čech, 2016):
+>
+> EAR = ( |p2 − p6| + |p3 − p5| ) / ( 2 × |p1 − p4| ), where |a − b| is the distance between two points.
+
+```python
+# python_app/measures.py
+"""Pure maths on face and hand points. No cut-offs here: those come from R."""
+import math
+
+import numpy as np
+
+from python_app.landmarks import EAR_SIDES, EYE_OUTER, MOUTH_CORNERS, MOUTH_INNER
+
+
+def dist(a: np.ndarray, b: np.ndarray) -> float:
+    """Straight-line distance between two points."""
+    return float(np.linalg.norm(a - b))
+
+
+def ear(points: np.ndarray, eye: tuple[int, ...]) -> float | None:
+    """Eye Aspect Ratio for one eye. `eye` holds the six point numbers p1..p6."""
+    p1, p2, p3, p4, p5, p6 = (points[i] for i in eye)
+    width = dist(p1, p4)
+    if width == 0:                     # a broken face: no answer rather than a wrong one
+        return None
+    return (dist(p2, p6) + dist(p3, p5)) / (2 * width)
+
+
+def ear_avg(left: float | None, right: float | None) -> float | None:
+    """Mean of both eyes; the one that exists if only one is valid; None if neither."""
+    valid = [e for e in (left, right) if e is not None]
+    return sum(valid) / len(valid) if valid else None
+```
+
+```python
+# python_app/tests/test_measures.py
+from pytest import approx
+
+from python_app.landmarks import RIGHT_EYE, blank_face
+from python_app.measures import ear, ear_avg
+
+
+def eye_face(height: float):
+    """A face whose right eye is 10 wide and `height` tall."""
+    pts = blank_face()
+    p1, p2, p3, p4, p5, p6 = RIGHT_EYE
+    pts[p1], pts[p4] = (0, 0), (10, 0)
+    pts[p2], pts[p6] = (3, height / 2), (3, -height / 2)
+    pts[p3], pts[p5] = (7, height / 2), (7, -height / 2)
+    return pts
+
+
+def test_drowsiness_ear_of_a_hand_made_open_eye_is_0_3():
+    assert ear(eye_face(3), RIGHT_EYE) == approx(0.3)
+
+
+def test_drowsiness_ear_of_a_closed_eye_is_0():
+    assert ear(eye_face(0), RIGHT_EYE) == approx(0)
+
+
+def test_drowsiness_ear_of_a_broken_eye_is_none():
+    assert ear(blank_face(), RIGHT_EYE) is None       # every point at (0, 0): width 0
+
+
+def test_drowsiness_ear_avg_uses_whatever_eyes_exist():
+    assert ear_avg(0.2, 0.4) == approx(0.3)
+    assert ear_avg(None, 0.4) == approx(0.4)
+    assert ear_avg(None, None) is None
+```
+
+> ☕ **In Java terms.** `float | None` is a nullable `Double` (not a primitive `double`); Python's only `float` is Java's 64-bit `double`. `approx(0.3)` is JUnit's `assertEquals(0.3, value, 1e-6)`: never compare decimals with plain `==`. `p1, p2, p3, p4, p5, p6 = (...)` is **unpacking**: six variables filled in one line. `np.linalg.norm(a - b)` is `Math.hypot(ax - bx, ay - by)`. `x if cond else y` is Java's `cond ? x : y`.
+
+**Task description:**
+
+```text
+Add ear() and ear_avg() to python_app/measures.py for DROWSINESS (TEST-DROWSINESS-1): the EAR
+formula in Phase 1 Step 4 of docs/guide/vision-lead.md, None for a zero-width eye, and ear_avg
+from both eyes. Hand-made landmark tests: an open eye (0.3), a closed eye (0), a broken eye (None),
+and ear_avg with two, one and no valid eyes. No thresholds.
+```
+
+✅ **Done when** tests pass; live, `ear_avg` drops sharply when you close your eyes.
+
+- [ ] Step 4 merged
+
+### Phase 1 · Step 5 — Mouth opening (MAR)
+
+**Branch:** `task/vision-mouth` · **Builds:** EATING, DROWSINESS · **About:** half a day
+
+MAR = |upper inner lip − lower inner lip| ÷ |left corner − right corner|.
+
+```python
+# add to python_app/measures.py
+def mar(points: np.ndarray) -> float | None:
+    """Mouth opening: the inner-lip gap divided by the mouth width."""
+    width = dist(points[MOUTH_CORNERS[0]], points[MOUTH_CORNERS[1]])
+    if width == 0:
+        return None
+    return dist(points[MOUTH_INNER[0]], points[MOUTH_INNER[1]]) / width
+```
+
+```python
+# add to python_app/tests/test_measures.py
+from python_app.landmarks import MOUTH_CORNERS, MOUTH_INNER
+from python_app.measures import mar
+
+
+def test_eating_mar_of_a_mouth_40_wide_and_20_open_is_0_5():
+    pts = blank_face()
+    pts[MOUTH_CORNERS[0]], pts[MOUTH_CORNERS[1]] = (0, 0), (40, 0)
+    pts[MOUTH_INNER[0]], pts[MOUTH_INNER[1]] = (20, -10), (20, 10)
+    assert mar(pts) == approx(0.5)
+
+
+def test_eating_mar_without_a_mouth_is_none():
+    assert mar(blank_face()) is None
+```
+
+**Task description:**
+
+```text
+Add mar(points) to python_app/measures.py for EATING and DROWSINESS, using MOUTH_INNER and
+MOUTH_CORNERS from landmarks.py; None when the width is zero. Hand-computed tests.
+```
+
+- [ ] Step 5 merged
+
+### Phase 1 · Step 6 — Which way is the head turned
+
+**Branch:** `task/vision-head-angles` · **Builds:** DISTRACTION · **About:** 1 day
+
+> 💡 **New idea: yaw, pitch, roll.** Turning left–right ("no") is **yaw**, up–down ("yes") is **pitch**, tilting to a shoulder is **roll**. MediaPipe's 4×4 matrix describes how the face is rotated; its top-left 3×3 block is the rotation, and some trigonometry turns it into the three angles.
+
+```python
+# add to python_app/measures.py
+def head_angles(transform: np.ndarray) -> tuple[float, float, float]:
+    """(yaw, pitch, roll) in degrees from MediaPipe's 4x4 facial transformation matrix."""
+    r = transform[:3, :3]
+    pitch = math.degrees(math.atan2(r[2, 1], r[2, 2]))
+    yaw = math.degrees(math.atan2(-r[2, 0], math.hypot(r[2, 1], r[2, 2])))
+    roll = math.degrees(math.atan2(r[1, 0], r[0, 0]))
+    return yaw, pitch, roll
+```
+
+**The test** builds a rotation matrix for a known turn and checks that `head_angles` gives it back:
+
+```python
+# add to python_app/tests/test_measures.py
+import math
+
+import numpy as np
+import pytest
+
+from python_app.measures import head_angles
+
+
+def rotation(yaw=0.0, pitch=0.0, roll=0.0) -> np.ndarray:
+    """A 4x4 matrix for a known head turn in degrees (roll, then yaw, then pitch axes)."""
+    y, p, r = (math.radians(a) for a in (yaw, pitch, roll))
+    rx = np.array([[1, 0, 0], [0, math.cos(p), -math.sin(p)], [0, math.sin(p), math.cos(p)]])
+    ry = np.array([[math.cos(y), 0, math.sin(y)], [0, 1, 0], [-math.sin(y), 0, math.cos(y)]])
+    rz = np.array([[math.cos(r), -math.sin(r), 0], [math.sin(r), math.cos(r), 0], [0, 0, 1]])
+    m = np.eye(4)
+    m[:3, :3] = rz @ ry @ rx          # @ multiplies matrices
+    return m
+
+
+@pytest.mark.parametrize("yaw, pitch, roll", [(30, 0, 0), (0, 20, 0), (0, 0, 10), (30, -15, 5)])
+def test_distraction_head_angles_recover_a_known_turn(yaw, pitch, roll):
+    assert head_angles(rotation(yaw, pitch, roll)) == approx((yaw, pitch, roll), abs=1e-6)
+```
+
+> ⚠️ **Check the signs** ([design.md §9](../design.md#9-units-and-conventions)): yaw positive when the driver turns to **their** left; pitch positive looking **up**. Print the angles live, turn your head, flip a sign if needed, and add a test that locks it in.
+
+> ☕ **In Java terms.** `@pytest.mark.parametrize` is JUnit 5's `@ParameterizedTest` with `@CsvSource`: one test, run once per row. A NumPy array is a `double[][]`, but `a @ b` multiplies whole matrices and `m[:3, :3]` takes the top-left 3×3 block (rows 0–2, columns 0–2); in Java that needs loops or a library such as EJML or Apache Commons Math.
+
+**Task description:**
+
+```text
+Add head_angles(transform) to python_app/measures.py for DISTRACTION (TEST-DISTRACTION-1), with
+the sign conventions in docs/design.md section 9. Tests build rotation matrices for known yaw,
+pitch and roll (each alone and one combination) and check the angles within 1e-6 degrees.
+```
+
+✅ **Done when** tests pass and, live, turning to your left gives a positive yaw:
+
+```python
+# scratch/try_angles.py
+import cv2
+
+from python_app.camera import Camera
+from python_app.measures import head_angles
+from python_app.vision import Vision, to_mp_image
+
+cam, vision = Camera(cv2.VideoCapture(0)), Vision.create()
+for _ in range(100):
+    frame = cam.read()
+    h, w = frame.image.shape[:2]
+    found = vision.face_points(to_mp_image(frame.image), frame.t_ms, w, h)
+    if found:
+        yaw, pitch, roll = head_angles(found[1])
+        print(f"yaw {yaw:6.1f}   pitch {pitch:6.1f}   roll {roll:6.1f}")
+cam.close()
+```
+
+- [ ] Step 6 merged
+
+### Phase 1 · Step 7 — Hands near the mouth or the ear
+
+**Branch:** `task/vision-hands` · **Builds:** PHONE, EATING, DRINKING · **About:** 1–2 days
+
+Add the MediaPipe Hand Landmarker (21 points per hand, up to 2 hands). Then two distances:
+- `hand_mouth_d`: the smallest distance from any fingertip (points 4, 8, 12, 16, 20) to the centre of the mouth;
+- `hand_ear_d`: the smallest distance from any hand point to either `EAR_SIDES` point.
+
+> 💡 **New idea: normalising a distance.** 100 pixels is close if you sit far away and far if you sit close. So every distance is divided by the distance between the outer eye corners. "1.0" then means "one eye-distance away", whoever and wherever you are.
+
+In `Vision.create()`, make the hand tracker next to the face tracker and pass it in:
+
+```python
+        hands = mp_vision.HandLandmarker.create_from_options(mp_vision.HandLandmarkerOptions(
+            base_options=base("hand_landmarker.task"), running_mode=mp_vision.RunningMode.VIDEO,
+            num_hands=2))
+        return cls(face, hands)
+```
+
+Then:
+
+```python
+# add inside class Vision (python_app/vision.py)
+    def hand_points(self, mp_image, t_ms: int, width: int, height: int) -> list[np.ndarray]:
+        """One 21 x 2 array of points in pixels per hand found; an empty list when none."""
+        if self.hands is None:
+            return []
+        result = self.hands.detect_for_video(mp_image, t_ms)
+        return [np.array([(p.x * width, p.y * height) for p in hand])
+                for hand in result.hand_landmarks]
+```
+
+```python
+# add to python_app/measures.py
+FINGERTIPS = (4, 8, 12, 16, 20)      # thumb, index, middle, ring and little finger tips
+
+
+def hand_distances(face, hands) -> tuple[float | None, float | None]:
+    """(hand_mouth_d, hand_ear_d) in eye-distances; (None, None) without a face or a hand."""
+    if face is None or not hands:
+        return None, None
+    eye_dist = dist(face[EYE_OUTER[0]], face[EYE_OUTER[1]])
+    if eye_dist == 0:
+        return None, None
+    mouth = (face[MOUTH_INNER[0]] + face[MOUTH_INNER[1]]) / 2
+    mouth_d = min(dist(hand[i], mouth) for hand in hands for i in FINGERTIPS)
+    ear_d = min(dist(p, face[side]) for hand in hands for p in hand for side in EAR_SIDES)
+    return mouth_d / eye_dist, ear_d / eye_dist
+```
+
+```python
+# add to python_app/tests/test_measures.py
+from python_app.landmarks import EAR_SIDES, EYE_OUTER
+from python_app.measures import hand_distances
+
+
+def test_phone_hand_distances_are_in_eye_distances():
+    face = blank_face()
+    face[EYE_OUTER[0]], face[EYE_OUTER[1]] = (0, 0), (10, 0)          # eyes 10 apart
+    face[MOUTH_INNER[0]], face[MOUTH_INNER[1]] = (5, 8), (5, 12)      # mouth centre (5, 10)
+    face[EAR_SIDES[0]], face[EAR_SIDES[1]] = (-2, 0), (12, 0)
+    hand = np.full((21, 2), (5.0, 14.0))                              # every hand point at (5, 14)
+    mouth_d, ear_d = hand_distances(face, [hand])
+    assert mouth_d == approx(0.4)                                     # 4 pixels / 10
+    assert ear_d == approx(math.hypot(7, 14) / 10)
+
+
+def test_phone_no_hand_or_no_face_gives_none():
+    assert hand_distances(blank_face(), []) == (None, None)
+    assert hand_distances(None, [np.zeros((21, 2))]) == (None, None)
+```
+
+> ☕ **In Java terms.** `min(dist(hand[i], mouth) for hand in hands for i in FINGERTIPS)` is a stream with two nested loops:
+>
+> ```java
+> double mouthD = hands.stream()
+>     .flatMap(hand -> FINGERTIPS.stream().map(i -> hand[i]))
+>     .mapToDouble(p -> dist(p, mouth)).min().orElseThrow();
+> ```
+>
+> Returning `(mouth_d, ear_d)` returns a tuple; in Java you would return a small `record HandDistances(Double mouth, Double ear)`.
+
+**Task description:**
+
+```text
+Add the MediaPipe Hand Landmarker to python_app/vision.py (hand_points) and hand_distances() to
+measures.py for PHONE, EATING and DRINKING (TEST-PHONE-1), divided by the outer-eye-corner
+distance; None when the face or hands are missing. Hand-computed tests with fake points.
+```
+
+✅ **Done when** tests pass; live, `hand_mouth_d` falls below about 1 when you touch your lips.
+
+- [ ] Step 7 merged
+
+### Phase 1 · Step 8 — Objects with YOLO
+
+**Branch:** `task/vision-objects` · **Builds:** PHONE, EATING, DRINKING · **About:** 1 day
+
+> 💡 **New idea: YOLO.** A neural network that finds objects in a picture, with a class name ("cell phone", "cup") and a score from 0 to 1. `yolo11n` is the smallest, fastest version; it knows 80 everyday object classes.
+
+YOLO is slow, so run it only on every Nth frame (`timing.yolo_every_n_frames` from the params file) and **reuse the last result** in between. Choose our classes **by name** (read `result.names`; never type class numbers). Return the best object's YOLO class name (for example `"bottle"`) and raw score, or `None`.
+
+```python
+# add to python_app/vision.py
+# YOLO class names Blink cares about, and the group each belongs to. The App and Model leads
+# use the same table to turn obj_class into phone_score, cup_score and food_score.
+OBJECT_GROUPS = {"cell phone": "phone", "cup": "cup", "bottle": "cup",
+                 "banana": "food", "apple": "food", "sandwich": "food", "orange": "food",
+                 "hot dog": "food", "pizza": "food", "donut": "food", "cake": "food"}
+
+
+class ObjectDetector:
+    """YOLO on every Nth frame; the last answer is reused in between (YOLO is slow)."""
+
+    def __init__(self, model, every_n: int):
+        self.model, self.every_n = model, every_n      # every_n comes from params timing
+        self.count = 0
+        self.last = None                               # (class name, score) or None
+
+    def detect(self, bgr_image) -> tuple[str, float] | None:
+        if self.count % self.every_n == 0:
+            self.last = self.best(self.model.predict(bgr_image, verbose=False)[0])
+        self.count += 1
+        return self.last
+
+    @staticmethod
+    def best(result) -> tuple[str, float] | None:
+        """The highest-scoring box whose class is one of ours, by name."""
+        best = None
+        boxes = result.boxes
+        for cls_id, score in zip(boxes.cls.tolist(), boxes.conf.tolist(), strict=True):
+            name = result.names[int(cls_id)]
+            if name in OBJECT_GROUPS and (best is None or score > best[1]):
+                best = (name, float(score))
+        return best
+```
+
+In `Vision.create()`, add YOLO (it needs the params' `timing`, so `create` gets a `yolo_every_n` argument that `main.py` fills from the params file):
+
+```python
+    @classmethod
+    def create(cls, model_dir="python_app/models", yolo_every_n=1):
+        from ultralytics import YOLO
+        ...
+        objects = ObjectDetector(YOLO(f"{model_dir}/yolo11n.pt"), yolo_every_n)
+        return cls(face, hands, objects)
+```
+
+```python
+# add to python_app/tests/test_vision.py
+from python_app.vision import ObjectDetector
+
+
+class FakeYolo:
+    """Behaves like an Ultralytics model: same boxes every time; counts the calls."""
+
+    names = {0: "person", 39: "bottle", 67: "cell phone"}
+
+    def __init__(self, classes, scores):
+        self.calls = 0
+        boxes = SimpleNamespace(cls=np.array(classes), conf=np.array(scores))
+        self.result = SimpleNamespace(boxes=boxes, names=self.names)
+
+    def predict(self, image, verbose=False):
+        self.calls += 1
+        return [self.result]
+
+
+def test_phone_best_object_is_chosen_by_name_and_people_are_ignored():
+    yolo = FakeYolo(classes=[0, 39, 67], scores=[0.99, 0.5, 0.8])
+    assert ObjectDetector(yolo, every_n=1).detect(None) == ("cell phone", 0.8)
+
+
+def test_phone_yolo_runs_on_every_nth_frame_and_reuses_the_answer():
+    yolo = FakeYolo(classes=[39], scores=[0.6])
+    detector = ObjectDetector(yolo, every_n=3)
+    answers = [detector.detect(None) for _ in range(6)]
+    assert yolo.calls == 2                       # frames 0 and 3
+    assert answers == [("bottle", 0.6)] * 6
+
+
+def test_phone_nothing_of_ours_gives_none():
+    assert ObjectDetector(FakeYolo([0], [0.9]), every_n=1).detect(None) is None
+```
+
+> ⚠️ **No score cut-off in Python.** Keep YOLO's own default and save the raw score; R's model learns which scores matter.
+
+> ☕ **In Java terms.** `self.last` is a one-slot cache, the same idea as a field you fill in a `@Scheduled` job and read in between. `@staticmethod` is a Java `static` method. `zip(a, b)` walks two lists side by side (like a loop over `i` reading `a.get(i)` and `b.get(i)`); `strict=True` fails if their lengths differ. A dictionary `{"cup": "cup", ...}` is a `Map.of(...)`; `name in OBJECT_GROUPS` is `containsKey`.
+
+**Task description:**
+
+```text
+Add ObjectDetector and OBJECT_GROUPS to python_app/vision.py for PHONE, EATING and DRINKING as in
+Phase 1 Step 8 of docs/guide/vision-lead.md: YOLO11n on every Nth frame (N from params
+timing.yolo_every_n_frames), the last result reused between, classes selected by name, the best
+object's class name and raw score or None. No score threshold. Tests use a fake model.
+```
+
+✅ **Done when** tests pass; live, holding a phone gives `cell phone` within a second, and the video does not slow down noticeably.
+
+- [ ] Step 8 merged
+
+### Phase 1 · Step 9 — The `FrameFeatures` hand-off
+
+**Branch:** `task/vision-frame-features` · **Builds:** MONITORING, CLASSIFY · **About:** 1 day
+
+The plug between you and the App lead. **Agree it with them first.** The field names match the `observations` columns in `schema.sql`, so they can save it directly.
+
+```python
+# add to python_app/vision.py
+from dataclasses import dataclass
+
+from python_app.landmarks import LEFT_EYE, RIGHT_EYE
+from python_app.measures import ear, ear_avg, hand_distances, head_angles, mar
+
+
+@dataclass(frozen=True)        # frozen: nobody can change a record after it is made
+class FrameFeatures:
+    t_ms: int
+    face_visible: bool
+    visibility: float          # 1 when a face was found, 0 when not
+    ear_l: float | None
+    ear_r: float | None
+    ear_avg: float | None
+    mar: float | None
+    yaw_deg: float | None
+    pitch_deg: float | None
+    roll_deg: float | None
+    hand_mouth_d: float | None
+    hand_ear_d: float | None
+    obj_class: str | None      # YOLO class name, e.g. "cell phone"
+    obj_score: float | None
+```
+
+```python
+# add inside class Vision (python_app/vision.py)
+    def process(self, frame) -> "FrameFeatures":
+        """Every measurement for one camera frame. Missing parts are None, never 0."""
+        h, w = frame.image.shape[:2]
+        image = to_mp_image(frame.image)
+        face = self.face_points(image, frame.t_ms, w, h)
+        hands = self.hand_points(image, frame.t_ms, w, h)
+        obj = self.objects.detect(frame.image) if self.objects else None
+        obj_class, obj_score = obj if obj else (None, None)
+        if face is None:
+            return FrameFeatures(frame.t_ms, False, 0.0, None, None, None, None,
+                                 None, None, None, None, None, obj_class, obj_score)
+        pts, matrix = face
+        left, right = ear(pts, LEFT_EYE), ear(pts, RIGHT_EYE)
+        yaw, pitch, roll = head_angles(matrix)
+        mouth_d, ear_d = hand_distances(pts, hands)
+        return FrameFeatures(t_ms=frame.t_ms, face_visible=True, visibility=1.0,
+                             ear_l=left, ear_r=right, ear_avg=ear_avg(left, right), mar=mar(pts),
+                             yaw_deg=yaw, pitch_deg=pitch, roll_deg=roll,
+                             hand_mouth_d=mouth_d, hand_ear_d=ear_d,
+                             obj_class=obj_class, obj_score=obj_score)
+```
+
+```python
+# add to python_app/tests/test_vision.py
+import dataclasses
+import sqlite3
+
+from pytest import approx
+
+from python_app.camera import Frame
+from python_app.landmarks import RIGHT_EYE, blank_face
+from python_app.storage.db import SCHEMA
+from python_app.vision import FrameFeatures
+
+IMAGE = np.zeros((480, 640, 3), dtype=np.uint8)
+
+
+def test_monitoring_no_face_gives_unknown_measurements_not_zeros():
+    vision = Vision(FakeLandmarker(NO_FACE))
+    f = vision.process(Frame(IMAGE, t_ms=100))
+    assert f.face_visible is False and f.visibility == 0
+    assert f.ear_avg is None and f.yaw_deg is None and f.hand_mouth_d is None
+
+
+def test_monitoring_a_face_gives_its_eye_openness():
+    pts = blank_face()
+    p1, p2, p3, p4, p5, p6 = RIGHT_EYE
+    pts[p1], pts[p4] = (300, 200), (310, 200)                  # right eye 10 wide, 3 tall
+    pts[p2], pts[p6], pts[p3], pts[p5] = (303, 198.5), (303, 201.5), (307, 198.5), (307, 201.5)
+    f = Vision(FakeLandmarker(face_result(pts))).process(Frame(IMAGE, t_ms=100))
+    assert f.face_visible and f.ear_r == approx(0.3)
+    assert f.ear_l is None                                     # the fake left eye has width 0
+
+
+def test_monitoring_frame_features_match_the_observations_table():
+    conn = sqlite3.connect(":memory:")
+    conn.executescript(SCHEMA.read_text())
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(observations)")}
+    fields = {f.name for f in dataclasses.fields(FrameFeatures)} - {"face_visible"}
+    assert fields <= columns                                   # every field has a column
+```
+
+When there is no face: `face_visible = False`, `visibility = 0`, and every face measurement is `None` (the object can still be seen).
+
+> ☕ **In Java terms.** `@dataclass(frozen=True)` is a Java `record`: immutable, with a generated constructor, `equals` and `toString`. You can build it by position (`FrameFeatures(100, False, ...)`) or with **named arguments** (`FrameFeatures(t_ms=100, ...)`), which Java does not have and which make long constructors readable. `{...} - {"face_visible"}` and `<=` are set difference and "is a subset of" (`containsAll`). `"FrameFeatures"` in quotes is a forward reference: the class is defined further down the file.
+
+**Task description:**
+
+```text
+Add the frozen FrameFeatures dataclass (fields exactly as in Phase 1 Step 9 of
+docs/guide/vision-lead.md) and Vision.process(frame) to python_app/vision.py for MONITORING and
+CLASSIFY. No face: face_visible False, visibility 0, every face field None. Tests with fake
+trackers; one test checks every field except face_visible exists as a column of the observations
+table in python_app/storage/schema.sql.
+```
+
+✅ **Done when** tests pass and this prints one `FrameFeatures` per frame from your camera:
+
+```python
+# scratch/try_features.py
+import cv2
+
+from python_app.camera import Camera
+from python_app.vision import Vision
+
+cam, vision = Camera(cv2.VideoCapture(0)), Vision.create(yolo_every_n=6)
+for _ in range(30):
+    frame = cam.read()
+    print(vision.process(frame))
+cam.close()
+```
+
+🤝 **Hand-off:** tell the App lead; they connect it to the detector (App lead P1 Step 8).
+
+- [ ] Step 9 merged
+
+---
+
+## Phase 3 — Speed, conditions and the study screens
+
+### Phase 3 · Step 1 — The speed benchmark (`make perf`)
+
+**Branch:** `task/vision-benchmark` · **Builds:** SPEED-FPS, SPEED-ALERT · **About:** 1 day
+
+> 💡 **New ideas: benchmark and percentile.** A benchmark is a repeatable speed measurement: "17 frames per second; 95% of frames within 62 ms". The **95th percentile** (95% of frames were faster) says "how slow at its worst, usually", better than the average. Rule: measure before optimising.
+
+```python
+# python_app/bench.py
+"""Speed check for SPEED-FPS and SPEED-ALERT. Run: python -m python_app.bench --seconds 30"""
+import argparse
+import csv
+import time
+from pathlib import Path
+
+import numpy as np
+
+
+def summarise(frame_ms: list[float], seconds: float) -> dict:
+    """Frames per second and the 50th / 95th percentile processing time per frame."""
+    p50, p95 = np.percentile(frame_ms, [50, 95])
+    return {"fps": len(frame_ms) / seconds, "p50_ms": float(p50), "p95_ms": float(p95)}
+
+
+def main() -> None:
+    import cv2
+
+    from python_app.camera import Camera
+    from python_app.detector import load_params
+    from python_app.vision import Vision
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--seconds", type=float, default=30)
+    args = parser.parse_args()
+    params, status = load_params("models/params_v0.json")
+    every_n = params["timing"]["yolo_every_n_frames"] if params else 1
+    vision, cam = Vision.create(yolo_every_n=every_n), Camera(cv2.VideoCapture(0))
+    times, start = [], time.perf_counter()
+    while time.perf_counter() - start < args.seconds:
+        frame = cam.read()
+        if frame is None:
+            continue
+        t0 = time.perf_counter()
+        vision.process(frame)            # add pipeline.step(...) here once App P1 Step 8 exists
+        times.append((time.perf_counter() - t0) * 1000)
+    cam.close()
+    print(summarise(times, args.seconds))
+    Path("data").mkdir(exist_ok=True)
+    with open("data/bench.csv", "w", newline="") as f:          # git-ignored folder
+        csv.writer(f).writerows([[round(t, 2)] for t in times])
+
+
+if __name__ == "__main__":
+    main()
+```
+
+```python
+# python_app/tests/test_bench.py
+from pytest import approx
+
+from python_app.bench import summarise
+
+
+def test_speed_summary_of_known_frame_times():
+    s = summarise([float(t) for t in range(1, 101)], seconds=10)   # 100 frames in 10 s
+    assert s["fps"] == 10
+    assert s["p50_ms"] == approx(50.5)
+    assert s["p95_ms"] == approx(95.05)
+```
+
+In the `Makefile`, replace the two lines of the `perf` target with:
+
+```text
+perf:
+	$(PY) -m python_app.bench --seconds 30
+```
+
+(The line under `perf:` must start with a **tab**, not spaces.) **SPEED-ALERT** is the time from the frame where an event opens to the warning on screen; once the window exists, the p95 processing time plus one screen refresh is that number.
+
+> ☕ **In Java terms.** `time.perf_counter()` is `System.nanoTime()` (in seconds). `argparse` is Python's `String[] args` parser (like picocli). `if __name__ == "__main__": main()` means "run `main()` only when this file is started directly, not when a test imports it", the Python version of `public static void main`. JMH is the serious Java benchmark tool; ours is simpler on purpose. The imports inside `main()` keep the test from loading MediaPipe and YOLO.
+
+**Task description:**
+
+```text
+Build python_app/bench.py for SPEED-FPS and SPEED-ALERT (TEST-SPEED-1, -2) as in Phase 3 Step 1
+of docs/guide/vision-lead.md: run the live pipeline on the camera for a duration given on the
+command line, print FPS and the 50th/95th percentile times per frame, and save the raw times to
+data/bench.csv. Make the Makefile perf target run it. The test checks summarise() on known times.
+```
+
+✅ **Done when** `make perf PY=.venv/bin/python` prints the numbers on the demo laptop and you record them in [testing.md §4](../testing.md#4-speed-checks).
+
+- [ ] Step 1 merged; numbers recorded
+
+### Phase 3 · Step 2 — Make it fast enough
+
+Only if below 15 FPS. Change **one** thing, measure again, keep it if it helped:
+
+1. **A smaller camera picture** (640×480 is enough for landmarks). Where the camera is opened:
+
+   ```python
+   cap = cv2.VideoCapture(0)
+   cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+   cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+   camera = Camera(cap)
+   ```
+
+2. **YOLO on fewer frames:** ask the Model lead to raise `yolo_every_n_frames` in `settings.yml` and re-export the params (Python holds no such number).
+3. **Hands on fewer frames:** the same idea as `ObjectDetector` (run on every Nth frame, reuse the last answer), with a new `timing` entry agreed with the Model lead.
+4. **Find the slowest function** (the profiler lists where the time goes):
+
+   ```bash
+   python -m cProfile -s cumtime -m python_app.bench --seconds 15 | head -30
+   ```
+
+Put the before and after numbers in each pull request.
+
+> ☕ **In Java terms.** `cProfile` is Python's built-in profiler, like VisualVM or Java Flight Recorder: it shows which functions use the most time.
+
+- [ ] SPEED-FPS met (or the miss recorded as a team decision)
+
+### Phase 3 · Step 3 — Conditions check on yourself
+
+**Builds:** CONDITIONS · **About:** 1 day
+
+The brief asks for different lighting, camera positions and movements. With **your own face only**, record short `demo` sessions in: bright light, dim light, camera centred, camera to the side, with and without glasses. Start each with its conditions written on the session (the App lead's `main.py` takes them as options):
+
+```bash
+python -m python_app.main --session-type demo --lighting dim --camera side
+```
+
+In each, follow the same script: look forward 20 s, close the eyes 3 s, turn left, turn right, look down, hold a phone, drink. Then ask the Analysis lead to summarise them in R (CONDITIONS is theirs); this is the starting point:
+
+```r
+d <- load_blink("data/blink.sqlite")
+demo <- d$sessions[d$sessions$session_type == "demo", c("session_id", "lighting", "camera_angle")]
+obs <- merge(d$observations, demo)                     # only the demo sessions' rows
+groups <- split(obs, list(obs$lighting, obs$camera_angle), drop = TRUE)
+do.call(rbind, lapply(names(groups), function(k) data.frame(
+  condition = k,
+  face_found = mean(groups[[k]]$visibility > 0),       # share of frames with a face
+  median_ear = median(groups[[k]]$ear_avg, na.rm = TRUE))))
+```
+
+Write a short "what fails" note for the paper (for example "side camera: face found in 71% of frames").
+
+- [ ] Conditions note written
+
+### The study screens (Steps 4–6)
+
+By week 6 your measurements are done, so you build the three screens the study needs. They live in `python_app/study.py` and plug into the App lead's window and worker: agree the hook points with them first, and ask them to review.
+
+### Phase 3 · Step 4 — The personal set-up screen
+
+**Branch:** `task/vision-setup-screen` · **Builds:** CALIBRATION · **Needs:** the Model lead's `calibrate.R` and the App lead's window and worker · **About:** 2 days
+
+Key **C**: the window guides the person (look forward, blink normally, close your eyes; the durations are in `timing.setup_ms` of the params file), while `pipeline.setup_step` tags the saved observations. Then the app runs R and waits, on the worker thread ([design.md §6](../design.md#6-the-personal-set-up-call)).
+
+```python
+# python_app/study.py
+"""Study tools: the personal set-up, the trial prompts, sleepiness ratings, Challenge tries."""
+import json
+import subprocess
+
+SETUP_PROMPTS = {"forward": "Look straight ahead at the road", "blink": "Blink normally",
+                 "closed": "Close your eyes"}
+PERSONAL_KEYS = ["ear_threshold", "ear_open_mu", "ear_open_sd", "yaw_mu", "yaw_sd",
+                 "pitch_mu", "pitch_sd"]
+
+
+def setup_step_at(params: dict, elapsed_ms: int) -> tuple[str, str, int] | None:
+    """(step, prompt, ms left) at elapsed_ms since the set-up began; None when it is over."""
+    for step, ms in params["timing"]["setup_ms"].items():
+        if elapsed_ms < ms:
+            return step, SETUP_PROMPTS[step], ms - elapsed_ms
+        elapsed_ms -= ms
+    return None
+
+
+def run_calibration(db_path, session_id: str, run=subprocess.run) -> tuple[str, int | None]:
+    """Ask R to fit this person's set-up. Returns (what happened, calibration_id or None)."""
+    command = ["Rscript", "r/blinkstats/inst/scripts/calibrate.R",
+               "--db", str(db_path), "--session", session_id]
+    try:
+        done = run(command, capture_output=True, text=True, timeout=30)  # noqa: S603 (fixed command)
+    except subprocess.TimeoutExpired:            # 30 s: a safety limit, not a decision
+        return "error: R took too long; using population values", None
+    except FileNotFoundError:
+        return "error: Rscript not found; using population values", None
+    if done.returncode == 0:
+        answer = json.loads(done.stdout.strip().splitlines()[-1])   # {"calibration_id": 12, ...}
+        return "accepted", answer["calibration_id"]
+    if done.returncode == 2:
+        return "insufficient: using population values", None
+    return f"error: {done.stderr.strip()[-200:]}; using population values", None
+
+
+def load_personal(conn, calibration_id: int) -> dict:
+    """This person's set-up values, in the shape WindowFeatures expects."""
+    sql = f"SELECT {', '.join(PERSONAL_KEYS)} FROM calibrations WHERE calibration_id = ?"  # noqa: S608
+    return dict(zip(PERSONAL_KEYS, conn.execute(sql, (calibration_id,)).fetchone(), strict=True))
+```
+
+```python
+# python_app/tests/test_study.py
+import subprocess
+from types import SimpleNamespace
+
+from python_app.storage.db import connect, init_db
+from python_app.study import load_personal, run_calibration, setup_step_at
+
+PARAMS = {"timing": {"setup_ms": {"forward": 10_000, "blink": 10_000, "closed": 3000}}}
+
+
+def fake_r(returncode, stdout="", stderr=""):
+    """Stands in for subprocess.run: no R is started."""
+    return lambda *args, **kwargs: SimpleNamespace(returncode=returncode, stdout=stdout,
+                                                   stderr=stderr)
+
+
+def test_calibration_set_up_steps_follow_the_params_durations():
+    assert setup_step_at(PARAMS, 0)[0] == "forward"
+    assert setup_step_at(PARAMS, 15_000)[:1] == ("blink",)
+    assert setup_step_at(PARAMS, 21_000)[2] == 2000              # 2 s of eyes closed left
+    assert setup_step_at(PARAMS, 23_000) is None
+
+
+def test_calibration_exit_codes_0_2_1_and_timeout():
+    ok = fake_r(0, stdout='{"calibration_id": 12, "quality": "accepted"}\n')
+    assert run_calibration("db", "S1", run=ok) == ("accepted", 12)
+    assert run_calibration("db", "S1", run=fake_r(2))[0].startswith("insufficient")
+    assert run_calibration("db", "S1", run=fake_r(1, stderr="boom"))[0].startswith("error: boom")
+
+    def too_slow(*args, **kwargs):
+        raise subprocess.TimeoutExpired("Rscript", 30)
+
+    assert run_calibration("db", "S1", run=too_slow) == (
+        "error: R took too long; using population values", None)
+
+
+def test_calibration_personal_values_are_read_back(tmp_path):
+    conn = connect(init_db(tmp_path / "t.sqlite"))
+    conn.execute("INSERT INTO calibrations (created_utc, ear_threshold, ear_open_mu, ear_open_sd,"
+                 " yaw_mu, yaw_sd, pitch_mu, pitch_sd, quality)"
+                 " VALUES ('2027-03-01T10:00:00Z', 0.2, 0.3, 0.03, 1, 4, -3, 3, 'accepted')")
+    me = load_personal(conn, 1)
+    assert me["ear_threshold"] == 0.2 and me["pitch_sd"] == 3
+```
+
+In the worker, run the calibration **after** the set-up rows are saved, then switch the pipeline to the new values (add a `calibrate_now = False` attribute and a `setup_done = Signal(str)` to `Worker`; the window sets `calibrate_now` when the set-up countdown ends):
+
+```python
+            if self.calibrate_now:                       # inside the while loop of Worker.run
+                self.calibrate_now = False
+                self.pipeline.setup_step = None
+                self.pipeline.flush(conn)                # every set-up row is in the database
+                outcome, cal_id = run_calibration(self.db_path, self.pipeline.session_id)
+                if cal_id is not None:
+                    self.pipeline.window.me = load_personal(conn, cal_id)
+                self.setup_done.emit(outcome)            # the window shows what happened
+```
+
+Exit code 0 = accepted (use the new values), 2 = insufficient (keep population values), 1 or a timeout = error (show it; keep population values).
+
+> ☕ **In Java terms.** `subprocess.run([...], timeout=30)` is `new ProcessBuilder("Rscript", ...).start()` followed by `process.waitFor(30, SECONDS)`; `returncode` is `exitValue()`, the number R passes to `quit(status = ...)` (Java's `System.exit`). The `run=subprocess.run` parameter lets the test pass a fake, like injecting a `ProcessRunner` interface that Mockito would mock. `raise` is `throw`; `except subprocess.TimeoutExpired:` is `catch (TimeoutException e)`.
+
+**Task description:**
+
+```text
+Build the personal set-up in python_app/study.py for CALIBRATION (TEST-CALIBRATION-3 on the Python
+side) as in Phase 3 Step 4 of docs/guide/vision-lead.md: setup_step_at() from params timing.setup_ms,
+run_calibration() calling calibrate.R (docs/design.md section 6) and handling exit codes 0, 2, 1
+and the timeout, load_personal(), and the worker change that runs it after the set-up rows are
+saved. Tests use a fake subprocess for each case and a temporary database.
+```
+
+- [ ] Step 1 merged
+
+### Phase 3 · Step 5 — The acted-trial prompts
+
+**Branch:** `task/vision-trials` · **Builds:** EXPERIMENT, CONDITIONS · **About:** 2 days
+
+Key **T**: read this participant's trial order from the CSV made in R (`data/orders/P07.csv`: `order_index, instructed, lighting, duration_ms, rest_ms`), show each prompt big with a countdown, and save a `trials` row per trial. Key **X** flags the current trial as not acted properly (`excluded = 1`). The procedure is in [study.md §2](../study.md#2-the-session-35-minutes-seated-no-driving).
+
+```python
+# add to python_app/study.py
+import csv
+
+TRIAL_PROMPTS = {"Normal": "Look at the road", "Drowsy": "Act tired: let your eyes close slowly",
+                 "Distracted": "Look at the side marker", "Using Phone": "Use the phone",
+                 "Eating": "Take a bite of the snack", "Drinking": "Take a sip from the bottle"}
+
+
+def read_order(path) -> list[dict]:
+    """This participant's trials, in order, from the CSV written by R (make_orders.R)."""
+    with open(path, newline="", encoding="utf-8") as f:
+        return [{"order_index": int(r["order_index"]), "instructed": r["instructed"],
+                 "lighting": r["lighting"], "duration_ms": int(r["duration_ms"]),
+                 "rest_ms": int(r["rest_ms"])} for r in csv.DictReader(f)]
+
+
+class TrialRunner:
+    """Walks through the trials: a prompt, then a rest. Give it the time; it does the rest."""
+
+    def __init__(self, session_id: str, order: list[dict]):
+        self.session_id, self.order = session_id, order
+        self.index, self.start_ms, self.excluded = 0, None, False
+        self.rows = []                       # finished trials, for the trials table
+
+    def prompt(self, t_ms: int) -> str | None:
+        """What to show now ("Now: ...", "Rest"), or None when every trial is done."""
+        if self.index >= len(self.order):
+            return None
+        trial = self.order[self.index]
+        if self.start_ms is None:
+            self.start_ms = t_ms             # this trial starts now
+        elapsed = t_ms - self.start_ms
+        if elapsed < trial["duration_ms"]:
+            seconds_left = -(-(trial["duration_ms"] - elapsed) // 1000)     # rounded up
+            return f"Now: {TRIAL_PROMPTS[trial['instructed']]} ({seconds_left} s)"
+        self._finish(trial)
+        if elapsed < trial["duration_ms"] + trial["rest_ms"]:
+            return "Rest"
+        self.index, self.start_ms, self.excluded = self.index + 1, None, False
+        return self.prompt(t_ms)
+
+    def exclude_current(self) -> None:
+        """Key X: the current trial was not acted properly."""
+        self.excluded = True
+
+    def _finish(self, trial: dict) -> None:
+        if len(self.rows) > self.index:      # already saved
+            return
+        self.rows.append({
+            "trial_id": f"{self.session_id}-T{trial['order_index']:02d}",
+            "session_id": self.session_id, "instructed": trial["instructed"],
+            "lighting": trial["lighting"], "start_t_ms": self.start_ms,
+            "end_t_ms": self.start_ms + trial["duration_ms"],
+            "order_index": trial["order_index"], "excluded": int(self.excluded)})
+```
+
+```python
+# add to python_app/tests/test_study.py
+from python_app.study import TrialRunner, read_order
+
+
+def test_experiment_order_file_is_read_with_numbers(tmp_path):
+    path = tmp_path / "P07.csv"
+    path.write_text("order_index,instructed,lighting,duration_ms,rest_ms\n"
+                    "1,Drinking,bright,10000,5000\n2,Normal,bright,10000,5000\n")
+    order = read_order(path)
+    assert order[0] == {"order_index": 1, "instructed": "Drinking", "lighting": "bright",
+                        "duration_ms": 10000, "rest_ms": 5000}
+
+
+def test_experiment_trials_run_in_order_and_x_flags_the_current_one():
+    order = [{"order_index": 1, "instructed": "Drinking", "lighting": "bright",
+              "duration_ms": 1000, "rest_ms": 500},
+             {"order_index": 2, "instructed": "Eating", "lighting": "bright",
+              "duration_ms": 1000, "rest_ms": 500}]
+    runner = TrialRunner("S0007", order)
+    assert runner.prompt(0) == "Now: Take a sip from the bottle (1 s)"
+    assert runner.prompt(1200) == "Rest"
+    assert runner.prompt(1600).startswith("Now: Take a bite")      # trial 2 starts at 1600
+    runner.exclude_current()
+    assert runner.prompt(3000) == "Rest"
+    assert runner.prompt(4000) is None                              # all done
+    assert [(r["start_t_ms"], r["end_t_ms"], r["excluded"]) for r in runner.rows] == [
+        (0, 1000, 0), (1600, 2600, 1)]
+```
+
+The worker calls `runner.prompt(frame.t_ms)` every frame, puts the text in the result for the window, and moves finished rows to the pipeline so they are saved with the next batch:
+
+```python
+                text = self.trials.prompt(frame.t_ms) if self.trials else None
+                self.pipeline.rows["trials"].extend(self.trials.rows[self.saved:])
+                self.saved = len(self.trials.rows)
+```
+
+> ☕ **In Java terms.** `csv.DictReader` gives each CSV row as a `Map<String, String>` (like OpenCSV or Jackson's CSV mapper), so every value arrives as text: convert with `int(...)`. `-(-a // b)` rounds a division **up** (Python's `//` rounds down, also for negatives, unlike Java's `/`). `self.rows[self.saved:]` is `rows.subList(saved, rows.size())`.
+
+**Task description:**
+
+```text
+Build the trial prompts in python_app/study.py for EXPERIMENT and CONDITIONS as in Phase 3 Step 5 of
+docs/guide/vision-lead.md: read_order() for the CSV written by R, a TrialRunner giving each prompt
+with a countdown and a rest (durations from the file), trials rows, and key X setting excluded = 1
+on the current trial. Tests with given times and a small order file.
+```
+
+- [ ] Step 2 merged
+
+### Phase 3 · Step 6 — Sleepiness ratings
+
+**Branch:** `task/vision-kss` · **Builds:** FATIGUE-STUDY · **About:** half a day
+
+> 💡 **New idea: the KSS.** A 1–9 sleepiness scale (1 = extremely alert, 9 = fighting sleep). During the boring drive the operator asks it out loud every 5 minutes.
+
+```python
+# add to python_app/study.py
+def kss_row(session_id: str, t_ms: int, score) -> dict:
+    """One sleepiness rating. Refuses anything that is not a whole number from 1 to 9."""
+    if not isinstance(score, int) or not 1 <= score <= 9:
+        raise ValueError("KSS must be a whole number from 1 to 9")
+    return {"session_id": session_id, "t_min": t_ms / 60_000, "score": score}
+```
+
+```python
+# add to python_app/tests/test_study.py
+import pytest
+
+from python_app.study import kss_row
+
+
+def test_fatigue_study_kss_row_and_refusals():
+    assert kss_row("S0007", 300_000, 6) == {"session_id": "S0007", "t_min": 5.0, "score": 6}
+    for bad in (0, 10, 5.5, "7"):
+        with pytest.raises(ValueError):
+            kss_row("S0007", 0, bad)
+```
+
+Key **K** opens the entry; the dialog itself only allows 1–9. A reminder appears every `timing.kss_every_ms`:
+
+```python
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QInputDialog
+
+score, ok = QInputDialog.getInt(window, "Sleepiness", "KSS (1 = very alert, 9 = fighting sleep)",
+                                1, 1, 9)        # start value, lowest, highest
+if ok:
+    pipeline.rows["kss"].append(kss_row(session_id, last_t_ms, score))
+
+reminder = QTimer(window)
+reminder.timeout.connect(lambda: window.banner.setText("Ask: how sleepy, 1 to 9? Then press K"))
+reminder.start(params["timing"]["kss_every_ms"])
+```
+
+> ☕ **In Java terms.** `kss_row` is the hand-written version of Bean Validation's `@Min(1) @Max(9) int score`; `raise ValueError(...)` is `throw new IllegalArgumentException(...)`. Python can chain comparisons: `1 <= score <= 9` means `1 <= score && score <= 9`. `QTimer` is a Swing `Timer`: it calls the function on the window's thread.
+
+- [ ] Step 3 merged (TEST-FATIGUE-STUDY-1)
+
+---
+
+---
+
+## Phase 5 — Study
+
+### Phase 5 · Step 1 — Support the sessions
+
+Before each session, put the camera and chair on their tape marks and check speed and the face:
+
+```bash
+python -m python_app.bench --seconds 10
+```
+
+During it, watch the live numbers and note any moment that looks wrong, **by session code and time, never by name**. Bugs found are fixed only with the team's agreement (the app is frozen during the study).
+
+- [ ] Sessions supported
+
+---
+
+## Phase 7 — Demo
+
+### Phase 7 · Step 1 — The demo laptop, offline
+
+1. Install everything on the demo laptop with [Start here §3](start-here.md#3-set-up-your-laptop-everyone-about-half-a-day); fix the guide where it was wrong.
+2. Run `make perf` and record the numbers.
+3. Check every file the demo needs is on the laptop, then load the models with Wi-Fi **off**:
+
+   ```bash
+   ls python_app/models/face_landmarker.task python_app/models/hand_landmarker.task python_app/models/yolo11n.pt models/params_v1.json
+   ```
+
+   ```bash
+   python -c "from python_app.vision import Vision; Vision.create(); print('models load offline')"
+   ```
+
+4. With Wi-Fi still off, run the whole demo once.
+
+- [ ] Demo laptop ready and tested offline
+
+Sources: [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker/python), [MediaPipe Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker/python), [Ultralytics predict](https://docs.ultralytics.com/modes/predict/), [pytest parametrize](https://docs.pytest.org/en/stable/how-to/parametrize.html), [Soukupová & Čech 2016](https://vision.fe.uni-lj.si/cvww2016/proceedings/papers/05.pdf).

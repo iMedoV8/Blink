@@ -6,7 +6,7 @@
 
 Spec: `specs/NNN-name/` <!-- or "none: small fix" -->
 
-Requirement IDs that now pass (`docs/requirements.md`): <!-- e.g. F10, F11 -->
+Requirement names that now pass (`docs/requirements.md`): <!-- e.g. EVENT-LOG, ANALYSIS -->
 
 ## How it was tested
 
@@ -25,17 +25,17 @@ Requirement IDs that now pass (`docs/requirements.md`): <!-- e.g. F10, F11 -->
 
 - Statistical-integrity and privacy rules touched (`RULES.md` §3): <!-- or "none" -->
 - Numbers estimated by this change, and the R function that estimates each: <!-- or "none" -->
-- Performance targets touched (`NFR-PERF`), with the number before and after: <!-- or "none" -->
-- Second review needed (split, pre-registration, metrics, personal data)? <!-- yes / no, and who reviewed -->
+- Speed targets touched (`SPEED-…`), with the number before and after: <!-- or "none" -->
+- Second review needed (analysis plan or stored personal data)? <!-- yes / no, and who reviewed -->
 
 ## Screenshots or plots
 
-<!-- For a visible change: light and dark. For an analysis change: the figure before and after. -->
+<!-- For a visible change: a screenshot. For an analysis change: the figure before and after. -->
 
 ## Reversible?
 
 <!-- Can this be undone by reverting the commit? What could break? -->
 
-## Coding agent
+## AI assistant
 
-<!-- Did you use one? Which, and for how much of the change? You are responsible for every line. -->
+<!-- Only if you used one: which, and for which parts. You are responsible for every line either way. -->

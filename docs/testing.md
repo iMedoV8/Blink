@@ -1,0 +1,83 @@
+# Testing
+
+How we know Blink works. Three kinds of checks: **automatic tests** (run on every pull request), **acceptance checks** (what the professor sees, run before the demo), and **speed checks** (on the demo laptop).
+
+## 1. Automatic tests
+
+**How to run them:** `make check` runs Python style and tests, R tests and the documentation check; GitHub runs the same on every pull request. `make security` scans for secrets.
+
+**Rules** ([RULES.md §2](../RULES.md#2-testing)):
+- Write the test first and see it fail.
+- Name it after the requirement: `test_drowsiness_ear_of_a_hand_made_eye_is_0_3` in Python, `test_that("ANALYSIS: episodes are counted once", …)` in R.
+- **Known answers only:** Python measurements on hand-made face points; R analyses on simulated data or hand-made rows.
+- Tests never open the camera, never use real participant data, and never call the internet.
+
+## 2. Test list by requirement
+
+`Status`: **exists** (in the repository now) or **to build** (the step in the [build guide](guide/start-here.md) that writes it).
+
+| ID | Requirement | What it checks | Where | Status |
+|---|---|---|---|---|
+| TEST-MONITORING-1 | MONITORING | A lost camera gives `None` and sets the "lost" flag | `python_app/tests/test_camera.py` | to build |
+| TEST-MONITORING-2 | MONITORING | Smoke test: scripted measurements run through the whole live chain into a test database | `python_app/tests/test_smoke.py` | to build |
+| TEST-DROWSINESS-1 | DROWSINESS | EAR of a hand-made eye is 0.3; a closed eye is 0; a broken eye is `None` | `python_app/tests/test_measures.py` | to build |
+| TEST-DROWSINESS-2 | DROWSINESS | A few seconds of closed eyes opens one Drowsy event; a 150 ms blink does not | `python_app/tests/test_detector.py` | to build |
+| TEST-DISTRACTION-1 | DISTRACTION | Head angles come back from known rotations | `python_app/tests/test_measures.py` | to build |
+| TEST-DISTRACTION-2 | DISTRACTION | `yaw_z` and `pitch_z` are right for known personal values | `python_app/tests/test_detector.py` | to build |
+| TEST-PHONE-1 | PHONE | Hand-to-ear distance on hand-made points | `python_app/tests/test_measures.py` | to build |
+| TEST-PHONE-2 | PHONE | `phone_score` is the highest phone score in the window; 0 if none | `python_app/tests/test_detector.py` | to build |
+| TEST-EATING-1 | EATING | Hand-to-mouth distance and `food_score` on hand-made input | `python_app/tests/test_detector.py` | to build |
+| TEST-DRINKING-1 | DRINKING | `cup_score` covers cup and bottle | `python_app/tests/test_detector.py` | to build |
+| TEST-CLASSIFY-1 | CLASSIFY | Softmax gives probabilities that add up to 1 and match a hand computation | `python_app/tests/test_detector.py` | to build |
+| TEST-CLASSIFY-2 | CLASSIFY | Too few visible frames gives `Unknown`, never `Normal` | `python_app/tests/test_detector.py` | to build |
+| TEST-CLASSIFY-3 | CLASSIFY | A probability wobbling around one cut-off does not create extra events (two cut-offs) | `python_app/tests/test_detector.py` | to build |
+| TEST-SCREEN-WARNING-1 | SCREEN-WARNING | INFO → WARNING → CRITICAL at the right times; cooldown; acknowledge | `python_app/tests/test_detector.py` | to build |
+| TEST-SOUND-ALERT-1 | SOUND-ALERT | The sound is asked for only at CRITICAL and never when muted | `python_app/tests/test_detector.py` | to build |
+| TEST-EVENT-LOG-1 | EVENT-LOG | The export has the brief's seven columns | `python_app/tests/test_schema.py` | exists |
+| TEST-EVENT-LOG-2 | EVENT-LOG | An event with a warning exports `ON`, without one `OFF` | `python_app/tests/test_schema.py` | exists |
+| TEST-EVENT-LOG-3 | EVENT-LOG | A behaviour outside the brief's list is rejected | `python_app/tests/test_schema.py` | exists |
+| TEST-EVENT-LOG-4 | EVENT-LOG | A missing EAR stays empty (NULL) in the export | `python_app/tests/test_schema.py` | exists |
+| TEST-EVENT-LOG-5 | EVENT-LOG | Rows written in batches arrive complete, with NULLs kept | `python_app/tests/test_storage.py` | to build |
+| TEST-ANALYSIS-1 | ANALYSIS | Episodes are counted once with exact durations | `r/blinkstats/tests/testthat/test-simulate.R` | exists |
+| TEST-ANALYSIS-2 | ANALYSIS | Rates per valid hour and their exact interval on hand-made numbers | `test-analysis.R` | to build |
+| TEST-ANALYSIS-3 | ANALYSIS | Every brief analysis runs on a simulated study and returns the true counts | `test-analysis.R` | to build |
+| TEST-ACCURACY-1 | ACCURACY | Accuracy, precision, recall and F1 on a hand-made confusion matrix | `test-accuracy.R` | to build |
+| TEST-ACCURACY-2 | ACCURACY | Leave-one-person-out never trains on the person it tests | `test-accuracy.R` | to build |
+| TEST-ACCURACY-3 | ACCURACY | The cluster bootstrap interval covers the truth about 95% of the time in simulation | `test-accuracy.R` (slow; before milestones) | to build |
+| TEST-DASHBOARD-1 | DASHBOARD | The Live tab reads new rows (Shiny `testServer`) | `r/shiny/tests/` | to build |
+| TEST-CONDITIONS-1 | CONDITIONS | Accuracy per lighting level runs on simulated data with a known difference | `test-accuracy.R` | to build |
+| TEST-SAFETY-1 | SAFETY | The window shows the disclaimer at start-up; the app opens no network connection | `python_app/tests/test_window.py` | to build |
+| TEST-STAT-MODELS-1 | STAT-MODELS | Probabilities from the exported numbers equal `predict(type = "probs")` within 1e-9 | `test-model.R` | to build |
+| TEST-STAT-MODELS-2 | STAT-MODELS | A missing, too large, broken or incomplete params file gives `UNCALIBRATED` | `python_app/tests/test_detector.py` | to build |
+| TEST-STAT-MODELS-3 | STAT-MODELS | R and Python compute the same ten features on the same fixture | both | to build |
+| TEST-CONFIDENCE-1 | CONFIDENCE | Perfectly calibrated simulated scores give a reliability chart on the diagonal and the expected Brier score | `test-confidence.R` | to build |
+| TEST-FATIGUE-STUDY-1 | FATIGUE-STUDY | Sleepiness ratings outside 1–9 are refused; ratings are saved at the right minutes | `python_app/tests/test_study.py` | to build |
+| TEST-FATIGUE-STUDY-2 | FATIGUE-STUDY | `h2_fatigue()` finds a known within-person correlation in simulated data | `test-fatigue.R` | to build |
+| TEST-EXPERIMENT-1 | EXPERIMENT | The trial order file is balanced (each behaviour twice per lighting) and reproducible from its seed | `test-orders.R` | to build |
+| TEST-SIMULATOR-1 | SIMULATOR | Simulated sessions are reproducible and match the observations columns | `test-simulate.R` | exists |
+| TEST-SIMULATOR-2 | SIMULATOR | Drowsy frames have lower eye openness than Normal frames | `test-simulate.R` | exists |
+| TEST-CALIBRATION-1 | CALIBRATION | The mixture recovers known open/closed values within 10% and its cut-off lies between them | `test-setup.R` | to build |
+| TEST-CALIBRATION-2 | CALIBRATION | Too few closed-eye frames gives "insufficient" | `test-setup.R` | to build |
+| TEST-CALIBRATION-3 | CALIBRATION | The set-up script exits 0 / 2 / 1 as promised | `test-setup.R` | to build |
+| TEST-BLACK-BOX-1 | BLACK-BOX | The 20-second window around an event is selected correctly | `test-analysis.R` | to build |
+| TEST-BLACK-BOX-2 | BLACK-BOX | The session report renders for a simulated session | `r/quarto` render check | to build |
+| TEST-CHALLENGE-1 | CHALLENGE | The exact interval and the Beta curve match hand-computed values | `test-challenge.R` | to build |
+| TEST-SPEED-1 | SPEED-FPS | The benchmark's summary is right on a fake pipeline with known delays | `python_app/tests/test_bench.py` | to build |
+| TEST-SPEED-2 | SPEED-ALERT | The time from crossing the cut-off to the warning signal is measured | `python_app/tests/test_bench.py` | to build |
+
+## 3. Acceptance checks (before the demo)
+
+Two full dry runs on the demo laptop, in the demo room if possible. For each requirement, do its **"Done when"** check in [requirements.md](requirements.md) and record pass or fail in `docs/acceptance-report.md` with the date, the code version and the params version. Each failure is either fixed or written honestly into the paper's limitations.
+
+**If the camera fails during the demo:** use the replay mode (recorded measurements, clearly labelled as a replay).
+
+## 4. Speed checks
+
+On the demo laptop, with `make perf` (built by the Vision lead):
+
+| Target | Goal | Measured |
+|---|---|---|
+| SPEED-FPS | 15 frames per second or more | `[to measure]` |
+| SPEED-ALERT | Warning within 1 second of the cut-off being crossed | `[to measure]` |
+
+A change that makes these worse must say so in its pull request with numbers before and after.

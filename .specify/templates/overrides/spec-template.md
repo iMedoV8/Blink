@@ -90,8 +90,8 @@
 ### Requirements covered
 
 <!--
-  Link the requirement IDs this task covers, from docs/requirements.md (F, Q, X and
-  NFR-PERF IDs). Do NOT invent new requirement numbers here and do NOT restate or
+  Link the requirement IDs this task covers, from docs/requirements.md (names such as DROWSINESS or
+  SPEED-FPS). Do NOT invent new requirement numbers here and do NOT restate or
   reword a requirement: the documents stay the source of truth (constitution,
   principle I). One line per ID: the ID, a link to where it is defined, and how this
   feature will show it is met.
@@ -99,7 +99,7 @@
 
 | Requirement | Defined in | Shown to be met by |
 |---|---|---|
-| [ID, e.g. F10] | [docs/requirements.md, and the brief page] | [acceptance scenario or test] |
+| [ID, e.g. EVENT-LOG] | [docs/requirements.md, and the brief page] | [acceptance scenario or test] |
 
 **Decisions relied on**: [D- numbers from docs/decisions.md, each with one line on why it matters here]
 

@@ -1,14 +1,12 @@
 Package: blinkstats
 Title: Statistical Engine for the Blink Driver Monitor
 Version: 0.0.1
-Description: Ingests driver-monitoring logs, simulates driver behavior, estimates every
-    detection parameter (personal calibration, control charts, classifiers, HMM, confidence
-    calibration) and runs the study analyses for the Blink course project.
+Description: Ingests driver-monitoring logs, simulates driver behavior, fits each driver's
+    personal set-up and the six-state logistic model, writes the params file, and runs every
+    statistical analysis for the Blink course project.
 License: MIT
 Encoding: UTF-8
 Depends: R (>= 4.4)
 Imports: stats
-Suggests: DBI, RSQLite, dplyr, ggplot2, jsonlite, mclust, qcc, nnet, ranger, depmixS4,
-    yardstick, pROC, boot, lme4, ordinal, mgcv, survival, rmcorr, irr, fitdistrplus,
-    testthat (>= 3.0.0)
+Suggests: DBI, RSQLite, ggplot2, jsonlite, mclust, nnet, rmcorr, testthat (>= 3.0.0), yaml
 Config/testthat/edition: 3

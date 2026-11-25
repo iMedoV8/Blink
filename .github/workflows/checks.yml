@@ -37,7 +37,7 @@ jobs:
         run: gitleaks git --no-banner --redact .
 
   python:
-    name: python lint, format, tests
+    name: python lint, format, tests, docs check
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -49,6 +49,7 @@ jobs:
           python-version: "3.11"
       - run: python -m pip install -r python_app/requirements-dev.txt
       - run: make check-python PY=python
+      - run: make docs-check PY=python
 
   r:
     name: r tests
