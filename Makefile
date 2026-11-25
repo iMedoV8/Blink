@@ -27,4 +27,4 @@ security:
 	gitleaks git --no-banner --redact .
 
 perf:
-	@echo "Not set up yet: benchmarks for NFR-PERF-01..04 (RULES.md §4)." && exit 1
+	@echo "Not set up yet: the speed benchmark for SPEED-FPS and SPEED-ALERT (docs/guide/vision-lead.md)." && exit 1

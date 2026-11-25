@@ -1,8 +1,7 @@
-# Python 3.11 or 3.12 (MediaPipe does not support 3.14 yet)
-opencv-python>=4.10
+# Python 3.11 (D-001). MediaPipe needs opencv-contrib-python, so it is the only OpenCV package (D-012).
+opencv-contrib-python>=4.10
 mediapipe>=0.10.14
 ultralytics>=8.3
 numpy>=1.26
 PySide6>=6.7
-simpleaudio>=1.0.4
 pytest>=8.0

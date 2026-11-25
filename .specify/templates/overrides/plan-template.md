@@ -60,7 +60,7 @@
 
 **Unit of analysis and uncertainty method**: [trial / event / participant; cluster bootstrap / mixed model / exact; or "N/A"]
 
-**Second review needed**: [yes or no; yes for the train/evaluation split, the pre-registration, evaluation metrics, or stored personal data]
+**Second review needed**: [yes or no; yes for the analysis plan or stored personal data]
 
 ## Performance: targets touched
 
@@ -72,7 +72,7 @@
 
 | Target ID | Why this change can affect it | Benchmark or measurement | Baseline | Budget |
 |---|---|---|---|---|
-| [e.g. SPEED-DASHBOARD] | [reason] | [name] | [number, or "to measure first"] | [number] |
+| [e.g. SPEED-FPS] | [reason] | [name] | [number, or "to measure first"] | [number] |
 
 ## Test levels used
 
@@ -82,12 +82,7 @@
 
 ## Who does what
 
-<!--
-  The orchestrator (Claude Code) wrote this plan and owns every decision in it (AGENTS.md,
-  "Orchestrator and helper"). Name which parts go to Codex (via the codex-delegate skill) and
-  which the orchestrator does itself, and which team member reviews. Codex never plans,
-  claims, commits or merges.
--->
+<!-- Who builds and who reviews. If an AI assistant helps, say which parts; the author is still responsible for every line. -->
 
 | Part | Done by | Brief or review |
 |---|---|---|

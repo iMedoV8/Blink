@@ -12,8 +12,8 @@ blink_connect <- function(path = "data/blink.sqlite") {
 load_blink <- function(path = "data/blink.sqlite") {
   con <- blink_connect(path)
   on.exit(DBI::dbDisconnect(con))
-  tabs <- c("participants", "sessions", "observations", "events", "alerts",
-            "trials", "predictions", "kss", "pvt", "calibrations")
+  tabs <- c("participants", "sessions", "observations", "events",
+            "trials", "kss", "calibrations", "challenge")
   stats::setNames(lapply(tabs, function(t) DBI::dbReadTable(con, t)), tabs)
 }
 

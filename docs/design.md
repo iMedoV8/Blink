@@ -1,0 +1,192 @@
+# Design
+
+How Blink is built: the pieces, the database, the params file, the detection steps and the screens. The plan in plain words is in [PROJECT_PLAN.md](PROJECT_PLAN.md); the maths is in [statistics.md](statistics.md).
+
+## 1. The pieces
+
+| Piece | What it does | Language | Owner |
+|---|---|---|---|
+| **Blink Live** (`python_app/`) | Camera → measurements → R's model → events and warnings → saves to the database; the window | Python 3.11 | Vision lead (measurements), App lead (the rest) |
+| **Database** (`data/blink.sqlite`) | Stores everything; read by R while Python writes (WAL mode) | SQLite | App lead |
+| **Params file** (`models/params_vN.json`) | Every number the live app uses, written by R | JSON | Statistics lead writes, App lead reads |
+| **blinkstats** (`r/blinkstats/`) | Simulator, personal set-up fitting, model training, params export, every analysis | R 4.4+ | Statistics lead |
+| **Blink Lab** (`r/shiny/`) | The dashboard: Live, Analysis, Results | R Shiny | Research lead |
+| **Reports** (`r/quarto/`) | The paper and a report per session | Quarto | Research lead |
+
+The two languages never call each other per frame. They meet in **two files**: the database (Python → R) and the params file (R → Python). The only direct call is the personal set-up, where the app runs one R script and waits a few seconds (§6).
+
+## 2. The Python app
+
+A flat package: one file per job.
+
+| File | Main contents | Owner |
+|---|---|---|
+| `main.py` | Starts the window, loads the params, opens the camera | App |
+| `camera.py` | `Camera`: frames with a monotonic `t_ms`; notices when the camera is lost | Vision |
+| `measures.py` | Pure maths: `ear()`, `mar()`, `head_angles()`, `hand_distances()` | Vision |
+| `vision.py` | `Vision`: MediaPipe face and hand landmarkers, YOLO on every Nth frame → one `FrameFeatures` record per frame | Vision |
+| `detector.py` | `load_params()`, `WindowFeatures` (the ~10 features per second), `probabilities()` (softmax), `EventTracker`, `AlertPolicy` | App |
+| `storage/db.py` (+ `schema.sql`) | Open the database, write rows in batches, export the brief's CSV | App |
+| `window.py` | The PySide6 window: video, state card, probability bars, warning banner, event list, keyboard shortcuts | App |
+| `study.py` | The set-up steps, the trial prompts, the sleepiness prompt, Challenge tries | App |
+| `tests/` | One test file per module | Both |
+
+**Threads.** The window runs on the main thread. **One worker thread** (`QThread`) loops: read a frame → measure → (every Nth frame) YOLO → features → model → events → queue rows → write a batch to the database once a second → send the result to the window with a Qt signal. Nothing slow ever runs on the main thread.
+
+**The `FrameFeatures` record** (the Vision → App hand-off):
+
+| Field | Meaning | Missing |
+|---|---|---|
+| `t_ms` | Milliseconds since the session started | — |
+| `face_visible`, `visibility` | Was a face found; 0–1 quality | — |
+| `ear_l`, `ear_r`, `ear_avg` | Eye openness | `None` if no face |
+| `mar` | Mouth opening | `None` if no face |
+| `yaw_deg`, `pitch_deg`, `roll_deg` | Head angles | `None` if no face |
+| `hand_mouth_d`, `hand_ear_d` | Closest hand point to the mouth / ear, in eye-distances | `None` if no hand or no face |
+| `obj_class`, `obj_score` | YOLO class name of the best object Blink cares about (`cell phone`, `cup`, `bottle` or a food) and its score; both sides group the names with the same table | `None` if nothing seen |
+
+## 3. The database
+
+```mermaid
+erDiagram
+  participants ||--o{ sessions : has
+  participants ||--o{ calibrations : has
+  sessions ||--o{ observations : contains
+  sessions ||--o{ events : contains
+  sessions ||--o{ trials : contains
+  sessions ||--o{ kss : contains
+  sessions ||--o{ challenge : contains
+```
+
+| Table | One row is | Key columns | Written by |
+|---|---|---|---|
+| `participants` | A volunteer, by code only | `participant_code` (P01), `glasses`, `consent` | Python |
+| `sessions` | A recording | `session_type` (setup, study, challenge, demo, synthetic), `lighting`, `camera_angle`, `valid_seconds`, `params_version` | Python |
+| `observations` | One moment (~10 per second) | measurements, the six probabilities, `primary_state`, `visibility`, `alert_level`, `setup_step` | Python |
+| `events` | One episode, counted once | `behavior`, start/end, `duration_ms`, `peak_prob`, `ear_min`, `head_pose`, `reason`, `alert_level`, `alert_acknowledged`, `sound_played` | Python |
+| `trials` | One acted, prompted behaviour | `instructed`, `lighting`, start/end, `order_index`, `excluded` | Python |
+| `kss` | One sleepiness rating | `t_min`, `score` (1–9) | Python |
+| `calibrations` | One personal set-up result | `ear_threshold`, `ear_open_mu/sd`, `yaw_mu/sd`, `pitch_mu/sd`, `quality` | R |
+| `challenge` | One Challenge Mode try | `instructed`, `predicted` | Python |
+| `brief_export` (view) | The brief's 7 columns, made from `events` | Session_ID, Timestamp, Behavior, EAR, Head_Pose, Confidence, Alert | — |
+
+The exact definitions are in `python_app/storage/schema.sql`. **Rules:** a missing measurement is `NULL`; no names; no video; the database file is never committed. SQLite runs in **WAL mode**, so R and Shiny can read while Python writes.
+
+## 4. The params file (`models/params_vN.json`)
+
+Written **only** by `blinkstats::export_params()`; never edited by hand. Each new version gets a new number (`v0`, `v1`, …) and old files are kept.
+
+```json
+{
+  "params_version": "v1",
+  "created_utc": "2027-03-01T10:00:00Z",
+  "trained_on": "study sessions, 11 participants",
+  "calibrated": true,
+  "states": ["Normal", "Drowsy", "Distracted", "Using Phone", "Eating", "Drinking"],
+  "population": { "ear_threshold": 0.19, "ear_open_mu": 0.29, "ear_open_sd": 0.03,
+                  "yaw_mu": 0, "yaw_sd": 5, "pitch_mu": -4, "pitch_sd": 4 },
+  "features": { "names": ["ear_z", "closed_frac", "yaw_z", "pitch_z", "mar_max",
+                          "hand_mouth_min", "hand_ear_min", "phone_score", "cup_score", "food_score"],
+                "center": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                "scale":  [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+                "fill": { "hand_mouth_min": 3.0, "hand_ear_min": 3.0 } },
+  "model": { "intercept": [0, 0, 0, 0, 0, 0],
+             "coefficients": [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "…one row of 10 per state…"] },
+  "events": { "enter_prob": 0.6, "exit_prob": 0.4, "min_event_ms": 1000 },
+  "alerts": { "warning_after_ms": 1500, "critical_after_ms": 4000,
+              "critical_states": ["Drowsy", "Distracted"], "cooldown_ms": 10000 },
+  "timing": { "window_ms": 1000, "step_ms": 500, "observation_hz": 10,
+              "yolo_every_n_frames": 6, "visibility_floor": 0.5,
+              "setup_ms": { "forward": 10000, "blink": 10000, "closed": 3000 },
+              "kss_every_ms": 300000 },
+  "head_pose_z": 2.58
+}
+```
+
+*(The numbers above are placeholders to show the shape, not estimates.)*
+
+- **Estimated in R from data:** `population`, `features.center/scale/fill`, `model`, `events`.
+- **Chosen by the team** (design choices, written in `r/blinkstats/inst/config/settings.yml` and copied in by R, so Python still holds no numbers): `alerts`, `timing`, `head_pose_z`.
+- **Fail closed:** Python loads the file only if it exists, is under 1 MB, is valid JSON, has every key above, and the model has one row per state and one value per feature. Otherwise it loads nothing and shows **`UNCALIBRATED`**. A file with `"calibrated": false` (such as `params_v0`, made from simulated data) is used but the badge still says `UNCALIBRATED`.
+
+## 5. Detection, step by step
+
+Every `timing.step_ms` (half a second), over the last `timing.window_ms` (one second) of frames:
+
+1. **Valid?** If the share of frames with a visible face is below `visibility_floor` (0.5, so fewer than half), there are no features: the state is **`Unknown`**.
+2. **Personal values:** use this participant's accepted calibration if there is one, otherwise `population`.
+3. **The ten features:**
+
+| Feature | Meaning |
+|---|---|
+| `ear_z` | (mean eye openness − personal open mean) ÷ personal open SD |
+| `closed_frac` | Share of frames with eye openness below the personal cut-off |
+| `yaw_z` | Mean of \|yaw − personal yaw mean\| ÷ personal yaw SD |
+| `pitch_z` | Mean of (pitch − personal pitch mean) ÷ personal pitch SD (negative = looking down) |
+| `mar_max` | Largest mouth opening in the window |
+| `hand_mouth_min`, `hand_ear_min` | Closest hand–mouth / hand–ear distance; `features.fill` if no hand was seen |
+| `phone_score`, `cup_score`, `food_score` | Highest YOLO score for a phone / cup or bottle / food; 0 if YOLO looked and saw none |
+
+4. **Probabilities (softmax):** standardise each feature with `center` and `scale`; score each state = intercept + coefficients · features; probability = exp(score) ÷ sum of exp(scores).
+5. **Primary state:** the most probable state; on a near tie the screen uses the fixed priority Drowsy > Using Phone > Distracted > Drinking > Eating > Normal. All six probabilities are saved.
+6. **Events:** for each risky state, an event **opens** when its probability stays ≥ `enter_prob` for `min_event_ms` and **closes** when it drops below `exit_prob`. Overlapping events are allowed (distracted *and* on the phone). Stopping the session closes open events with `incomplete = 1`.
+7. **Warnings:** an open event starts at **INFO**, becomes **WARNING** after `warning_after_ms`, and **CRITICAL** (with sound) after `critical_after_ms` for `critical_states`. After it clears, the same state cannot warn again for `cooldown_ms`.
+8. **Head pose for the export:** Forward, Down, Side or Down/Side, by comparing the yaw and pitch z-scores with `head_pose_z`.
+
+## 6. The personal set-up call
+
+1. The app runs the set-up (look forward 10 s, blink normally 10 s, close your eyes 3 s; the durations are `timing.setup_ms` in the params file), saving observations tagged with `setup_step`.
+2. It runs `Rscript r/blinkstats/inst/scripts/calibrate.R --db data/blink.sqlite --session S0007` and waits (at most 30 seconds, on the worker thread).
+3. R fits the person's values, writes one `calibrations` row, and prints one line: `{"calibration_id": 12, "quality": "accepted"}`.
+4. Exit code `0` = accepted, `2` = insufficient (the population values are used), `1` = error (shown to the operator; the population values are used).
+
+## 7. The screens
+
+**Blink Live (PySide6, one window).**
+
+| Area | Shows |
+|---|---|
+| Video | The camera picture (landmarks optional) |
+| State card | The primary state in green / amber / red, and an `UNCALIBRATED` badge when not calibrated |
+| Probability bars | The six probabilities |
+| Warning banner | The current warning, with an Acknowledge button; sound on/off |
+| Event list | Recent events with time, behaviour and confidence |
+| Status bar | Session, participant, params version, FPS |
+
+Keyboard shortcuts: **S** start/stop session, **C** personal set-up, **T** start the acted trials, **K** enter a sleepiness rating, **X** flag the current trial as not acted properly, **1–6** Challenge result, **M** mute.
+
+**Blink Lab (Shiny, three tabs).**
+
+| Tab | Shows |
+|---|---|
+| Live | Current state, probabilities, open events and warnings, updated every second |
+| Analysis | Every brief analysis with filters; **Black Box**: pick an event to see its 20-second chart of measurements and probabilities |
+| Results | Accuracy and confusion matrix, reliability chart, personal vs population, eye closure vs sleepiness, Challenge score |
+
+**Quarto.** `r/quarto/paper.qmd` (the paper) and `r/quarto/session_report.qmd` (one report per session).
+
+Look and feel (colours, fonts, how warnings look) are agreed with the team as still images before building, and written in `DESIGN.md` (rule in [RULES.md §8](../RULES.md#8-design)).
+
+## 8. Privacy and safety by design
+
+| Risk | What we do |
+|---|---|
+| Faces or names leave the laptop | No video saved; codes not names; the database is git-ignored; no network use at runtime |
+| Real data in the repository | Tests use the simulator or hand-made rows only; `make security` scans for secrets |
+| A broken or edited params file | Fail closed into `UNCALIBRATED` (§4) |
+| Someone treats it as a safety device | Start-up disclaimer; seated, stationary testing only; the paper says so |
+
+## 9. Units and conventions
+
+| Quantity | Convention |
+|---|---|
+| Time in a session | `t_ms`, integer milliseconds since the start, from a monotonic clock |
+| Wall-clock time | ISO-8601 UTC with `Z` in the database |
+| Yaw | Degrees, positive when the driver turns to **their** left |
+| Pitch | Degrees, positive when looking **up** |
+| Distances | Divided by the distance between the eyes (so they do not depend on how close you sit) |
+| Probabilities | 0–1; the six add up to 1 |
+
+## 10. The brief's CSV export
+
+Columns `Session_ID, Timestamp, Behavior, EAR, Head_Pose, Confidence, Alert` from the `brief_export` view, plus `Timestamp_UTC`; UTF-8, comma-separated, one row per event, ordered by session and time. Missing EAR is an empty cell, never 0. Whether to add Normal rows and how to show the time are [OQ-03 and OQ-04](00-open-questions.md).

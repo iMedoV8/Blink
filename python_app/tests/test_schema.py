@@ -32,13 +32,12 @@ def test_event_log_event_with_alert_exports_as_on_and_without_as_off(tmp_path):
     _session(conn)
     conn.executemany(
         "INSERT INTO events (event_id, session_id, behavior, start_t_ms, start_utc, ear_min,"
-        " head_pose, peak_posterior) VALUES (?, 'S01', ?, ?, ?, ?, ?, ?)",
+        " head_pose, peak_prob, alert_level) VALUES (?, 'S01', ?, ?, ?, ?, ?, ?, ?)",
         [
-            ("E1", "Drowsy", 1000, "2026-11-23T08:15:32Z", 0.17, "Forward", 0.92),
-            ("E2", "Using Phone", 2000, "2026-11-23T08:16:05Z", 0.29, "Down/Side", 0.88),
+            ("E1", "Drowsy", 1000, "2026-11-23T08:15:32Z", 0.17, "Forward", 0.92, "WARNING"),
+            ("E2", "Using Phone", 2000, "2026-11-23T08:16:05Z", 0.29, "Down/Side", 0.88, "OFF"),
         ],
     )
-    conn.execute("INSERT INTO alerts (event_id, severity, on_t_ms) VALUES ('E1', 'WARNING', 1100)")
     rows = conn.execute("SELECT Behavior, Alert FROM brief_export").fetchall()
     assert rows == [("Drowsy", "ON"), ("Using Phone", "OFF")]
 
@@ -54,6 +53,16 @@ def test_event_log_unknown_label_is_rejected_for_events(tmp_path):
     except sqlite3.IntegrityError:
         return
     raise AssertionError("an event label outside the brief's categories was accepted")
+
+
+def test_event_log_missing_ear_stays_null_in_the_export(tmp_path):
+    conn = _fresh(tmp_path)
+    _session(conn)
+    conn.execute(
+        "INSERT INTO events (event_id, session_id, behavior, start_t_ms, start_utc)"
+        " VALUES ('E3', 'S01', 'Distracted', 0, '2026-11-23T08:15:00Z')"
+    )
+    assert conn.execute("SELECT EAR, Alert FROM brief_export").fetchone() == (None, "OFF")
 
 
 def test_init_db_is_idempotent(tmp_path):

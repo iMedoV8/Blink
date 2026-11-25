@@ -1,7 +1,7 @@
 # Monte-Carlo driver simulator (base R only).
 # A semi-Markov generative model of driver behavior. It produces 10 Hz feature streams that match
 # the `observations` table, plus the true episodes. Used for pipeline tests with known truth,
-# power analysis and demo data before any real sessions exist.
+# the sample-size (CI width) simulation and demo data before any real sessions exist.
 
 BEHAVIORS <- c("Normal", "Drowsy", "Distracted", "Using Phone", "Eating", "Drinking")
 
