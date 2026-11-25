@@ -8,9 +8,11 @@ This guide takes each of us **from a laptop with nothing installed to the finish
 |---|---|
 | **This file** | Everyone, first: laptop set-up, Git, how a task is built, the rules |
 | [Vision lead](vision-lead.md) | Camera images → numbers (eyes, mouth, head, hands, objects) |
-| [App lead](app-lead.md) | The live app: database, detector, warnings, window, study tools |
-| [Statistics lead](statistics-lead.md) | The R package: simulator, personal set-up, model, params file, analyses |
-| [Research lead](research-lead.md) | Ethics, volunteers, sessions, dashboard, paper, demo |
+| [App lead](app-lead.md) | The live app: database, detector, events, warnings, window, worker thread |
+| [Model lead](model-lead.md) | R: the features, personal set-up, the six-state model, params file, fair accuracy, H1 |
+| [Analysis lead](analysis-lead.md) | R: the brief's analyses, fatigue (H2), Challenge statistics, dashboard, paper results |
+
+Everyone also shares the non-coding jobs (ethics request, recruiting, running sessions, the paper, the demo); who coordinates each is in [team-plan.md §1](../team-plan.md#1-roles).
 
 The plan itself is in [PROJECT_PLAN.md](../PROJECT_PLAN.md); the week-by-week timeline is in [team-plan.md §2](../team-plan.md#2-timeline-suggested-about-12-weeks-part-time).
 
@@ -28,24 +30,24 @@ Every step has: a **branch** name (§4), the **requirements** it builds (names f
 
 **The code blocks.** The first line of a block names its file. `# python_app/measures.py` means "create this file"; `# add to python_app/measures.py` means "add this at the end of that file" (move its `import` lines up to the top of the file); `# add inside class Vision (python_app/vision.py)` means "add these methods inside that class". A block without such a line is a piece to fit into code you already have. Every block with a file name was run and its tests passed when the guide was written. Type the code yourself rather than pasting it: you will understand it, and you must be able to explain every line you commit. Before committing Python, run `ruff format .` (it lays the code out the way the checks expect).
 
-**Tracking:** the Research lead makes a GitHub Project board (To do / Doing / Review / Done) with one card per step. Move your card as you go; tick the checkbox in your guide file in the same pull request that finishes the step.
+**Tracking:** the team lead (see [team-plan.md §1](../team-plan.md#1-roles)) makes a GitHub Project board (To do / Doing / Review / Done) with one card per step. Move your card as you go; tick the checkbox in your guide file in the same pull request that finishes the step.
 
 ## 2. The four parts and how they connect
 
 | Part | Owner | Folder |
 |---|---|---|
-| Camera and measurements | Vision lead | `python_app/camera.py`, `measures.py`, `vision.py` |
-| Detector, warnings, database, window, study tools | App lead | `python_app/detector.py`, `storage/db.py`, `window.py`, `study.py`, `main.py` |
-| R package, params file | Statistics lead | `r/blinkstats/`, `models/` |
-| Study, dashboard, paper, demo | Research lead | `r/shiny/`, `r/quarto/` |
+| Camera, measurements, study screens | Vision lead | `python_app/camera.py`, `measures.py`, `vision.py`, `study.py` |
+| Detector, events, warnings, database, window | App lead | `python_app/detector.py`, `storage/db.py`, `window.py`, `main.py`, `replay.py` |
+| The model and the params file | Model lead | `r/blinkstats/` (model, set-up, accuracy files), `models/` |
+| Analyses, dashboard, reports | Analysis lead | `r/blinkstats/` (analysis, fatigue, Challenge files), `r/shiny/`, `r/quarto/` |
 
 **The three hand-offs:**
 
 | From → to | What | Defined in | Needed by |
 |---|---|---|---|
 | Vision → App | `FrameFeatures`, one record per frame | [design.md §2](../design.md#2-the-python-app) | Week 4 (fake records until then) |
-| Statistics → App | `models/params_vN.json` | [design.md §4](../design.md#4-the-params-file-modelsparams_vnjson) | Week 2 (`v0`) |
-| App → Statistics and Research | The database (`schema.sql`) | [design.md §3](../design.md#3-the-database) | Already exists |
+| Model → App | `models/params_vN.json` | [design.md §4](../design.md#4-the-params-file-modelsparams_vnjson) | Week 2 (`v0`) |
+| App → Model and Analysis | The database (`schema.sql`) | [design.md §3](../design.md#3-the-database) | Already exists |
 
 > 💡 **New idea: an interface.** When two people build two halves of a machine, they first agree exactly how the halves join. Then each builds alone. If you need to change a hand-off, tell the other person first.
 
@@ -388,24 +390,24 @@ The rule ([D-014](../decisions.md)): **a one-page spec before code, tests before
 | CLASSIFY | App P1 Steps 4–5 | TEST-CLASSIFY-1, -2, -3 |
 | SCREEN-WARNING, SOUND-ALERT | App P1 Steps 6–7 | TEST-SCREEN-WARNING-1; TEST-SOUND-ALERT-1 |
 | EVENT-LOG | App P1 Step 1 | TEST-EVENT-LOG-1 to -5 |
-| ANALYSIS | Statistics P2 | TEST-ANALYSIS-1 to -3 |
-| ACCURACY | Statistics P2 Step 3, P6 Step 2 | TEST-ACCURACY-1 to -3 |
-| DASHBOARD | Research P2 | TEST-DASHBOARD-1 |
-| CONDITIONS | Vision P3 Step 3; Statistics P6 Step 4 | TEST-CONDITIONS-1 |
+| ANALYSIS | Analysis P2 Step 1 | TEST-ANALYSIS-1 to -3 |
+| ACCURACY | Model P2 Step 2, P6 Step 2 | TEST-ACCURACY-1 to -3 |
+| DASHBOARD | Analysis P2 Steps 2–4, P6 Step 2 | TEST-DASHBOARD-1 |
+| CONDITIONS | Vision P3 Step 3; Analysis P6 Step 1 | TEST-CONDITIONS-1 |
 | SAFETY | App P1 Step 7 | TEST-SAFETY-1 |
-| STAT-MODELS | Statistics P1, P6 Step 1; App P1 Steps 2–4 | TEST-STAT-MODELS-1 to -3 |
-| CONFIDENCE | Statistics P6 Step 2 | TEST-CONFIDENCE-1 |
-| FATIGUE-STUDY | App P3 Step 3; Statistics P6 Step 4 | TEST-FATIGUE-STUDY-1, -2 |
-| EXPERIMENT | Statistics P3 Step 2, P4; Research P4 | TEST-EXPERIMENT-1; tag `prereg-v1.0` |
-| SIMULATOR | Statistics P2 Step 1, P3 Step 3 | TEST-SIMULATOR-1, -2 |
-| CALIBRATION | Statistics P3 Step 1; App P3 Step 1 | TEST-CALIBRATION-1 to -3 |
-| BLACK-BOX | Research P2 Step 3, P6 Step 3 | TEST-BLACK-BOX-1, -2 |
-| CHALLENGE | App P7 Step 1; Statistics P7 | TEST-CHALLENGE-1 |
+| STAT-MODELS | Model P1, P6 Step 1; App P1 Steps 2–4 | TEST-STAT-MODELS-1 to -3 |
+| CONFIDENCE | Model P6 Step 2 | TEST-CONFIDENCE-1 |
+| FATIGUE-STUDY | Vision P3 Step 6; Analysis P6 Step 1 | TEST-FATIGUE-STUDY-1, -2 |
+| EXPERIMENT | Model P3 Step 2, P4; Analysis P4; Vision P3 Step 5 | TEST-EXPERIMENT-1; tag `prereg-v1.0` |
+| SIMULATOR | Model P2 Step 1, P3 Step 3 | TEST-SIMULATOR-1, -2 |
+| CALIBRATION | Model P3 Step 1, P6 Step 3; Vision P3 Step 4 | TEST-CALIBRATION-1 to -3 |
+| BLACK-BOX | Analysis P2 Step 4, P6 Step 4; App P7 Step 2 | TEST-BLACK-BOX-1, -2 |
+| CHALLENGE | App P7 Step 1; Analysis P7 Step 1 | TEST-CHALLENGE-1 |
 | SPEED-FPS, SPEED-ALERT | Vision P3 Step 1 | TEST-SPEED-1, -2; measured numbers |
 
 ## 8. With only three people
 
-One person holds Vision **and** App. Order: App P1 Steps 1–2 (others need the database and the loader) → Vision P0 and P1 → App P1 Steps 3–8 → App P3 → Vision P3. Skip the optional extras. The Research lead takes the demo-laptop set-up.
+One person holds Vision **and** App. Order: App P1 Steps 1–2 (others need the database and the loader) → Vision P0 and P1 → App P1 Steps 3–8 → Vision P3 (speed, then the study screens). Skip the optional extras. The Analysis lead takes the demo-laptop set-up.
 
 ## 9. Troubleshooting
 

@@ -1,10 +1,10 @@
-# Build Guide — Statistics Lead
+# Build Guide — Model Lead
 
-You own **every number and every statistic**: the heart of an Advanced Statistics project. In the R package `r/blinkstats` you build the simulator tests, the personal set-up fit, the six-state model and the params file, every analysis the brief asks for, and the study results.
+You build **the statistical brain of Blink**: the model that decides Normal, Drowsy, Distracted, Using Phone, Eating or Drinking, and the proof that it works on people it never saw. In the R package `r/blinkstats` you build the ten features, each person's personal set-up, the six-state model and the params file the live app reads, the simulated database, fair accuracy (leave-one-person-out), the confidence check and the main hypothesis (H1).
 
-**Your folders:** `r/blinkstats/` (code in `R/`, tests in `tests/testthat/`, scripts in `inst/scripts/`, settings in `inst/config/`) and `models/`.
+**Your folders:** `r/blinkstats/` (code in `R/`, tests in `tests/testthat/`, scripts in `inst/scripts/`, settings in `inst/config/`) and `models/`. The Analysis lead works in the same package (the brief's analyses, fatigue, Challenge): agree who owns which file.
 
-**Read first (about an hour):** [Start here](start-here.md) §1–6 (§4.4 if you know Java); [statistics.md](../statistics.md) (keep it open: it is your specification); [design.md §4–5](../design.md#4-the-params-file-modelsparams_vnjson) (the params file and the ten features); `r/blinkstats/R/simulate.R` and its tests.
+**Read first (about an hour):** [Start here](start-here.md) §1–6 (§4.4 if you know Java); [statistics.md](../statistics.md) §3–7 (keep it open: it is your specification); [design.md §4–5](../design.md#4-the-params-file-modelsparams_vnjson) (the params file and the ten features); `r/blinkstats/R/simulate.R` and its tests.
 
 > ⚠️ **Your rules:** the unit is the trial, event or person, never the frame; intervals resample **people**; the model is always tested on people it never saw; every function is first tested on simulated data or hand-made rows with a known answer.
 
@@ -12,11 +12,12 @@ You own **every number and every statistic**: the heart of an Advanced Statistic
 |---|---|---|---|
 | 0 Set-up | 1–2 | 1 | [ ] |
 | 1 The first params file | 1 | 2 | [ ] |
-| 2 Every brief analysis | 1–3 | 3–5 | [ ] |
+| 2 A simulated database and fair accuracy | 1–2 | 3–4 | [ ] |
 | 3 Set-up fit, trial orders, sample size | 1–3 | 5–6 | [ ] |
 | 4 Freeze the analysis plan | 1 | 7 | [ ] |
-| 6 Model and results | 1–4 | 8–11 | [ ] |
-| 7 Challenge statistics | 1 | 11 | [ ] |
+| 6 The final model and fair results | 1–3 | 8–11 | [ ] |
+
+You also take your turn in the shared jobs ([team-plan.md §1](../team-plan.md#1-roles)): you keep the list of volunteer codes and run sessions on the rota.
 
 > 💡 **How to read the code blocks.** The first line names the file. `# r/blinkstats/R/model.R` means "create this file with this code"; `# add to r/blinkstats/R/ingest.R` means "add this to the end of that file". Scripts in `inst/scripts/` are run from the project folder with `Rscript`. Every block with a file name was run, and its tests pass.
 
@@ -343,7 +344,7 @@ test_that("CALIBRATION: the mixture finds known open and closed eye values", {
 Build window_features(), fit_ear_mixture(), population_values(), train_model(), model_numbers(),
 predict_probs(), softmax_probs() and export_params() in r/blinkstats for STAT-MODELS and SIMULATOR
 (TEST-STAT-MODELS-1, -3), plus inst/config/settings.yml and inst/scripts/make_params_v0.R,
-following Phase 1 Step 1 of docs/guide/statistics-lead.md and docs/design.md sections 4-5. v0 is
+following Phase 1 Step 1 of docs/guide/model-lead.md and docs/design.md sections 4-5. v0 is
 trained on simulate_study() windows and written with calibrated = false. Tests: probabilities
 from the exported numbers equal predict(type = "probs") within 1e-9; export_params refuses a list
 with a missing key; features match the shared fixture.
@@ -355,7 +356,7 @@ with a missing key; features match the shared fixture.
 
 ---
 
-## Phase 2 — Every analysis the brief asks for
+## Phase 2 — A simulated database and fair accuracy
 
 Every function is built and tested on **simulated data** with a known answer; when real data arrive it runs unchanged.
 
@@ -454,129 +455,11 @@ write_sim_db(simulate_study(10, seed = 1), "data/sim.sqlite")
 
 ✅ **Done when** the tests pass and `load_blink("data/sim.sqlite")` reads the file, with `NA` (never 0) for missing values.
 
-🤝 Tell the Research lead about `data/sim.sqlite`.
+🤝 Tell the Analysis lead about `data/sim.sqlite`: their analyses and dashboard run on it.
 
 - [ ] Step 1 merged
 
-### Phase 2 · Step 2 — The brief's analyses
-
-**Branch:** `task/stats-brief-analyses` · **Builds:** ANALYSIS, BLACK-BOX · **About:** 4 days
-
-One function per row of [statistics.md §8](../statistics.md#8-what-the-brief-asks-for-analysis), plus `event_window()` for the Black Box chart (the 10 seconds before and after an event).
-
-> 💡 **New idea: a confidence interval.** A range showing how sure we are: "phone uses 3.0 per hour (95% CI 1.1 to 6.5)". More data, narrower range. Every number we report has one.
-
-> 💡 **New idea: the Poisson interval.** Counts of rare events in a fixed time follow a Poisson distribution. With n events in T hours, `poisson.test(n, T)$conf.int` gives an **exact** interval, honest even for small counts.
-
-> 💡 **New idea: Poisson regression with an offset.** To compare sessions fairly, model the event **count** with `offset(log(valid_hours))`, so the model compares **rates**. If the counts vary more than Poisson allows (dispersion above 1), use `quasipoisson`. `exp(coef(fit))` reads as "×1.8 as many events per hour in dim light".
-
-```r
-# r/blinkstats/R/analysis.R
-# The analyses the brief asks for (statistics.md section 8). Episodes ALWAYS come from `events`.
-
-#' Events per valid hour with an exact Poisson 95% interval
-rate_per_hour <- function(n_events, valid_hours) {
-  ci <- stats::poisson.test(n_events, T = valid_hours)$conf.int
-  data.frame(n = n_events, hours = valid_hours, rate = n_events / valid_hours,
-             lower = ci[1], upper = ci[2])
-}
-
-#' Count and median duration (with quartiles) per session and behaviour
-episode_summary <- function(events) {
-  groups <- split(events, list(events$session_id, events$behavior), drop = TRUE)
-  do.call(rbind, lapply(groups, function(g) data.frame(
-    session_id = g$session_id[1], behavior = g$behavior[1], n = nrow(g),
-    median_s = stats::median(g$duration_ms) / 1000,
-    q1_s = stats::quantile(g$duration_ms, 0.25, names = FALSE) / 1000,
-    q3_s = stats::quantile(g$duration_ms, 0.75, names = FALSE) / 1000)))
-}
-
-#' Episodes per valid hour for each behaviour, over all sessions
-rates_by_behaviour <- function(events, sessions) {
-  hours <- sum(sessions$valid_seconds) / 3600
-  do.call(rbind, lapply(split(events, events$behavior), function(g)
-    cbind(behavior = g$behavior[1], rate_per_hour(nrow(g), hours))))
-}
-
-#' Do sessions in dim light have more events per hour? Poisson regression with exposure
-compare_sessions <- function(events, sessions, behavior) {
-  n <- table(factor(events$session_id[events$behavior == behavior], levels = sessions$session_id))
-  d <- data.frame(sessions, n = as.vector(n))
-  fit <- stats::glm(n ~ lighting + offset(log(valid_seconds / 3600)),
-                    family = stats::poisson, data = d)
-  dispersion <- sum(stats::residuals(fit, type = "pearson")^2) / stats::df.residual(fit)
-  if (is.finite(dispersion) && dispersion > 1) {
-    fit <- stats::update(fit, family = stats::quasipoisson)   # more spread than Poisson allows
-  }
-  list(fit = fit, dispersion = dispersion,
-       rate_ratios = exp(cbind(ratio = stats::coef(fit), stats::confint.default(fit))))
-}
-
-#' The Black Box: the measurements from `seconds` before an event to `seconds` after it
-event_window <- function(obs, event, seconds = 10) {
-  pad <- seconds * 1000
-  end <- if (is.na(event$end_t_ms)) max(obs$t_ms) else event$end_t_ms
-  obs[obs$session_id == event$session_id &
-        obs$t_ms >= event$start_t_ms - pad & obs$t_ms <= end + pad, ]
-}
-```
-
-```r
-# r/blinkstats/tests/testthat/test-analysis.R
-events <- data.frame(session_id = c("S1", "S1", "S1", "S2"),
-                     behavior = c("Drowsy", "Drowsy", "Using Phone", "Drowsy"),
-                     start_t_ms = c(0, 10000, 20000, 0), end_t_ms = c(2000, 14000, 30000, 3000),
-                     duration_ms = c(2000, 4000, 10000, 3000))
-
-test_that("ANALYSIS: episodes are counted from events with their median duration", {
-  s <- episode_summary(events)
-  s1 <- s[s$session_id == "S1" & s$behavior == "Drowsy", ]
-  expect_equal(s1$n, 2)
-  expect_equal(s1$median_s, 3)
-})
-
-test_that("ANALYSIS: rate per valid hour with an exact Poisson interval", {
-  r <- rate_per_hour(6, 2)
-  expect_equal(r$rate, 3)
-  expect_equal(c(r$lower, r$upper), poisson.test(6, 2)$conf.int[1:2])
-})
-
-test_that("ANALYSIS: dim light with twice the rate gives a rate ratio near 2", {
-  set.seed(4)
-  sessions <- data.frame(session_id = sprintf("S%02d", 1:40), valid_seconds = 3600,
-                         lighting = rep(c("bright", "dim"), 20))
-  n <- rpois(40, ifelse(sessions$lighting == "dim", 20, 10))
-  ev <- data.frame(session_id = rep(sessions$session_id, n), behavior = "Using Phone")
-  rr <- compare_sessions(ev, sessions, "Using Phone")$rate_ratios
-  expect_equal(unname(rr["lightingdim", "ratio"]), 2, tolerance = 0.2)
-})
-
-test_that("BLACK-BOX: the event window covers 10 s either side", {
-  obs <- data.frame(session_id = "S1", t_ms = seq(0, 60000, by = 1000))
-  w <- event_window(obs, events[2, ])                 # event from 10 s to 14 s
-  expect_equal(range(w$t_ms), c(0, 24000))
-})
-```
-
-> ☕ **In Java terms.** `split(events, list(session, behaviour))` then `lapply` is `Collectors.groupingBy(e -> key)` followed by a map over the groups. `glm(...)` fits a whole regression in one line, something Java has no standard library for. Formulas such as `n ~ lighting + offset(...)` are a small language for "count explained by lighting", read by the model function.
-
-**Task description:**
-
-```text
-Build the brief's analyses in r/blinkstats/R/analysis.R for ANALYSIS and BLACK-BOX (TEST-ANALYSIS-1
-to -3, TEST-BLACK-BOX-1) as in Phase 2 Step 2 of docs/guide/statistics-lead.md, one function per row
-of docs/statistics.md section 8, plus event_window(). Episodes only from the events table; rates per
-valid hour with exact Poisson intervals; session comparison by Poisson regression with an offset.
-Tests on hand-made rows and simulated counts with a known answer.
-```
-
-✅ **Done when** every analysis returns the known counts, durations and rates.
-
-🤝 Give the Research lead the list of functions and what each returns; they show them in Shiny.
-
-- [ ] Step 2 merged
-
-### Phase 2 · Step 3 — Accuracy, leave-one-person-out, and the cluster bootstrap
+### Phase 2 · Step 2 — Accuracy, leave-one-person-out, and the cluster bootstrap
 
 **Branch:** `task/stats-accuracy` · **Builds:** ACCURACY, EXPERIMENT · **About:** 3 days
 
@@ -834,7 +717,7 @@ test_that("CALIBRATION: calibrate.R exits 0, 2 and 1 as promised", {
 ```text
 Build fit_setup() (eye-openness mixture, head-pose mean and SD, quality rule of docs/statistics.md
 section 3) and inst/scripts/calibrate.R (docs/design.md section 6) in r/blinkstats for CALIBRATION
-(TEST-CALIBRATION-1 to -3) as in Phase 3 Step 1 of docs/guide/statistics-lead.md. Tests: recovers
+(TEST-CALIBRATION-1 to -3) as in Phase 3 Step 1 of docs/guide/model-lead.md. Tests: recovers
 known open/closed values within 10% with the cut-off between them; too few closed frames gives
 insufficient; the script exits 0, 2 and 1 as promised on a temporary database.
 ```
@@ -938,9 +821,9 @@ Run `ci_width_by_n()` and write the table into [statistics.md §9](../statistics
 
 ## Phase 4 — Freeze the analysis plan
 
-### Phase 4 · Step 1 — Tag `prereg-v1.0` (with the Research lead)
+### Phase 4 · Step 1 — Tag `prereg-v1.0` (with the Analysis lead)
 
-Fill in the open parts of [statistics.md](../statistics.md), write and test the analysis code for §5–7 on simulated data, get a teammate's review, merge, and tag `prereg-v1.0` **before the first volunteer** ([Research guide, Phase 4](research-lead.md#phase-4--freeze-the-analysis-plan)). Nothing may be left to fill (this must print nothing):
+Fill in the open parts of [statistics.md](../statistics.md), write and test the analysis code for §5–7 on simulated data, get a teammate's review, merge, and tag `prereg-v1.0` **before the first volunteer** ([Analysis guide, Phase 4](analysis-lead.md#phase-4--freeze-the-analysis-plan)). Nothing may be left to fill (this must print nothing):
 
 ```bash
 grep -n "TO FILL" docs/statistics.md
@@ -952,7 +835,7 @@ grep -n "TO FILL" docs/statistics.md
 
 ---
 
-## Phase 6 — Model and results
+## Phase 6 — The final model and fair results
 
 ### Phase 6 · Step 1 — The final model, `params_v1.json`
 
@@ -1160,7 +1043,7 @@ test_that("CONFIDENCE: honest probabilities sit on the diagonal", {
 })
 ```
 
-The **results script** runs everything once and saves it, so the dashboard and paper only read the answers (they compute nothing themselves). A starting point to complete with the hypotheses of Steps 3–4:
+The **results script** runs everything once and saves it, so the dashboard and paper only read the answers (they compute nothing themselves). A starting point to complete with H1 (Step 3) and the Analysis lead's H2:
 
 ```r
 # r/blinkstats/inst/scripts/make_results.R
@@ -1204,17 +1087,6 @@ h1_mcnemar <- function(personal, population) {
                population = factor(both$predicted_population == both$instructed, c(TRUE, FALSE)))
   list(table = tab, test = stats::mcnemar.test(tab))
 }
-
-#' H2: eye closure (share of frames below the person's cut-off) in the minutes before each rating
-eye_closure_before <- function(obs, kss, threshold_by_session, minutes = 5) {
-  kss$eye_closure <- vapply(seq_len(nrow(kss)), function(i) {
-    end <- kss$t_min[i] * 60000
-    e <- obs$ear_avg[obs$session_id == kss$session_id[i] &
-                       obs$t_ms > end - minutes * 60000 & obs$t_ms <= end]
-    mean(e < threshold_by_session[[kss$session_id[i]]], na.rm = TRUE)
-  }, numeric(1))
-  kss
-}
 ```
 
 ```r
@@ -1228,14 +1100,6 @@ test_that("CALIBRATION: McNemar counts only the trials where the two versions di
   expect_equal(h$table["TRUE", "FALSE"], 10)           # personal right, population wrong
   expect_equal(h$table["FALSE", "TRUE"], 0)
   expect_lt(h$test$p.value, 0.05)
-})
-
-test_that("FATIGUE-STUDY: eye closure is measured in the 5 minutes before each rating", {
-  obs <- data.frame(session_id = "S1", t_ms = seq(0, 600000, by = 1000),
-                    ear_avg = c(rep(0.3, 301), rep(0.1, 300)))   # eyes closed after 5 minutes
-  kss <- data.frame(session_id = "S1", t_min = c(5, 10), score = c(3, 7))
-  out <- eye_closure_before(obs, kss, c(S1 = 0.2))
-  expect_equal(out$eye_closure, c(0, 1))
 })
 ```
 
@@ -1251,79 +1115,4 @@ Plus the difference in false alarms per hour (`event_scores(...)["false_per_norm
 
 - [ ] Step 3 merged
 
-### Phase 6 · Step 4 — H2 (fatigue) and conditions
-
-**Builds:** FATIGUE-STUDY, CONDITIONS
-
-> 💡 **New idea: within-person correlation.** People with small eyes might always look "more closed" without being sleepier. Repeated-measures correlation asks the real question: when **this** person gets sleepier, does **their** eye closure rise?
-
-```r
-thresholds <- sapply(study$session_id, function(s) setup_for(s)$ear_threshold)
-k <- eye_closure_before(obs, d$kss, thresholds)
-k$participant_code <- factor(study$participant_code[match(k$session_id, study$session_id)])
-h2 <- rmcorr::rmcorr(participant = participant_code, measure1 = eye_closure, measure2 = score,
-                     dataset = k)
-h2$r; h2$CI; h2$p
-
-by_light <- split(pred, pred$lighting)                      # add lighting from the trials table
-lapply(by_light, function(x) c(accuracy = mean(x$instructed == x$predicted),
-                               cluster_boot_ci(x, function(y) mean(y$instructed == y$predicted))))
-```
-
-```r
-# add to r/blinkstats/tests/testthat/test-hypotheses.R
-test_that("FATIGUE-STUDY: rmcorr finds a within-person rise hidden by people's differences", {
-  set.seed(6)
-  k <- do.call(rbind, lapply(1:8, function(p) {
-    score <- 2:5 + p                                 # sleepier people rate higher overall...
-    data.frame(participant_code = factor(p, levels = 1:8), score = score,
-               eye_closure = 0.5 - 0.05 * p + 0.03 * (score - p) + rnorm(4, 0, 0.005))
-  }))
-  fit <- rmcorr::rmcorr(participant = participant_code, measure1 = eye_closure, measure2 = score,
-                        dataset = k)
-  expect_gt(fit$r, 0.8)                              # ...but within each person closure rises
-})
-```
-
-Also list where eating and drinking fail (which trials, which light), honestly.
-
-- [ ] Step 4 merged (TEST-FATIGUE-STUDY-2, TEST-CONDITIONS-1)
-
----
-
-## Phase 7 — Challenge statistics
-
-### Phase 7 · Step 1 — `challenge_score()`
-
-**Branch:** `task/stats-challenge` · **Builds:** CHALLENGE · **About:** 1 day
-
-> 💡 **New idea: Bayesian updating.** Start with a belief about the accuracy (a Beta curve: flat, or centred on our study's result). After x right out of n tries, Beta(a, b) becomes Beta(a + x, b + n − x). The curve narrows with every try, so the audience watches the evidence build up.
-
-```r
-# r/blinkstats/R/challenge.R
-#' Challenge Mode: accuracy with its exact interval and the Beta posterior
-challenge_score <- function(correct, prior_a = 1, prior_b = 1) {
-  x <- sum(correct); n <- length(correct)
-  list(accuracy = x / n,
-       exact_ci = stats::binom.test(x, n)$conf.int,                 # Clopper-Pearson
-       posterior = c(a = prior_a + x, b = prior_b + n - x),
-       credible = stats::qbeta(c(0.025, 0.975), prior_a + x, prior_b + n - x))
-}
-```
-
-```r
-# r/blinkstats/tests/testthat/test-challenge.R
-test_that("CHALLENGE: 8 right of 10 gives the exact interval and Beta(9, 3)", {
-  s <- challenge_score(c(rep(TRUE, 8), rep(FALSE, 2)))
-  expect_equal(s$accuracy, 0.8)
-  expect_equal(unname(s$posterior), c(9, 3))
-  expect_equal(s$exact_ci[1:2], binom.test(8, 10)$conf.int[1:2])
-  expect_equal(s$credible, qbeta(c(0.025, 0.975), 9, 3))
-})
-```
-
-The curve for the dashboard: `curve(dbeta(x, s$posterior["a"], s$posterior["b"]), 0, 1)`.
-
-- [ ] Step 1 merged (TEST-CHALLENGE-1)
-
-Sources: [R Packages (2e)](https://r-pkgs.org/), [mclust](https://cran.r-project.org/package=mclust), [nnet](https://cran.r-project.org/package=nnet), [rmcorr](https://cran.r-project.org/package=rmcorr), [jsonlite](https://cran.r-project.org/package=jsonlite), [DBI](https://dbi.r-dbi.org/), [Bakdash & Marusich 2017](https://doi.org/10.3389/fpsyg.2017.00456), [Field & Welsh 2007](https://doi.org/10.1111/j.1467-9868.2007.00593.x).
+Sources: [R Packages (2e)](https://r-pkgs.org/), [mclust](https://cran.r-project.org/package=mclust), [nnet](https://cran.r-project.org/package=nnet), [jsonlite](https://cran.r-project.org/package=jsonlite), [DBI](https://dbi.r-dbi.org/), [Field & Welsh 2007](https://doi.org/10.1111/j.1467-9868.2007.00593.x).

@@ -1,8 +1,10 @@
 # Build Guide — Vision Lead
 
-You turn **camera images into numbers**. You measure; you never decide. Every frame, your code answers: how open are the eyes (EAR)? the mouth (MAR)? which way is the head turned? where are the hands? is there a phone, cup, bottle or food? You hand this to the App lead as one `FrameFeatures` record per frame.
+You turn **camera images into numbers**. You measure; you never decide. Every frame, your code answers: how open are the eyes (EAR)? the mouth (MAR)? which way is the head turned? where are the hands? is there a phone, cup, bottle or food? You hand this to the App lead as one `FrameFeatures` record per frame. Then you build the study screens (personal set-up, trial prompts, sleepiness ratings) and the offline demo laptop.
 
-**Your files:** `python_app/camera.py`, `landmarks.py`, `measures.py`, `vision.py`, `bench.py` and their tests.
+> 💡 **You do not train a model.** MediaPipe and YOLO arrive already trained; you turn their output into measurements. The only model that is trained is the Model lead's, in R.
+
+**Your files:** `python_app/camera.py`, `landmarks.py`, `measures.py`, `vision.py`, `bench.py`, `study.py` and their tests.
 
 **Read first (about 45 minutes):** [Start here](start-here.md) §1–6 (§4.4 if you know Java); [PROJECT_PLAN.md §3](../PROJECT_PLAN.md#3-how-each-behaviour-is-detected); [design.md §2 and §9](../design.md#2-the-python-app) (the `FrameFeatures` record and the sign conventions).
 
@@ -12,11 +14,11 @@ You turn **camera images into numbers**. You measure; you never decide. Every fr
 |---|---|---|---|
 | 0 Set-up and speed spike | 1–2 | 1 | [ ] |
 | 1 Measurements | 1–9 | 2–4 | [ ] |
-| 3 Speed and conditions | 1–3 | 5–6 | [ ] |
+| 3 Speed, conditions and the study screens | 1–6 | 5–6 | [ ] |
 | 5 Study | 1 | 7–9 | [ ] |
 | 7 Demo | 1 | 10–12 | [ ] |
 
-In the weeks without steps, help the App lead and review pull requests.
+In the weeks without steps, help the App lead, review pull requests, and take your turn in the shared jobs ([team-plan.md §1](../team-plan.md#1-roles)): you prepare the demo laptop and set up the camera for the pilot sessions.
 
 > 💡 **How to read the code blocks.** The first line names the file. `# python_app/measures.py` means "create this file with this code"; `# add to python_app/measures.py` means "add this to the end of that file" (move its `import` lines up to the top, where ruff wants them); `# add inside class Vision (python_app/vision.py)` means "add these methods inside that class". Every block in this file was run and its tests pass.
 
@@ -101,7 +103,7 @@ print(f"{n / 10:.1f} frames per second")
 
 ✅ **Done when** you have written the FPS and the laptop model in the team chat and in [testing.md §4](../testing.md#4-speed-checks). Under 15? Raise it at the weekly meeting (Phase 3 fixes it).
 
-🤝 The App lead and Statistics lead need this number: it sets how often rows are saved and how often YOLO runs.
+🤝 The App lead and Model lead need this number: it sets how often rows are saved and how often YOLO runs.
 
 - [ ] Spike done; FPS recorded
 
@@ -731,7 +733,7 @@ YOLO is slow, so run it only on every Nth frame (`timing.yolo_every_n_frames` fr
 
 ```python
 # add to python_app/vision.py
-# YOLO class names Blink cares about, and the group each belongs to. The App and Statistics leads
+# YOLO class names Blink cares about, and the group each belongs to. The App and Model leads
 # use the same table to turn obj_class into phone_score, cup_score and food_score.
 OBJECT_GROUPS = {"cell phone": "phone", "cup": "cup", "bottle": "cup",
                  "banana": "food", "apple": "food", "sandwich": "food", "orange": "food",
@@ -961,7 +963,7 @@ cam.close()
 
 ---
 
-## Phase 3 — Speed and conditions
+## Phase 3 — Speed, conditions and the study screens
 
 ### Phase 3 · Step 1 — The speed benchmark (`make perf`)
 
@@ -1069,8 +1071,8 @@ Only if below 15 FPS. Change **one** thing, measure again, keep it if it helped:
    camera = Camera(cap)
    ```
 
-2. **YOLO on fewer frames:** ask the Statistics lead to raise `yolo_every_n_frames` in `settings.yml` and re-export the params (Python holds no such number).
-3. **Hands on fewer frames:** the same idea as `ObjectDetector` (run on every Nth frame, reuse the last answer), with a new `timing` entry agreed with the Statistics lead.
+2. **YOLO on fewer frames:** ask the Model lead to raise `yolo_every_n_frames` in `settings.yml` and re-export the params (Python holds no such number).
+3. **Hands on fewer frames:** the same idea as `ObjectDetector` (run on every Nth frame, reuse the last answer), with a new `timing` entry agreed with the Model lead.
 4. **Find the slowest function** (the profiler lists where the time goes):
 
    ```bash
@@ -1093,7 +1095,7 @@ The brief asks for different lighting, camera positions and movements. With **yo
 python -m python_app.main --session-type demo --lighting dim --camera side
 ```
 
-In each, follow the same script: look forward 20 s, close the eyes 3 s, turn left, turn right, look down, hold a phone, drink. Then ask the Statistics lead to summarise them in R; this is the starting point:
+In each, follow the same script: look forward 20 s, close the eyes 3 s, turn left, turn right, look down, hold a phone, drink. Then ask the Analysis lead to summarise them in R (CONDITIONS is theirs); this is the starting point:
 
 ```r
 d <- load_blink("data/blink.sqlite")
@@ -1109,6 +1111,301 @@ do.call(rbind, lapply(names(groups), function(k) data.frame(
 Write a short "what fails" note for the paper (for example "side camera: face found in 71% of frames").
 
 - [ ] Conditions note written
+
+### The study screens (Steps 4–6)
+
+By week 6 your measurements are done, so you build the three screens the study needs. They live in `python_app/study.py` and plug into the App lead's window and worker: agree the hook points with them first, and ask them to review.
+
+### Phase 3 · Step 4 — The personal set-up screen
+
+**Branch:** `task/vision-setup-screen` · **Builds:** CALIBRATION · **Needs:** the Model lead's `calibrate.R` and the App lead's window and worker · **About:** 2 days
+
+Key **C**: the window guides the person (look forward, blink normally, close your eyes; the durations are in `timing.setup_ms` of the params file), while `pipeline.setup_step` tags the saved observations. Then the app runs R and waits, on the worker thread ([design.md §6](../design.md#6-the-personal-set-up-call)).
+
+```python
+# python_app/study.py
+"""Study tools: the personal set-up, the trial prompts, sleepiness ratings, Challenge tries."""
+import json
+import subprocess
+
+SETUP_PROMPTS = {"forward": "Look straight ahead at the road", "blink": "Blink normally",
+                 "closed": "Close your eyes"}
+PERSONAL_KEYS = ["ear_threshold", "ear_open_mu", "ear_open_sd", "yaw_mu", "yaw_sd",
+                 "pitch_mu", "pitch_sd"]
+
+
+def setup_step_at(params: dict, elapsed_ms: int) -> tuple[str, str, int] | None:
+    """(step, prompt, ms left) at elapsed_ms since the set-up began; None when it is over."""
+    for step, ms in params["timing"]["setup_ms"].items():
+        if elapsed_ms < ms:
+            return step, SETUP_PROMPTS[step], ms - elapsed_ms
+        elapsed_ms -= ms
+    return None
+
+
+def run_calibration(db_path, session_id: str, run=subprocess.run) -> tuple[str, int | None]:
+    """Ask R to fit this person's set-up. Returns (what happened, calibration_id or None)."""
+    command = ["Rscript", "r/blinkstats/inst/scripts/calibrate.R",
+               "--db", str(db_path), "--session", session_id]
+    try:
+        done = run(command, capture_output=True, text=True, timeout=30)  # noqa: S603 (fixed command)
+    except subprocess.TimeoutExpired:            # 30 s: a safety limit, not a decision
+        return "error: R took too long; using population values", None
+    except FileNotFoundError:
+        return "error: Rscript not found; using population values", None
+    if done.returncode == 0:
+        answer = json.loads(done.stdout.strip().splitlines()[-1])   # {"calibration_id": 12, ...}
+        return "accepted", answer["calibration_id"]
+    if done.returncode == 2:
+        return "insufficient: using population values", None
+    return f"error: {done.stderr.strip()[-200:]}; using population values", None
+
+
+def load_personal(conn, calibration_id: int) -> dict:
+    """This person's set-up values, in the shape WindowFeatures expects."""
+    sql = f"SELECT {', '.join(PERSONAL_KEYS)} FROM calibrations WHERE calibration_id = ?"  # noqa: S608
+    return dict(zip(PERSONAL_KEYS, conn.execute(sql, (calibration_id,)).fetchone(), strict=True))
+```
+
+```python
+# python_app/tests/test_study.py
+import subprocess
+from types import SimpleNamespace
+
+from python_app.storage.db import connect, init_db
+from python_app.study import load_personal, run_calibration, setup_step_at
+
+PARAMS = {"timing": {"setup_ms": {"forward": 10_000, "blink": 10_000, "closed": 3000}}}
+
+
+def fake_r(returncode, stdout="", stderr=""):
+    """Stands in for subprocess.run: no R is started."""
+    return lambda *args, **kwargs: SimpleNamespace(returncode=returncode, stdout=stdout,
+                                                   stderr=stderr)
+
+
+def test_calibration_set_up_steps_follow_the_params_durations():
+    assert setup_step_at(PARAMS, 0)[0] == "forward"
+    assert setup_step_at(PARAMS, 15_000)[:1] == ("blink",)
+    assert setup_step_at(PARAMS, 21_000)[2] == 2000              # 2 s of eyes closed left
+    assert setup_step_at(PARAMS, 23_000) is None
+
+
+def test_calibration_exit_codes_0_2_1_and_timeout():
+    ok = fake_r(0, stdout='{"calibration_id": 12, "quality": "accepted"}\n')
+    assert run_calibration("db", "S1", run=ok) == ("accepted", 12)
+    assert run_calibration("db", "S1", run=fake_r(2))[0].startswith("insufficient")
+    assert run_calibration("db", "S1", run=fake_r(1, stderr="boom"))[0].startswith("error: boom")
+
+    def too_slow(*args, **kwargs):
+        raise subprocess.TimeoutExpired("Rscript", 30)
+
+    assert run_calibration("db", "S1", run=too_slow) == (
+        "error: R took too long; using population values", None)
+
+
+def test_calibration_personal_values_are_read_back(tmp_path):
+    conn = connect(init_db(tmp_path / "t.sqlite"))
+    conn.execute("INSERT INTO calibrations (created_utc, ear_threshold, ear_open_mu, ear_open_sd,"
+                 " yaw_mu, yaw_sd, pitch_mu, pitch_sd, quality)"
+                 " VALUES ('2027-03-01T10:00:00Z', 0.2, 0.3, 0.03, 1, 4, -3, 3, 'accepted')")
+    me = load_personal(conn, 1)
+    assert me["ear_threshold"] == 0.2 and me["pitch_sd"] == 3
+```
+
+In the worker, run the calibration **after** the set-up rows are saved, then switch the pipeline to the new values (add a `calibrate_now = False` attribute and a `setup_done = Signal(str)` to `Worker`; the window sets `calibrate_now` when the set-up countdown ends):
+
+```python
+            if self.calibrate_now:                       # inside the while loop of Worker.run
+                self.calibrate_now = False
+                self.pipeline.setup_step = None
+                self.pipeline.flush(conn)                # every set-up row is in the database
+                outcome, cal_id = run_calibration(self.db_path, self.pipeline.session_id)
+                if cal_id is not None:
+                    self.pipeline.window.me = load_personal(conn, cal_id)
+                self.setup_done.emit(outcome)            # the window shows what happened
+```
+
+Exit code 0 = accepted (use the new values), 2 = insufficient (keep population values), 1 or a timeout = error (show it; keep population values).
+
+> ☕ **In Java terms.** `subprocess.run([...], timeout=30)` is `new ProcessBuilder("Rscript", ...).start()` followed by `process.waitFor(30, SECONDS)`; `returncode` is `exitValue()`, the number R passes to `quit(status = ...)` (Java's `System.exit`). The `run=subprocess.run` parameter lets the test pass a fake, like injecting a `ProcessRunner` interface that Mockito would mock. `raise` is `throw`; `except subprocess.TimeoutExpired:` is `catch (TimeoutException e)`.
+
+**Task description:**
+
+```text
+Build the personal set-up in python_app/study.py for CALIBRATION (TEST-CALIBRATION-3 on the Python
+side) as in Phase 3 Step 4 of docs/guide/vision-lead.md: setup_step_at() from params timing.setup_ms,
+run_calibration() calling calibrate.R (docs/design.md section 6) and handling exit codes 0, 2, 1
+and the timeout, load_personal(), and the worker change that runs it after the set-up rows are
+saved. Tests use a fake subprocess for each case and a temporary database.
+```
+
+- [ ] Step 1 merged
+
+### Phase 3 · Step 5 — The acted-trial prompts
+
+**Branch:** `task/vision-trials` · **Builds:** EXPERIMENT, CONDITIONS · **About:** 2 days
+
+Key **T**: read this participant's trial order from the CSV made in R (`data/orders/P07.csv`: `order_index, instructed, lighting, duration_ms, rest_ms`), show each prompt big with a countdown, and save a `trials` row per trial. Key **X** flags the current trial as not acted properly (`excluded = 1`). The procedure is in [study.md §2](../study.md#2-the-session-35-minutes-seated-no-driving).
+
+```python
+# add to python_app/study.py
+import csv
+
+TRIAL_PROMPTS = {"Normal": "Look at the road", "Drowsy": "Act tired: let your eyes close slowly",
+                 "Distracted": "Look at the side marker", "Using Phone": "Use the phone",
+                 "Eating": "Take a bite of the snack", "Drinking": "Take a sip from the bottle"}
+
+
+def read_order(path) -> list[dict]:
+    """This participant's trials, in order, from the CSV written by R (make_orders.R)."""
+    with open(path, newline="", encoding="utf-8") as f:
+        return [{"order_index": int(r["order_index"]), "instructed": r["instructed"],
+                 "lighting": r["lighting"], "duration_ms": int(r["duration_ms"]),
+                 "rest_ms": int(r["rest_ms"])} for r in csv.DictReader(f)]
+
+
+class TrialRunner:
+    """Walks through the trials: a prompt, then a rest. Give it the time; it does the rest."""
+
+    def __init__(self, session_id: str, order: list[dict]):
+        self.session_id, self.order = session_id, order
+        self.index, self.start_ms, self.excluded = 0, None, False
+        self.rows = []                       # finished trials, for the trials table
+
+    def prompt(self, t_ms: int) -> str | None:
+        """What to show now ("Now: ...", "Rest"), or None when every trial is done."""
+        if self.index >= len(self.order):
+            return None
+        trial = self.order[self.index]
+        if self.start_ms is None:
+            self.start_ms = t_ms             # this trial starts now
+        elapsed = t_ms - self.start_ms
+        if elapsed < trial["duration_ms"]:
+            seconds_left = -(-(trial["duration_ms"] - elapsed) // 1000)     # rounded up
+            return f"Now: {TRIAL_PROMPTS[trial['instructed']]} ({seconds_left} s)"
+        self._finish(trial)
+        if elapsed < trial["duration_ms"] + trial["rest_ms"]:
+            return "Rest"
+        self.index, self.start_ms, self.excluded = self.index + 1, None, False
+        return self.prompt(t_ms)
+
+    def exclude_current(self) -> None:
+        """Key X: the current trial was not acted properly."""
+        self.excluded = True
+
+    def _finish(self, trial: dict) -> None:
+        if len(self.rows) > self.index:      # already saved
+            return
+        self.rows.append({
+            "trial_id": f"{self.session_id}-T{trial['order_index']:02d}",
+            "session_id": self.session_id, "instructed": trial["instructed"],
+            "lighting": trial["lighting"], "start_t_ms": self.start_ms,
+            "end_t_ms": self.start_ms + trial["duration_ms"],
+            "order_index": trial["order_index"], "excluded": int(self.excluded)})
+```
+
+```python
+# add to python_app/tests/test_study.py
+from python_app.study import TrialRunner, read_order
+
+
+def test_experiment_order_file_is_read_with_numbers(tmp_path):
+    path = tmp_path / "P07.csv"
+    path.write_text("order_index,instructed,lighting,duration_ms,rest_ms\n"
+                    "1,Drinking,bright,10000,5000\n2,Normal,bright,10000,5000\n")
+    order = read_order(path)
+    assert order[0] == {"order_index": 1, "instructed": "Drinking", "lighting": "bright",
+                        "duration_ms": 10000, "rest_ms": 5000}
+
+
+def test_experiment_trials_run_in_order_and_x_flags_the_current_one():
+    order = [{"order_index": 1, "instructed": "Drinking", "lighting": "bright",
+              "duration_ms": 1000, "rest_ms": 500},
+             {"order_index": 2, "instructed": "Eating", "lighting": "bright",
+              "duration_ms": 1000, "rest_ms": 500}]
+    runner = TrialRunner("S0007", order)
+    assert runner.prompt(0) == "Now: Take a sip from the bottle (1 s)"
+    assert runner.prompt(1200) == "Rest"
+    assert runner.prompt(1600).startswith("Now: Take a bite")      # trial 2 starts at 1600
+    runner.exclude_current()
+    assert runner.prompt(3000) == "Rest"
+    assert runner.prompt(4000) is None                              # all done
+    assert [(r["start_t_ms"], r["end_t_ms"], r["excluded"]) for r in runner.rows] == [
+        (0, 1000, 0), (1600, 2600, 1)]
+```
+
+The worker calls `runner.prompt(frame.t_ms)` every frame, puts the text in the result for the window, and moves finished rows to the pipeline so they are saved with the next batch:
+
+```python
+                text = self.trials.prompt(frame.t_ms) if self.trials else None
+                self.pipeline.rows["trials"].extend(self.trials.rows[self.saved:])
+                self.saved = len(self.trials.rows)
+```
+
+> ☕ **In Java terms.** `csv.DictReader` gives each CSV row as a `Map<String, String>` (like OpenCSV or Jackson's CSV mapper), so every value arrives as text: convert with `int(...)`. `-(-a // b)` rounds a division **up** (Python's `//` rounds down, also for negatives, unlike Java's `/`). `self.rows[self.saved:]` is `rows.subList(saved, rows.size())`.
+
+**Task description:**
+
+```text
+Build the trial prompts in python_app/study.py for EXPERIMENT and CONDITIONS as in Phase 3 Step 5 of
+docs/guide/vision-lead.md: read_order() for the CSV written by R, a TrialRunner giving each prompt
+with a countdown and a rest (durations from the file), trials rows, and key X setting excluded = 1
+on the current trial. Tests with given times and a small order file.
+```
+
+- [ ] Step 2 merged
+
+### Phase 3 · Step 6 — Sleepiness ratings
+
+**Branch:** `task/vision-kss` · **Builds:** FATIGUE-STUDY · **About:** half a day
+
+> 💡 **New idea: the KSS.** A 1–9 sleepiness scale (1 = extremely alert, 9 = fighting sleep). During the boring drive the operator asks it out loud every 5 minutes.
+
+```python
+# add to python_app/study.py
+def kss_row(session_id: str, t_ms: int, score) -> dict:
+    """One sleepiness rating. Refuses anything that is not a whole number from 1 to 9."""
+    if not isinstance(score, int) or not 1 <= score <= 9:
+        raise ValueError("KSS must be a whole number from 1 to 9")
+    return {"session_id": session_id, "t_min": t_ms / 60_000, "score": score}
+```
+
+```python
+# add to python_app/tests/test_study.py
+import pytest
+
+from python_app.study import kss_row
+
+
+def test_fatigue_study_kss_row_and_refusals():
+    assert kss_row("S0007", 300_000, 6) == {"session_id": "S0007", "t_min": 5.0, "score": 6}
+    for bad in (0, 10, 5.5, "7"):
+        with pytest.raises(ValueError):
+            kss_row("S0007", 0, bad)
+```
+
+Key **K** opens the entry; the dialog itself only allows 1–9. A reminder appears every `timing.kss_every_ms`:
+
+```python
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QInputDialog
+
+score, ok = QInputDialog.getInt(window, "Sleepiness", "KSS (1 = very alert, 9 = fighting sleep)",
+                                1, 1, 9)        # start value, lowest, highest
+if ok:
+    pipeline.rows["kss"].append(kss_row(session_id, last_t_ms, score))
+
+reminder = QTimer(window)
+reminder.timeout.connect(lambda: window.banner.setText("Ask: how sleepy, 1 to 9? Then press K"))
+reminder.start(params["timing"]["kss_every_ms"])
+```
+
+> ☕ **In Java terms.** `kss_row` is the hand-written version of Bean Validation's `@Min(1) @Max(9) int score`; `raise ValueError(...)` is `throw new IllegalArgumentException(...)`. Python can chain comparisons: `1 <= score <= 9` means `1 <= score && score <= 9`. `QTimer` is a Swing `Timer`: it calls the function on the window's thread.
+
+- [ ] Step 3 merged (TEST-FATIGUE-STUDY-1)
+
+---
 
 ---
 

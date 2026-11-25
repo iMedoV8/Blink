@@ -29,8 +29,8 @@ FILES=(
   guide/start-here.md
   guide/vision-lead.md
   guide/app-lead.md
-  guide/statistics-lead.md
-  guide/research-lead.md
+  guide/model-lead.md
+  guide/analysis-lead.md
 )
 
 rm -rf "$OUT"

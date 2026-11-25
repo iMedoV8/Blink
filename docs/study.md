@@ -97,10 +97,10 @@ Researcher: ________ Signature: ________ Code assigned: P__
 
 | What | Where | Who | When deleted |
 |---|---|---|---|
-| Signed consent forms | A folder, not in the repository | Research lead | As the university requires ([OQ-15](00-open-questions.md)) |
-| Code–name list | On paper | Research lead | At the end of the course |
+| Signed consent forms | A folder, not in the repository | Analysis lead | As the university requires ([OQ-15](00-open-questions.md)) |
+| Code–name list | On paper | Model lead | At the end of the course |
 | The database (`data/blink.sqlite`) | The study laptop only; never on GitHub (git-ignored) | The team | At the end of the course |
-| Anonymised export for the paper | Reviewed by the team before sharing | Statistics lead | Kept for reproducibility |
+| Anonymised export for the paper | Reviewed by the team before sharing | Model lead | Kept for reproducibility |
 
 **Why this matters:** measurements from faces count as sensitive (biometric) personal data in most data-protection laws. So we store as little as possible: no names, no ages, no video, no face points, only the measurements we need. Volunteers can withdraw. Nothing leaves the laptop except group results.
 

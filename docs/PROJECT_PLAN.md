@@ -140,10 +140,12 @@ Phases 1 and 2 run at the same time. Week-by-week plan and roles: [team-plan.md]
 
 ## 12. Team roles
 
-- **Vision lead:** camera, face and hand points, objects, measurements, speed.
-- **App lead:** the window, the detector (applying R's model), events, warnings, database, study tools.
-- **Statistics lead:** the R package: simulator, set-up fitting, model training, params file, every analysis.
-- **Research & reporting lead:** ethics, volunteers, sessions, dashboard, paper, demo.
+- **Vision lead:** camera, face and hand points, objects, measurements, speed; then the study screens (set-up, trial prompts, sleepiness ratings).
+- **App lead:** the window, the detector (applying R's model), events, warnings, database, worker thread, Challenge Mode, replay.
+- **Model lead (R):** features, personal set-up fit, the six-state model, params file, simulated database, fair accuracy, confidence check, H1.
+- **Analysis lead (R):** the brief's analyses, fatigue (H2), conditions, Challenge statistics, the dashboard, session reports, the paper's results.
+
+The non-coding jobs (ethics request, recruiting, running sessions, the paper, the demo) are shared, each with a coordinator ([team-plan.md §1](team-plan.md#1-roles), [D-015](decisions.md)).
 
 With three people, one person takes both Vision and App.
 

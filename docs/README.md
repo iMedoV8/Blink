@@ -18,7 +18,7 @@ Eleven short documents and a build guide ([D-013](decisions.md)). Start with the
 | 10 | [Open questions](00-open-questions.md) | What the team still has to decide |
 | 11 | [Glossary](glossary.md) | Every word and concept, explained simply |
 
-**The build guide, one file per person:** [Start here](guide/start-here.md) · [Vision lead](guide/vision-lead.md) · [App lead](guide/app-lead.md) · [Statistics lead](guide/statistics-lead.md) · [Research lead](guide/research-lead.md)
+**The build guide, one file per person:** [Start here](guide/start-here.md) · [Vision lead](guide/vision-lead.md) · [App lead](guide/app-lead.md) · [Model lead](guide/model-lead.md) · [Analysis lead](guide/analysis-lead.md)
 
 **Reference material:** [the university brief](reference/university-brief.pdf) and the original ChatGPT plan (`reference/sentinel-blueprint-v1.docx`).
 

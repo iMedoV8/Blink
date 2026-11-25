@@ -1,54 +1,56 @@
-# Build Guide — Research & Reporting Lead
+# Build Guide — Analysis Lead
 
-You make sure the project is **done properly and shown well**: the study (ethics, volunteers, sessions), the team's organisation (board, meetings, open questions), **Blink Lab** (the Shiny dashboard), the **paper and session reports** (Quarto), and the **demo**.
+You turn Blink's logs into **answers**: every analysis the university brief asks for (how often, how long, when, how confident, which sessions differ), the fatigue hypothesis (H2), the conditions check, the Professor Challenge statistics, and you **show** them: Blink Lab (the Shiny dashboard), the session reports and the paper's results.
 
-**Your folders:** `r/shiny/`, `r/quarto/`, `DESIGN.md`, and [study.md](../study.md) and [team-plan.md](../team-plan.md).
+**Your folders:** `r/blinkstats/` (your files: `analysis.R`, `fatigue.R`, `challenge.R`, `black_box.R`, `checks.R` and their tests), `r/shiny/`, `r/quarto/`, `DESIGN.md`. The Model lead works in the same package (model, params, accuracy): agree who owns which file.
 
-**Read first (about an hour):** [Start here](start-here.md) §1–6 (§4.4 if you know Java); [study.md](../study.md); [design.md §7](../design.md#7-the-screens); [team-plan.md §8](../team-plan.md#8-the-demo-10-minutes).
+**Read first (about an hour):** [Start here](start-here.md) §1–6 (§4.4 if you know Java); [statistics.md](../statistics.md) §7–8 and §10–11 (your specification); [design.md §7](../design.md#7-the-screens); [study.md](../study.md).
 
-> ⚠️ **Your rules:** no session before ethics approval and written consent; no names (codes only; the code–name list on paper); no video; seated only; never call Blink a safety device. The dashboard and paper **compute no statistics of their own**: they show what `blinkstats` functions return.
+> ⚠️ **Your rules:** episodes are counted from the `events` table, never from rows of measurements; rates are per **valid** hour; every number comes with its interval and its denominator; the dashboard and the paper compute nothing by hand: they call `blinkstats` functions, and every number in the paper is rebuilt by `quarto render`.
 
 | Phase | Steps | Weeks | Done |
 |---|---|---|---|
-| 0 Organisation and ethics | 1–3 | 1–2 | [ ] |
-| 2 Dashboard on simulated data | 1–3 | 3–5 | [ ] |
-| 3 Pilot | 1 | 6 | [ ] |
+| 0 Set-up and the ethics request | 1–2 | 1–2 | [ ] |
+| 2 The brief's analyses and the dashboard | 1–4 | 2–5 | [ ] |
+| 3 Check the pilot | 1 | 6 | [ ] |
 | 4 Freeze the analysis plan | 1 | 7 | [ ] |
-| 5 Sessions | 1 | 7–9 | [ ] |
-| 6 Results, paper, report | 1–3 | 10–11 | [ ] |
-| 7 Demo and close-out | 1–2 | 12 | [ ] |
+| 6 Fatigue, results, paper, reports | 1–4 | 8–11 | [ ] |
+| 7 Challenge statistics and the demo | 1–3 | 11–12 | [ ] |
 
-> 💡 **How to read the code blocks.** The first line names the file. `# r/shiny/app.R` means "create this file"; `# add to ...` means "add this at the end"; `# replace analysis_tab in r/shiny/app.R` means "replace the line that starts with `analysis_tab <-`"; `# add inside server (r/shiny/app.R)` means "add this inside the `server` function, above the line `}  # end of server`". The R and Shiny blocks with a file name were run and their tests pass; the Quarto templates were not rendered when this guide was written (Quarto was not installed on that laptop), so check them on yours.
+You also take your turn in the shared jobs ([team-plan.md §1](../team-plan.md#1-roles)): you coordinate the ethics request and the paper, and run sessions on the rota.
+
+> 💡 **How to read the code blocks.** The first line names the file. `# r/blinkstats/R/analysis.R` means "create this file"; `# add to ...` means "add this at the end"; `# replace analysis_tab in r/shiny/app.R` means "replace the line that starts with `analysis_tab <-`"; `# add inside server (r/shiny/app.R)` means "add this inside the `server` function, above the line `}  # end of server`". The R and Shiny blocks with a file name were run and their tests pass; the Quarto templates were not rendered when this guide was written (Quarto was not installed on that laptop), so check them on yours.
 
 ---
 
-## Phase 0 — Organisation and ethics
+## Phase 0 — Set-up and the ethics request
 
-### Phase 0 · Step 1 — Set-up, board and meetings
+### Phase 0 · Step 1 — Set up R and practise
 
-1. Do [Start here §3](start-here.md#3-set-up-your-laptop-everyone-about-half-a-day), then in RStudio:
+Do [Start here §3](start-here.md#3-set-up-your-laptop-everyone-about-half-a-day). Then in the RStudio console:
 
-   ```r
-   install.packages(c("shiny", "bslib", "DBI", "RSQLite", "ggplot2", "quarto", "rmarkdown",
-                      "knitr", "pkgload"))
-   ```
+```r
+install.packages(c("devtools", "testthat", "DBI", "RSQLite", "ggplot2", "jsonlite", "rmcorr",
+                   "yaml", "pkgload", "shiny", "bslib", "quarto", "rmarkdown", "knitr"))
+```
 
-2. On GitHub: repository → **Projects** → **New project** → Board "Blink", columns To do / Doing / Review / Done; one card per guide step, labelled with the owner. (Or from the terminal, after `gh auth refresh -s project`: `gh project create --owner iMedoV8 --title "Blink"`.)
-3. A fixed 30-minute weekly meeting ([team-plan.md §3](../team-plan.md#3-how-we-work)), with the same agenda every time:
+Practise on the simulator, the same way the Model lead does (their [Phase 0 Step 2](model-lead.md#phase-0--step-2--practise-on-the-existing-code)):
 
-   ```text
-   Blink weekly meeting — <date> — 30 minutes
-   1. Board: what moved to Done, what is stuck (5 min)
-   2. Each person: done / next / blocked (10 min)
-   3. One open question from docs/00-open-questions.md: decide and record it (10 min)
-   4. Who reviews which pull request this week (5 min)
-   ```
+```r
+devtools::load_all("r/blinkstats")
+sim <- simulate_study(3, duration_s = 300, seed = 1)
+head(sim$events)                       # one row per episode: what you will count and time
+table(sim$events$behavior)             # how many episodes of each behaviour
+tapply(sim$events$duration_ms / 1000, sim$events$behavior, median)   # median seconds
+```
 
-> ☕ **In Java terms.** The board is the Jira or Trello board of a Spring team; one card per guide step is one ticket.
+> ☕ **In Java terms.** `tapply(x, group, median)` is `Collectors.groupingBy(group, mapping(x, median))` in one call. A data frame is a table you can treat column by column (`sim$events$behavior`).
 
-- [ ] Board and meetings set up
+✅ You can say what each column of `sim$events` means.
 
-### Phase 0 · Step 2 — Ask for ethics approval (week 1)
+- [ ] Set-up done
+
+### Phase 0 · Step 2 — Send the ethics request (week 1, a shared job you coordinate)
 
 The slowest thing in the project; no volunteer before it ([OQ-09](../00-open-questions.md)).
 
@@ -74,38 +76,134 @@ Kind regards,
 <names>
 ```
 
-Follow the process you are told. Record the answer as a decision and close OQ-09.
+Follow the process you are told; the whole team reviews what you send. Record the answer as a decision and close OQ-09. You also coordinate the information sheet and consent form ([study.md §6–7](../study.md#6-information-sheet-hand-to-each-volunteer)) with the team.
 
 - [ ] Request sent (week 1)
 - [ ] Approval received (date: ________)
 
-### Phase 0 · Step 3 — Materials, recruitment, props
-
-Finalise the information sheet and consent form ([study.md §6–7](../study.md#6-information-sheet-hand-to-each-volunteer)); decide the language ([OQ-11](../00-open-questions.md)) and the drive video ([OQ-08](../00-open-questions.md)); plan recruitment (10–12 people, not team members); collect props (phone, bottles, snack, side marker, desk lamp for dim light, tape). Lead the team through the [open questions](../00-open-questions.md), one meeting at a time. Each answer goes into [decisions.md](../decisions.md) with the next free number, in this shape:
-
-```markdown
-## D-0NN — Study language (closes OQ-11)
-
-- **Date:** <date> · **Decided by:** the team, weekly meeting
-- **Decision:** <what the team agreed, in one or two sentences>
-- **Why:** <the reason, in one sentence>
-```
-
-Then move OQ-11 to the "Closed" part of `00-open-questions.md` with "Closed by D-0NN".
-
-- [ ] Materials and recruitment ready
-
 ---
 
-## Phase 2 — Dashboard on simulated data
+## Phase 2 — The brief's analyses and the dashboard
 
-You build Blink Lab **before** real data exist, on `data/sim.sqlite` from the Statistics lead (Statistics P2 Step 1; anyone can make it with `write_sim_db(simulate_study(10, seed = 1), "data/sim.sqlite")`).
+You build the analyses and Blink Lab **before** real data exist, on `data/sim.sqlite` from the Model lead (their P2 Step 1; anyone can make it with `write_sim_db(simulate_study(10, seed = 1), "data/sim.sqlite")`).
 
-> 💡 **New idea: Shiny.** An R package that turns R code into an interactive web page. You describe the page (the **UI**: tabs, tables, plots) and what to compute (the **server**). When something changes, Shiny recomputes only what depends on it (**reactivity**), like spreadsheet cells.
+### Phase 2 · Step 1 — The brief's analyses
 
-> ☕ **In Java terms.** The UI is the template (like a Thymeleaf page) and the server is the controller, but both run in one R process and talk over a websocket, so the page updates without reloading. A **reactive** value is an observable: everything that read it is recomputed when it changes (the observer pattern, done for you). `output$state <- renderText(...)` binds a page element to code, a bit like a model attribute that refreshes itself.
+**Branch:** `task/analysis-brief` · **Builds:** ANALYSIS, BLACK-BOX · **Needs:** the Model lead's simulated database (their P2 Step 1) · **About:** 4 days
 
-### Phase 2 · Step 1 — Design first
+One function per row of [statistics.md §8](../statistics.md#8-what-the-brief-asks-for-analysis), plus `event_window()` for the Black Box chart (the 10 seconds before and after an event).
+
+> 💡 **New idea: a confidence interval.** A range showing how sure we are: "phone uses 3.0 per hour (95% CI 1.1 to 6.5)". More data, narrower range. Every number we report has one.
+
+> 💡 **New idea: the Poisson interval.** Counts of rare events in a fixed time follow a Poisson distribution. With n events in T hours, `poisson.test(n, T)$conf.int` gives an **exact** interval, honest even for small counts.
+
+> 💡 **New idea: Poisson regression with an offset.** To compare sessions fairly, model the event **count** with `offset(log(valid_hours))`, so the model compares **rates**. If the counts vary more than Poisson allows (dispersion above 1), use `quasipoisson`. `exp(coef(fit))` reads as "×1.8 as many events per hour in dim light".
+
+```r
+# r/blinkstats/R/analysis.R
+# The analyses the brief asks for (statistics.md section 8). Episodes ALWAYS come from `events`.
+
+#' Events per valid hour with an exact Poisson 95% interval
+rate_per_hour <- function(n_events, valid_hours) {
+  ci <- stats::poisson.test(n_events, T = valid_hours)$conf.int
+  data.frame(n = n_events, hours = valid_hours, rate = n_events / valid_hours,
+             lower = ci[1], upper = ci[2])
+}
+
+#' Count and median duration (with quartiles) per session and behaviour
+episode_summary <- function(events) {
+  groups <- split(events, list(events$session_id, events$behavior), drop = TRUE)
+  do.call(rbind, lapply(groups, function(g) data.frame(
+    session_id = g$session_id[1], behavior = g$behavior[1], n = nrow(g),
+    median_s = stats::median(g$duration_ms) / 1000,
+    q1_s = stats::quantile(g$duration_ms, 0.25, names = FALSE) / 1000,
+    q3_s = stats::quantile(g$duration_ms, 0.75, names = FALSE) / 1000)))
+}
+
+#' Episodes per valid hour for each behaviour, over all sessions
+rates_by_behaviour <- function(events, sessions) {
+  hours <- sum(sessions$valid_seconds) / 3600
+  do.call(rbind, lapply(split(events, events$behavior), function(g)
+    cbind(behavior = g$behavior[1], rate_per_hour(nrow(g), hours))))
+}
+
+#' Do sessions in dim light have more events per hour? Poisson regression with exposure
+compare_sessions <- function(events, sessions, behavior) {
+  n <- table(factor(events$session_id[events$behavior == behavior], levels = sessions$session_id))
+  d <- data.frame(sessions, n = as.vector(n))
+  fit <- stats::glm(n ~ lighting + offset(log(valid_seconds / 3600)),
+                    family = stats::poisson, data = d)
+  dispersion <- sum(stats::residuals(fit, type = "pearson")^2) / stats::df.residual(fit)
+  if (is.finite(dispersion) && dispersion > 1) {
+    fit <- stats::update(fit, family = stats::quasipoisson)   # more spread than Poisson allows
+  }
+  list(fit = fit, dispersion = dispersion,
+       rate_ratios = exp(cbind(ratio = stats::coef(fit), stats::confint.default(fit))))
+}
+
+#' The Black Box: the measurements from `seconds` before an event to `seconds` after it
+event_window <- function(obs, event, seconds = 10) {
+  pad <- seconds * 1000
+  end <- if (is.na(event$end_t_ms)) max(obs$t_ms) else event$end_t_ms
+  obs[obs$session_id == event$session_id &
+        obs$t_ms >= event$start_t_ms - pad & obs$t_ms <= end + pad, ]
+}
+```
+
+```r
+# r/blinkstats/tests/testthat/test-analysis.R
+events <- data.frame(session_id = c("S1", "S1", "S1", "S2"),
+                     behavior = c("Drowsy", "Drowsy", "Using Phone", "Drowsy"),
+                     start_t_ms = c(0, 10000, 20000, 0), end_t_ms = c(2000, 14000, 30000, 3000),
+                     duration_ms = c(2000, 4000, 10000, 3000))
+
+test_that("ANALYSIS: episodes are counted from events with their median duration", {
+  s <- episode_summary(events)
+  s1 <- s[s$session_id == "S1" & s$behavior == "Drowsy", ]
+  expect_equal(s1$n, 2)
+  expect_equal(s1$median_s, 3)
+})
+
+test_that("ANALYSIS: rate per valid hour with an exact Poisson interval", {
+  r <- rate_per_hour(6, 2)
+  expect_equal(r$rate, 3)
+  expect_equal(c(r$lower, r$upper), poisson.test(6, 2)$conf.int[1:2])
+})
+
+test_that("ANALYSIS: dim light with twice the rate gives a rate ratio near 2", {
+  set.seed(4)
+  sessions <- data.frame(session_id = sprintf("S%02d", 1:40), valid_seconds = 3600,
+                         lighting = rep(c("bright", "dim"), 20))
+  n <- rpois(40, ifelse(sessions$lighting == "dim", 20, 10))
+  ev <- data.frame(session_id = rep(sessions$session_id, n), behavior = "Using Phone")
+  rr <- compare_sessions(ev, sessions, "Using Phone")$rate_ratios
+  expect_equal(unname(rr["lightingdim", "ratio"]), 2, tolerance = 0.2)
+})
+
+test_that("BLACK-BOX: the event window covers 10 s either side", {
+  obs <- data.frame(session_id = "S1", t_ms = seq(0, 60000, by = 1000))
+  w <- event_window(obs, events[2, ])                 # event from 10 s to 14 s
+  expect_equal(range(w$t_ms), c(0, 24000))
+})
+```
+
+> ☕ **In Java terms.** `split(events, list(session, behaviour))` then `lapply` is `Collectors.groupingBy(e -> key)` followed by a map over the groups. `glm(...)` fits a whole regression in one line, something Java has no standard library for. Formulas such as `n ~ lighting + offset(...)` are a small language for "count explained by lighting", read by the model function.
+
+**Task description:**
+
+```text
+Build the brief's analyses in r/blinkstats/R/analysis.R for ANALYSIS and BLACK-BOX (TEST-ANALYSIS-1
+to -3, TEST-BLACK-BOX-1) as in Phase 2 Step 1 of docs/guide/analysis-lead.md, one function per row
+of docs/statistics.md section 8, plus event_window(). Episodes only from the events table; rates per
+valid hour with exact Poisson intervals; session comparison by Poisson regression with an offset.
+Tests on hand-made rows and simulated counts with a known answer.
+```
+
+✅ **Done when** every analysis returns the known counts, durations and rates.
+
+- [ ] Step 2 merged
+
+### Phase 2 · Step 2 — Design first
 
 **Builds:** DASHBOARD · **About:** 1–2 days
 
@@ -146,9 +244,13 @@ theme <- bs_theme(version = 5, primary = "#1F6FEB", success = "#2E7D32", warning
 
 - [ ] Design approved
 
-### Phase 2 · Step 2 — The app and the Live tab
+### Phase 2 · Step 3 — The app and the Live tab
 
-**Branch:** `task/research-shiny-live` · **Builds:** DASHBOARD · **About:** 2–3 days
+**Branch:** `task/analysis-shiny-live` · **Builds:** DASHBOARD · **About:** 2–3 days
+
+> 💡 **New idea: Shiny.** An R package that turns R code into an interactive web page. You describe the page (the **UI**: tabs, tables, plots) and what to compute (the **server**). When something changes, Shiny recomputes only what depends on it (**reactivity**), like spreadsheet cells.
+
+> ☕ **In Java terms.** The UI is the template (like a Thymeleaf page) and the server is the controller, but both run in one R process and talk over a websocket, so the page updates without reloading. A **reactive** value is an observable: everything that read it is recomputed when it changes (the observer pattern, done for you). `output$state <- renderText(...)` binds a page element to code, a bit like a model attribute that refreshes itself.
 
 ```r
 # r/shiny/app.R
@@ -241,8 +343,8 @@ for (i in seq_len(nrow(rows))) {
 **Task description:**
 
 ```text
-Build r/shiny/app.R for DASHBOARD (TEST-DASHBOARD-1) as in Phase 2 Step 2 of
-docs/guide/research-lead.md: bslib page_navbar with Live, Analysis and Results tabs; the Live tab
+Build r/shiny/app.R for DASHBOARD (TEST-DASHBOARD-1) as in Phase 2 Step 3 of
+docs/guide/analysis-lead.md: bslib page_navbar with Live, Analysis and Results tabs; the Live tab
 polls the database every second with reactivePoll (path from BLINK_DB) and shows the current state,
 the six probabilities, the latest rows and the warning level, following DESIGN.md. No statistics
 computed in the app. A shiny::testServer test for the Live tab on a simulated database.
@@ -252,11 +354,11 @@ computed in the app. A shiny::testServer test for the Live tab on a simulated da
 
 - [ ] Step 2 merged
 
-### Phase 2 · Step 3 — The Analysis tab and the Black Box
+### Phase 2 · Step 4 — The Analysis tab and the Black Box
 
-**Branch:** `task/research-shiny-analysis` · **Builds:** DASHBOARD, ANALYSIS, BLACK-BOX · **Needs:** Statistics lead P2 Step 2 · **About:** 3 days
+**Branch:** `task/analysis-shiny-tab` · **Builds:** DASHBOARD, ANALYSIS, BLACK-BOX · **Needs:** your Step 1 · **About:** 3 days
 
-Every analysis from the Statistics lead's functions, with a session filter, and the **Black Box**: pick an event to see its chart (eye openness, head angles and probabilities, 10 seconds either side, the event shaded). The chart is a function in `blinkstats`, so the session report (Phase 6) draws exactly the same picture.
+Every analysis from your Step 1 functions, with a session filter, and the **Black Box**: pick an event to see its chart (eye openness, head angles and probabilities, 10 seconds either side, the event shaded). The chart is a function in `blinkstats`, so the session report (Phase 6) draws exactly the same picture.
 
 ```r
 # r/blinkstats/R/black_box.R
@@ -330,11 +432,11 @@ test_that("DASHBOARD: the Analysis tab lists episodes and draws the Black Box", 
 
 ---
 
-## Phase 3 — Pilot
+## Phase 3 — Check the pilot
 
-### Phase 3 · Step 1 — Two pilot sessions
+### Phase 3 · Step 1 — Check the pilot sessions
 
-With the App and Vision leads, two team members each do a full session following [study.md §2 and §5](../study.md#2-the-session-35-minutes-seated-no-driving): set-up, 24 trials, a short drive with ratings. Check everything is saved, fix the checklist, and note timing problems. Pilot data are not study data. A check to run after each session:
+Two team members each do a full pilot session (the Vision lead sets up the camera) following [study.md §2 and §5](../study.md#2-the-session-35-minutes-seated-no-driving): set-up, 24 trials, a short drive with ratings. Your job is to prove the data are complete: check every table was filled, then run your analyses and the Model lead's set-up fit on the pilot data. Pilot data are not study data. A check to run after each session (and after every study session):
 
 ```r
 # r/blinkstats/R/checks.R
@@ -379,7 +481,7 @@ For a 35-minute session expect about 21,000 observations, 24 trials and 4 rating
 
 ### Phase 4 · Step 1 — Tag `prereg-v1.0`
 
-With the Statistics lead: [statistics.md](../statistics.md) is complete (including the precision table) and reviewed by a teammate. Then, **before the first volunteer**:
+With the Model lead: [statistics.md](../statistics.md) is complete (including the precision table) and reviewed by a teammate. Then, **before the first volunteer**:
 
 ```bash
 git switch main && git pull && git tag prereg-v1.0 && git push origin prereg-v1.0
@@ -393,32 +495,80 @@ Anyone can later check the plan came first: `git log -1 --format=%ci prereg-v1.0
 
 ---
 
-## Phase 5 — Sessions
+## Phase 6 — Fatigue, results, paper, reports
 
-### Phase 5 · Step 1 — Recruit and run the sessions
+### Phase 6 · Step 1 — H2 (fatigue) and conditions
 
-Recruit 10–12 volunteers (not team members). For each, follow the checklist in [study.md §5](../study.md#5-session-day-checklist) exactly. The app and params are frozen: report problems, change nothing without a team decision. Keep a paper log per session (**no names**; the code–name list stays on paper, locked away):
+**Branch:** `task/analysis-fatigue` · **Builds:** FATIGUE-STUDY, CONDITIONS · **About:** 2–3 days
 
-```text
-Session S______ · Participant P__ · Date ________ · Operator initials ___
-Lighting order: bright -> dim / dim -> bright        Glasses: yes / no
-Set-up result shown by the app: accepted / insufficient / error
-Problems (time on the app's clock, what happened):
-Trials flagged with X (number and reason):
-check_session(): observations ______ trials ___ ratings ___
+**H2** asks whether eye closure rises with sleepiness **within each person**. For each sleepiness rating, take the share of frames with the eyes below that person's cut-off in the 5 minutes before it, then the repeated-measures correlation. **Conditions:** accuracy per lighting level, from the Model lead's trial predictions.
+
+```r
+# r/blinkstats/R/fatigue.R
+#' H2: eye closure (share of frames below the person's cut-off) in the minutes before each rating
+eye_closure_before <- function(obs, kss, threshold_by_session, minutes = 5) {
+  kss$eye_closure <- vapply(seq_len(nrow(kss)), function(i) {
+    end <- kss$t_min[i] * 60000
+    e <- obs$ear_avg[obs$session_id == kss$session_id[i] &
+                       obs$t_ms > end - minutes * 60000 & obs$t_ms <= end]
+    mean(e < threshold_by_session[[kss$session_id[i]]], na.rm = TRUE)
+  }, numeric(1))
+  kss
+}
 ```
 
-> ⚠️ If a volunteer feels unwell or wants to stop, stop immediately without asking why.
+```r
+# r/blinkstats/tests/testthat/test-fatigue.R
+test_that("FATIGUE-STUDY: eye closure is measured in the 5 minutes before each rating", {
+  obs <- data.frame(session_id = "S1", t_ms = seq(0, 600000, by = 1000),
+                    ear_avg = c(rep(0.3, 301), rep(0.1, 300)))   # eyes closed after 5 minutes
+  kss <- data.frame(session_id = "S1", t_min = c(5, 10), score = c(3, 7))
+  out <- eye_closure_before(obs, kss, c(S1 = 0.2))
+  expect_equal(out$eye_closure, c(0, 1))
+})
+```
 
-- [ ] Sessions done (count: ___); flagged trials noted
+> 💡 **New idea: within-person correlation.** People with small eyes might always look "more closed" without being sleepier. Repeated-measures correlation asks the real question: when **this** person gets sleepier, does **their** eye closure rise?
+
+Run it on the study data, inside the results script (`setup_for()`, `obs`, `study` and `pred` come from the Model lead's scripts):
+
+```r
+thresholds <- sapply(study$session_id, function(s) setup_for(s)$ear_threshold)
+k <- eye_closure_before(obs, d$kss, thresholds)
+k$participant_code <- factor(study$participant_code[match(k$session_id, study$session_id)])
+h2 <- rmcorr::rmcorr(participant = participant_code, measure1 = eye_closure, measure2 = score,
+                     dataset = k)
+h2$r; h2$CI; h2$p
+
+by_light <- split(pred, pred$lighting)                      # add lighting from the trials table
+lapply(by_light, function(x) c(accuracy = mean(x$instructed == x$predicted),
+                               cluster_boot_ci(x, function(y) mean(y$instructed == y$predicted))))
+```
+
+```r
+# add to r/blinkstats/tests/testthat/test-fatigue.R
+test_that("FATIGUE-STUDY: rmcorr finds a within-person rise hidden by people's differences", {
+  set.seed(6)
+  k <- do.call(rbind, lapply(1:8, function(p) {
+    score <- 2:5 + p                                 # sleepier people rate higher overall...
+    data.frame(participant_code = factor(p, levels = 1:8), score = score,
+               eye_closure = 0.5 - 0.05 * p + 0.03 * (score - p) + rnorm(4, 0, 0.005))
+  }))
+  fit <- rmcorr::rmcorr(participant = participant_code, measure1 = eye_closure, measure2 = score,
+                        dataset = k)
+  expect_gt(fit$r, 0.8)                              # ...but within each person closure rises
+})
+```
+
+Also list where eating and drinking fail (which trials, which light), honestly.
+
+- [ ] Step 4 merged (TEST-FATIGUE-STUDY-2, TEST-CONDITIONS-1)
 
 ---
 
-## Phase 6 — Results, paper, report
+### Phase 6 · Step 2 — The Results tab
 
-### Phase 6 · Step 1 — The Results tab
-
-**Builds:** DASHBOARD, ACCURACY, CONFIDENCE, FATIGUE-STUDY, CHALLENGE · The Statistics lead's `make_results.R` saves every result to `data/results.rds`; the tab only reads it. The Challenge score updates live from the `challenge` table.
+**Builds:** DASHBOARD, ACCURACY, CONFIDENCE, FATIGUE-STUDY, CHALLENGE · The Model lead's `make_results.R` (with your H2 and conditions added) saves every result to `data/results.rds`; the tab only reads it. The Challenge score updates live from the `challenge` table.
 
 ```r
 # replace results_tab in r/shiny/app.R
@@ -434,7 +584,7 @@ results_tab <- nav_panel("Results",
 # add inside server (r/shiny/app.R)
   results <- reactive({
     path <- file.path(root, "data/results.rds")
-    validate(need(file.exists(path), "No results yet: the Statistics lead runs make_results.R"))
+    validate(need(file.exists(path), "No results yet: run make_results.R"))
     readRDS(path)
   })
   output$accuracy <- renderTable({
@@ -481,9 +631,11 @@ Add the H1 and H2 results the same way once `make_results.R` saves them.
 
 - [ ] Step 1 merged
 
-### Phase 6 · Step 2 — The paper
+### Phase 6 · Step 3 — The paper
 
-**Branch:** `task/research-paper` · **Builds:** ANALYSIS, ACCURACY · **About:** 1–2 weeks with the Statistics lead
+**Branch:** `task/analysis-paper` · **Builds:** ANALYSIS, ACCURACY · **About:** 1–2 weeks
+
+You write the results and put the paper together; each teammate writes the methods of what they built (Vision: measurements; App: the live app; Model: the model and fair accuracy).
 
 > 💡 **New idea: Quarto.** A `.qmd` file mixes text with R code. `quarto render` runs the code and puts the numbers, tables and figures into the document. Change the data, render again, every number updates. **Nothing is typed in by hand.**
 
@@ -527,7 +679,7 @@ quarto render r/quarto/paper.qmd
 
 - [ ] Paper renders
 
-### Phase 6 · Step 3 — The session report (one click)
+### Phase 6 · Step 4 — The session report (one click)
 
 **Builds:** BLACK-BOX · `r/quarto/session_report.qmd`, one PDF per session: states over time, the events with their Black Box charts, warnings, sleepiness ratings.
 
@@ -578,9 +730,42 @@ quarto render r/quarto/session_report.qmd -P session_id:S20270301101500 -P db:..
 
 ---
 
-## Phase 7 — Demo and close-out
+## Phase 7 — Challenge statistics and the demo
 
-### Phase 7 · Step 1 — Script and rehearsals
+### Phase 7 · Step 1 — `challenge_score()`
+
+**Branch:** `task/analysis-challenge` · **Builds:** CHALLENGE · **About:** 1 day
+
+> 💡 **New idea: Bayesian updating.** Start with a belief about the accuracy (a Beta curve: flat, or centred on our study's result). After x right out of n tries, Beta(a, b) becomes Beta(a + x, b + n − x). The curve narrows with every try, so the audience watches the evidence build up.
+
+```r
+# r/blinkstats/R/challenge.R
+#' Challenge Mode: accuracy with its exact interval and the Beta posterior
+challenge_score <- function(correct, prior_a = 1, prior_b = 1) {
+  x <- sum(correct); n <- length(correct)
+  list(accuracy = x / n,
+       exact_ci = stats::binom.test(x, n)$conf.int,                 # Clopper-Pearson
+       posterior = c(a = prior_a + x, b = prior_b + n - x),
+       credible = stats::qbeta(c(0.025, 0.975), prior_a + x, prior_b + n - x))
+}
+```
+
+```r
+# r/blinkstats/tests/testthat/test-challenge.R
+test_that("CHALLENGE: 8 right of 10 gives the exact interval and Beta(9, 3)", {
+  s <- challenge_score(c(rep(TRUE, 8), rep(FALSE, 2)))
+  expect_equal(s$accuracy, 0.8)
+  expect_equal(unname(s$posterior), c(9, 3))
+  expect_equal(s$exact_ci[1:2], binom.test(8, 10)$conf.int[1:2])
+  expect_equal(s$credible, qbeta(c(0.025, 0.975), 9, 3))
+})
+```
+
+The curve for the dashboard: `curve(dbeta(x, s$posterior["a"], s$posterior["b"]), 0, 1)`.
+
+- [ ] Step 1 merged (TEST-CHALLENGE-1)
+
+### Phase 7 · Step 2 — The demo script and rehearsals (with everyone)
 
 Turn [team-plan.md §8](../team-plan.md#8-the-demo-10-minutes) into a minute-by-minute script with a backup for each part, for example:
 
@@ -598,7 +783,7 @@ Rehearse the whole demo **twice** on the demo laptop with Wi-Fi off. Everyone pr
 - [ ] Rehearsal 1
 - [ ] Rehearsal 2
 
-### Phase 7 · Step 2 — Hand-in and close-out
+### Phase 7 · Step 3 — Hand-in
 
 1. Build and check the Word documentation pack:
 
@@ -614,8 +799,8 @@ Rehearse the whole demo **twice** on the demo laptop with Wi-Fi off. Everyone pr
    ```
 
 3. Delete identifiable material as in [study.md §9](../study.md#9-data-handling-privacy) (the paper code–name list, and the database if the retention period says so); note the date.
-4. Write `docs/lessons-learned.md` together.
+4. Write `docs/lessons-learned.md` together (everyone).
 
 - [ ] Project closed
 
-Sources: [Mastering Shiny](https://mastering-shiny.org/), [reactivePoll](https://shiny.posit.co/r/reference/shiny/latest/reactivepoll.html), [testServer](https://shiny.posit.co/r/reference/shiny/latest/testserver.html), [bslib](https://rstudio.github.io/bslib/), [Quarto with R](https://quarto.org/docs/computations/r.html), [Quarto parameters](https://quarto.org/docs/computations/parameters.html), [Quarto Typst](https://quarto.org/docs/output-formats/typst.html).
+Sources: [Mastering Shiny](https://mastering-shiny.org/), [reactivePoll](https://shiny.posit.co/r/reference/shiny/latest/reactivepoll.html), [testServer](https://shiny.posit.co/r/reference/shiny/latest/testserver.html), [bslib](https://rstudio.github.io/bslib/), [Quarto with R](https://quarto.org/docs/computations/r.html), [Quarto parameters](https://quarto.org/docs/computations/parameters.html), [rmcorr](https://cran.r-project.org/package=rmcorr), [Bakdash & Marusich 2017](https://doi.org/10.3389/fpsyg.2017.00456).

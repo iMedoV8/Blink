@@ -8,10 +8,10 @@ How Blink is built: the pieces, the database, the params file, the detection ste
 |---|---|---|---|
 | **Blink Live** (`python_app/`) | Camera → measurements → R's model → events and warnings → saves to the database; the window | Python 3.11 | Vision lead (measurements), App lead (the rest) |
 | **Database** (`data/blink.sqlite`) | Stores everything; read by R while Python writes (WAL mode) | SQLite | App lead |
-| **Params file** (`models/params_vN.json`) | Every number the live app uses, written by R | JSON | Statistics lead writes, App lead reads |
-| **blinkstats** (`r/blinkstats/`) | Simulator, personal set-up fitting, model training, params export, every analysis | R 4.4+ | Statistics lead |
-| **Blink Lab** (`r/shiny/`) | The dashboard: Live, Analysis, Results | R Shiny | Research lead |
-| **Reports** (`r/quarto/`) | The paper and a report per session | Quarto | Research lead |
+| **Params file** (`models/params_vN.json`) | Every number the live app uses, written by R | JSON | Model lead writes, App lead reads |
+| **blinkstats** (`r/blinkstats/`) | Simulator, personal set-up fitting, model training, params export, every analysis | R 4.4+ | Model lead (model, set-up, accuracy), Analysis lead (analyses, fatigue, Challenge) |
+| **Blink Lab** (`r/shiny/`) | The dashboard: Live, Analysis, Results | R Shiny | Analysis lead |
+| **Reports** (`r/quarto/`) | The paper and a report per session | Quarto | Analysis lead |
 
 The two languages never call each other per frame. They meet in **two files**: the database (Python → R) and the params file (R → Python). The only direct call is the personal set-up, where the app runs one R script and waits a few seconds (§6).
 
