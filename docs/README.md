@@ -11,7 +11,7 @@ Eleven short documents and a build guide ([D-013](decisions.md)). Start with the
 | 3 | [Build guide](guide/start-here.md) | How to build it, step by step, one guide per role |
 | 4 | [Design](design.md) | The app, the database, the params file, the detection steps, the screens |
 | 5 | [Statistics](statistics.md) | Every statistic and test; also our analysis plan (frozen before the study) |
-| 6 | [Study](study.md) | Volunteers, the session, consent, data handling |
+| 6 | [Study](study.md) | Volunteers, the session, the agreement, data handling |
 | 7 | [Testing](testing.md) | The test for every requirement; acceptance and speed checks |
 | 8 | [Team plan](team-plan.md) | Roles, timeline, how we work, risks, the demo |
 | 9 | [Decisions](decisions.md) | What the team decided, and why |

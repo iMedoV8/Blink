@@ -35,7 +35,7 @@ These rules apply to everyone. Where this file and another document differ, stop
 - **Missing is NULL and `Unknown`,** never 0 and never `Normal`.
 
 **Participant privacy and safety**
-- Written consent before any session; participants are coded `P01`, `P02`…; names never enter the database or the repository.
+- Each volunteer says yes to the short agreement read out before their session ([study.md §6](docs/study.md#6-the-agreement-read-out-before-each-session)); participants are coded `P01`, `P02`…; names never enter the database or the repository.
 - **No video is stored.**
 - The database file (`data/*.sqlite`) is never committed. Shared data is an anonymised export the team has reviewed.
 - All sessions are seated and stationary. Nothing claims the system is a safety device.

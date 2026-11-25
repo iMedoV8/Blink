@@ -20,7 +20,6 @@ Four technical roles ([D-015](decisions.md)). Nobody trains a model in Python: M
 | Job | Coordinator | Everyone |
 |---|---|---|
 | Project board and the weekly meeting | Team lead (the repository owner unless the team picks someone else) | Keep your own cards up to date |
-| Information sheet and consent form, printed before the pilot ([study.md §6–7](study.md#6-information-sheet-hand-to-each-volunteer)) | Analysis lead | Read them before they are printed |
 | Open questions, one per meeting | Team lead | Come with an opinion |
 | Recruiting 10–12 volunteers (not team members) | Model lead (keeps the list of codes) | Each person brings about three |
 | Pilot sessions (2) | Vision lead (camera and chair marks) | Two team members are the pilots |
@@ -45,7 +44,7 @@ There is no fixed deadline ([D-004](decisions.md)). Volunteers take part from we
 | Week | Vision lead | App lead | Model lead | Analysis lead |
 |---|---|---|---|---|
 | 1 | Laptop set-up; speed spike | Laptop set-up; database writer | Laptop set-up; R practice | Laptop set-up; R practice |
-| 2 | Camera, face points | Params loader, softmax | **`params_v0`** from simulated data | Design stills (`DESIGN.md`); consent forms with the team |
+| 2 | Camera, face points | Params loader, softmax | **`params_v0`** from simulated data | Design stills (`DESIGN.md`) |
 | 3 | Eyes, mouth, head angles | Window features, events | Simulated database | The brief's analyses on simulated data |
 | 4 | Hands, objects, `FrameFeatures` | Warnings, sound, window | Accuracy: leave-one-person-out, bootstrap | Brief analyses; Shiny Live tab |
 | 5 | Speed benchmark | Wiring, CSV export, smoke test | Personal set-up fit, `calibrate.R` | Shiny Analysis tab and Black Box |
@@ -166,4 +165,4 @@ check_session(): observations ______ trials ___ ratings ___
 - *What does 80% confidence mean?* The reliability chart shows how often 80% predictions were right.
 - *Is this a safety device?* No: a student prototype, tested seated.
 
-**Close-out:** final pull requests merged; tag `v1.0`; hand in the paper and the Word pack (`make docs`); delete identifiable data as in [study.md §9](study.md#9-data-handling-privacy); write `docs/lessons-learned.md` together.
+**Close-out:** final pull requests merged; tag `v1.0`; hand in the paper and the Word pack (`make docs`); delete the study database and the paper code list; write `docs/lessons-learned.md` together.

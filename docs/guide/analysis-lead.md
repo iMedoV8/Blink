@@ -17,7 +17,7 @@ You turn Blink's logs into **answers**: every analysis the university brief asks
 | 6 Fatigue, results, paper, reports | 1–4 | 8–11 | [ ] |
 | 7 Challenge statistics and the demo | 1–3 | 11–12 | [ ] |
 
-You also take your turn in the shared jobs ([team-plan.md §1](../team-plan.md#1-roles)): you coordinate the information sheet, the consent form and the paper, and run sessions on the rota.
+You also take your turn in the shared jobs ([team-plan.md §1](../team-plan.md#1-roles)): you coordinate the paper and run sessions on the rota.
 
 > 💡 **How to read the code blocks.** The first line names the file. `# r/blinkstats/R/analysis.R` means "create this file"; `# add to ...` means "add this at the end"; `# replace analysis_tab in r/shiny/app.R` means "replace the line that starts with `analysis_tab <-`"; `# add inside server (r/shiny/app.R)` means "add this inside the `server` function, above the line `}  # end of server`". The R and Shiny blocks with a file name were run and their tests pass; the Quarto templates were not rendered when this guide was written (Quarto was not installed on that laptop), so check them on yours.
 
@@ -767,7 +767,7 @@ Rehearse the whole demo **twice** on the demo laptop with Wi-Fi off. Everyone pr
    git switch main && git pull && git tag v1.0 && git push origin v1.0
    ```
 
-3. Delete identifiable material as in [study.md §9](../study.md#9-data-handling-privacy) (the paper code–name list, and the database if the retention period says so); note the date.
+3. Delete the study database and the paper code–name list; note the date.
 4. Write `docs/lessons-learned.md` together (everyone).
 
 - [ ] Project closed

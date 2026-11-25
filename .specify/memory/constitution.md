@@ -26,7 +26,7 @@ The unit of analysis is the trial, event or person, never the frame; intervals r
 
 ### VI. Participants are protected (NON-NEGOTIABLE)
 
-Written consent before any session; codes, never names; no video; the database is never committed; all sessions seated and stationary; nothing claims Blink is a safety device.
+A spoken yes to the agreement before any session; codes, never names; no video; the database is never committed; all sessions seated and stationary; nothing claims Blink is a safety device.
 
 ### VII. Speed and reproducibility
 

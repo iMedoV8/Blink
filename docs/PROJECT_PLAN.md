@@ -86,15 +86,15 @@ Full list and methods: [statistics.md](statistics.md).
 ## 6. The study
 
 **About 10–12 volunteers, one group, ~35 minutes each, seated, no driving** ([D-010](decisions.md)):
-1. Consent and a code (P01, P02…).
+1. The short agreement read out, and a code (P01, P02…).
 2. The 30-second set-up.
 3. **24 short acted trials:** each behaviour twice in bright light and twice in dim light, in random order. The app prompts "Now: drink from the bottle" and records the start and end.
 4. **A 15-minute boring drive video**, with a sleepiness rating (1–9) asked out loud every 5 minutes.
-5. Debrief.
+5. Thank you.
 
 **Hypotheses:** **H1:** personal cut-offs give fewer false alarms than population cut-offs. **H2:** within each person, more eye closure goes with feeling sleepier. Conditions (lighting) are explored without a formal test.
 
-Consent and the session script: [study.md](study.md).
+The agreement and the session script: [study.md](study.md).
 
 ## 7. The screens
 
@@ -145,7 +145,7 @@ Phases 1 and 2 run at the same time. Week-by-week plan and roles: [team-plan.md]
 - **Model lead (R):** features, personal set-up fit, the six-state model, params file, simulated database, fair accuracy, confidence check, H1.
 - **Analysis lead (R):** the brief's analyses, fatigue (H2), conditions, Challenge statistics, the dashboard, session reports, the paper's results.
 
-The non-coding jobs (consent forms, recruiting, running sessions, the paper, the demo) are shared, each with a coordinator ([team-plan.md §1](team-plan.md#1-roles), [D-015](decisions.md)).
+The non-coding jobs (recruiting, running sessions, the paper, the demo) are shared, each with a coordinator ([team-plan.md §1](team-plan.md#1-roles), [D-015](decisions.md)).
 
 With three people, one person takes both Vision and App.
 
