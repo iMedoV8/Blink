@@ -14,7 +14,7 @@ A driver-monitoring prototype for the Advanced Statistics course. A laptop webca
 **Start here:** [docs/README.md](docs/README.md) (the documentation map), then [the project plan](docs/PROJECT_PLAN.md) and [the build guide](docs/guide/start-here.md).
 
 ## How we work
-- One-page spec, tests first, pull request, review, squash merge ([AGENTS.md](AGENTS.md), [RULES.md](RULES.md)).
+- One-page spec, tests first, pull request, green CI, squash merge (review optional) ([AGENTS.md](AGENTS.md), [RULES.md](RULES.md)).
 - Requirements are named in [docs/requirements.md](docs/requirements.md); decisions are in [docs/decisions.md](docs/decisions.md).
 - Before every push: `make check` and `make security`. CI runs the same checks on every pull request.
 

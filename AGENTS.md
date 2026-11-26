@@ -36,7 +36,7 @@ The phases and the week-by-week plan are in `docs/PROJECT_PLAN.md` §11 and `doc
 2. A **one-page spec** in `specs/NNN-<name>/spec.md` (template: `.specify/templates/overrides/spec-template.md`): what it does, which requirement names, how it is tested. Written by hand or with any tool; spec-kit (`/speckit-*`) is optional ([D-014](docs/decisions.md)). A spec links to requirement names and decisions; it never rewords them.
 3. Tests first, named after the requirement; see them fail.
 4. The code, only what the spec asks.
-5. The local gate (`make check`, `make security`), then a pull request, a review by another team member, squash merge.
+5. The local gate (`make check`, `make security`), then a pull request; when CI is green, squash merge. A teammate's review is optional ([D-018](docs/decisions.md)).
 
 ## Before you write code
 
@@ -61,7 +61,7 @@ The phases and the week-by-week plan are in `docs/PROJECT_PLAN.md` §11 and `doc
 
 - **Keep it simple.** The smallest design that meets the requirement. No abstraction until two real uses exist.
 - **No fix before a failing reproduction.** For a bug, first a fast command that shows it every time; then change one thing at a time; the regression test comes before the fix. For speed, measure before changing.
-- **Review on two axes:** does it follow these rules and RULES.md? Does it do what the spec says, nothing missing, nothing extra?
+- **When reviewing (optional), check two axes:** does it follow these rules and RULES.md? Does it do what the spec says, nothing missing, nothing extra?
 - **Think like a sceptical examiner:** could this leak a person's data into their own test? Treat frames as independent? Call a raw score a probability without checking it? Hide a failure case?
 - **Cite primary sources** (official documentation, package manuals, the original papers) and say plainly what was not verified.
 

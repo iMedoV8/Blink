@@ -38,7 +38,7 @@ A spoken yes to the agreement before any session; codes, never names; no video; 
 2. **Before code:** a one-page spec exists.
 3. **Before the study:** `docs/statistics.md` is complete and tagged `prereg-v1.0`.
 4. **Before a push:** `make check` and `make security` pass.
-5. **On every pull request:** CI passes and another team member reviewed it.
+5. **On every pull request:** CI passes. A teammate's review is optional (D-018).
 
 ## Governance
 

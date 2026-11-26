@@ -450,7 +450,7 @@ For a 35-minute session expect about 21,000 observations, 24 trials and 4 rating
 
 ### Phase 4 · Step 1 — Tag `prereg-v1.0`
 
-With the Model lead: [statistics.md](../statistics.md) is complete (including the precision table) and reviewed by a teammate. Then, **before the first volunteer**:
+With the Model lead: [statistics.md](../statistics.md) is complete (including the precision table); ask a teammate to read it if you can. Then, **before the first volunteer**:
 
 ```bash
 git switch main && git pull && git tag prereg-v1.0 && git push origin prereg-v1.0

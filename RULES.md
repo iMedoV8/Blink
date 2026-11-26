@@ -11,7 +11,7 @@ These rules apply to everyone. Where this file and another document differ, stop
 3. **Local gate before every push** (§5). Nothing is pushed red.
 4. **Pull request** for all work, including the team lead's.
 5. **CI on every pull request** (§6). A failing check blocks the merge.
-6. **Review by another team member, then squash merge.** `main` always works.
+6. **Squash merge when CI is green.** The author merges their own pull request. A teammate's review is welcome but optional, so work never waits for one ([D-018](docs/decisions.md)). `main` always works.
 
 ## 2. Testing
 
@@ -41,7 +41,7 @@ These rules apply to everyone. Where this file and another document differ, stop
 - All sessions are seated and stationary. Nothing claims the system is a safety device.
 - **Fail closed:** a missing or broken params file means `UNCALIBRATED`, never guessed numbers.
 
-**Per change:** the spec names which of these rules the task touches and the test that covers each. Changes to the analysis plan or to what personal data is stored need a second team member's review.
+**Per change:** the spec names which of these rules the task touches and the test that covers each. For changes to the analysis plan or to what personal data is stored, ask a teammate to read them before merging if you can.
 
 ## 4. Performance
 
@@ -67,7 +67,7 @@ If a check cannot run on your machine, say so in the pull request. Do not report
 
 **The body states:** what changed and the spec; how it was tested, with the gate's result; the requirement names that now pass; the rules of §3 touched; speed numbers if relevant; what is not tested; screenshots for visible changes.
 
-**Required checks** (`.github/workflows/checks.yml`): secret scan of the whole history; Python lint, formatting, tests and the documentation check; R tests. Never merge with a red or skipped check.
+**Required checks** (`.github/workflows/checks.yml`, two jobs): *python, docs and secret scan* (Python lint, formatting and tests, the documentation check, a secret scan of the whole history) and *r tests* (the `blinkstats` tests and the Shiny tests). Never merge with a red or skipped check. A review is optional (D-018).
 
 ## 7. The e2e framework
 

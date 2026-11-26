@@ -14,8 +14,11 @@ check-python:
 
 check-r:
 	$(RSCRIPT) r/blinkstats/tests/run_tests.R
+	@if [ -d r/shiny/tests/testthat ]; then \
+		$(RSCRIPT) -e 'testthat::test_dir("r/shiny/tests/testthat", stop_on_failure = TRUE)'; \
+	else echo "check-r: no Shiny tests yet (r/shiny/tests/testthat)"; fi
 
-# Documentation consistency: headers, links and anchors, traceability, index (standard library only).
+# Documentation consistency: links and anchors, traceability, index (standard library only).
 docs-check:
 	$(PY) tools/docs_check.py
 

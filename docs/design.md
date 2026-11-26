@@ -190,3 +190,28 @@ Look and feel (colours, fonts, how warnings look) are agreed with the team as st
 ## 10. The brief's CSV export
 
 Columns `Session_ID, Timestamp, Behavior, EAR, Head_Pose, Confidence, Alert` from the `brief_export` view, plus `Timestamp_UTC`; UTF-8, comma-separated, one row per event, ordered by session and time. Missing EAR is an empty cell, never 0. Whether to add Normal rows and how to show the time are [OQ-03 and OQ-04](00-open-questions.md).
+
+## 11. Ready-made models and outside datasets
+
+Nothing in Blink's live detection is trained by the team except the R model. The vision models are downloaded and used as they are. Licences below were read from search results on 2026-11-26; **read each official page before downloading.**
+
+**Models we use as they are (already in the plan)**
+
+| Model | Gives | Licence |
+|---|---|---|
+| MediaPipe Face Landmarker | 478 face points, plus 52 blendshape scores (`eyeBlinkLeft`, `jawOpen`…) | Apache 2.0 for the code; check the model card for the model files |
+| MediaPipe Hand Landmarker | 21 points per hand | As above |
+| Ultralytics YOLO11n (COCO) | `cell phone`, `cup`, `bottle`, `wine glass`, `banana`, `sandwich`, `pizza`… | AGPL-3.0 (fine for an open university project) |
+
+**Outside driver datasets, if the team decides to use them ([OQ-23](00-open-questions.md))**
+
+| Dataset | What is in it | Fit for Blink | Access |
+|---|---|---|---|
+| [UTA-RLDD](https://sites.google.com/view/utarldd/home) | 60 people, ~30 h, self-recorded on a webcam or phone indoors; alert / low vigilance / drowsy | Best camera match; an outside check of Drowsy | Download page; cite the paper; licence not stated |
+| [DMD (Vicomtech)](https://dmd.vicomtech.org/) | 37 drivers, 41 h; face, body and hand cameras; distraction (phone, drinking…), drowsiness, gaze labels | Outside check of Using Phone, Drinking, Distracted, Drowsy | CC BY-NC-ND 4.0; download form |
+| [Open Images V7](https://docs.ultralytics.com/datasets/detect/open-images-v7) ("Mobile phone", "Coffee cup", "Bottle") | Labelled object photos | Only for fine-tuning YOLO if the pilot shows it misses objects | CC BY (confirm for V7) |
+| [Roboflow Universe](https://universe.roboflow.com/) driver projects (for example `driver_frontal_cam`, `Specified Data Set`, `Eating-Drinking`) | Small phone / eating / drinking sets in YOLO format | Same as above; quality varies | Per project, often CC BY 4.0 |
+
+**Not recommended:** State Farm Distracted Driver and AUC Distracted Driver (side view from the passenger seat, restricted use), Drive&Act (six views, infrared, heavy), NTHU-DDD (no official access found; mostly infrared).
+
+**Rules if any are used:** the main model is still trained and tested on our own volunteers with leave-one-person-out (EXPERIMENT); an outside check is a planned result only if it is written into [statistics.md](statistics.md) before the `prereg-v1.0` tag, otherwise it is labelled exploratory; downloaded videos are kept outside the repository and never committed; their faces never appear in the paper; whoever downloads a dataset fills in its form and follows its terms.

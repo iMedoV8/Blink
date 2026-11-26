@@ -1,6 +1,6 @@
 # Build Guide — App Lead
 
-You build **Blink Live**, the app the driver sees: the database writer, the **detector** that applies R's model, **events** and **warnings**, the **window**, the worker thread that runs it all, Challenge Mode and the replay backup. The Vision lead builds the study screens on top of your window and worker (their Phase 3 Steps 4–6): you review them.
+You build **Blink Live**, the app the driver sees: the database writer, the **detector** that applies R's model, **events** and **warnings**, the **window**, the worker thread that runs it all, Challenge Mode and the replay backup. The Vision lead builds the study screens on top of your window and worker (their Phase 3 Steps 4–6): they will ask you to check that they fit.
 
 **Your files:** `python_app/storage/db.py`, `detector.py`, `window.py`, `main.py`, `replay.py` and their tests (plus Challenge Mode in `study.py`).
 

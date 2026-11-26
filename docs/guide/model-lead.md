@@ -823,7 +823,7 @@ Run `ci_width_by_n()` and write the table into [statistics.md §9](../statistics
 
 ### Phase 4 · Step 1 — Tag `prereg-v1.0` (with the Analysis lead)
 
-Fill in the open parts of [statistics.md](../statistics.md), write and test the analysis code for §5–7 on simulated data, get a teammate's review, merge, and tag `prereg-v1.0` **before the first volunteer** ([Analysis guide, Phase 4](analysis-lead.md#phase-4--freeze-the-analysis-plan)). Nothing may be left to fill (this must print nothing):
+Fill in the open parts of [statistics.md](../statistics.md), write and test the analysis code for §5–7 on simulated data, merge, and tag `prereg-v1.0` **before the first volunteer** ([Analysis guide, Phase 4](analysis-lead.md#phase-4--freeze-the-analysis-plan)). Nothing may be left to fill (this must print nothing):
 
 ```bash
 grep -n "TO FILL" docs/statistics.md
