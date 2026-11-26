@@ -66,7 +66,7 @@ flowchart LR
 1. **Personal set-up (30 seconds):** look forward, blink normally, close your eyes for 3 seconds. R fits this person's **eye-openness cut-off** (where their "open" and "closed" values separate, using a two-curve Gaussian mixture) and their **normal head position** (average and spread). If the set-up fails, the app uses the population values.
 2. **Measure, every frame:** eye openness (EAR), mouth opening (MAR), head angles (yaw, pitch), how close the hands are to the mouth and the ear, and which object YOLO sees (phone, cup or bottle, food).
 3. **Summarise, every second:** about ten features over the last second, such as "share of frames with eyes closed", "how far the head is turned compared with *your* normal", "closest hand to the ear", "phone score".
-4. **Decide:** one **multinomial logistic model**, fitted in R on our recordings, turns the features into a probability for each of the six states.
+4. **Decide:** one **multinomial logistic model**, fitted in R on our recordings plus an outside dataset (DMD; [D-019](decisions.md)), turns the features into a probability for each of the six states. It is always tested on our own volunteers it never saw; a second outside dataset (UTA-RLDD) tests it on people filmed by someone else.
 5. **Events and warnings:** an event opens when a risky state's probability stays above one cut-off and closes when it drops below a lower one (so it does not flicker). The warning escalates calmly with time. All these numbers come from R.
 6. **Hidden face:** the state is `Unknown`, never `Normal`.
 
@@ -85,14 +85,14 @@ Full list and methods: [statistics.md](statistics.md).
 
 ## 6. The study
 
-**About 10–12 volunteers, one group, ~35 minutes each, seated, no driving** ([D-010](decisions.md)):
+**About 10–12 volunteers, one group, about 39 minutes each, seated, no driving** ([D-010](decisions.md), [D-021](decisions.md)):
 1. The short agreement read out, and a code (P01, P02…).
 2. The 30-second set-up.
-3. **24 short acted trials:** each behaviour twice in bright light and twice in dim light, in random order. The app prompts "Now: drink from the bottle" and records the start and end.
+3. **24 short acted trials:** each behaviour twice in bright light and twice in dim light, in random order; each lighting block starts with a 2-minute "just watch the road" Normal block, and half the volunteers start in dim light. The app prompts "Now: drink from the bottle" and records the start and end.
 4. **A 15-minute boring drive video**, with a sleepiness rating (1–9) asked out loud every 5 minutes.
 5. Thank you.
 
-**Hypotheses:** **H1:** personal cut-offs give fewer false alarms than population cut-offs. **H2:** within each person, more eye closure goes with feeling sleepier. Conditions (lighting) are explored without a formal test.
+**Hypotheses:** **H1:** personal cut-offs give fewer false alarms than population cut-offs (one number per person, Wilcoxon signed-rank test). **H2:** within each person, more eye closure goes with feeling sleepier. Conditions (lighting) are explored without a formal test.
 
 The agreement and the session script: [study.md](study.md).
 
@@ -104,7 +104,7 @@ The agreement and the session script: [study.md](study.md).
 
 ## 8. Professor Challenge Mode
 
-The professor acts out any behaviour; Blink guesses; the operator presses the key for what really happened. After each try, R updates the score with an **exact confidence interval** (Clopper–Pearson) and a **Bayesian accuracy curve** that narrows with every try.
+The professor acts out any behaviour; Blink guesses; the operator presses the key for what really happened. After each try, R updates the score with an **exact confidence interval** (Clopper–Pearson) and a **Bayesian accuracy curve** that starts flat (no head start from our own results) and narrows with every try.
 
 ## 9. Optional extras (only if there is time)
 

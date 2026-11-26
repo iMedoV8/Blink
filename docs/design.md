@@ -23,15 +23,18 @@ A flat package: one file per job.
 |---|---|---|
 | `main.py` | Starts the window, loads the params, opens the camera | App |
 | `camera.py` | `Camera`: frames with a monotonic `t_ms`; notices when the camera is lost | Vision |
+| `landmarks.py` | The MediaPipe point numbers Blink uses, and a fake-face helper for tests | Vision |
 | `measures.py` | Pure maths: `ear()`, `mar()`, `head_angles()`, `hand_distances()` | Vision |
-| `vision.py` | `Vision`: MediaPipe face and hand landmarkers, YOLO on every Nth frame → one `FrameFeatures` record per frame | Vision |
+| `vision.py` | `FrameFeatures` and `OBJECT_GROUPS` (the hand-off); `Vision`: MediaPipe face and hand landmarkers, YOLO on every Nth frame → one `FrameFeatures` record per frame | Vision |
+| `bench.py` | The speed benchmark (`make perf`) | Vision |
 | `detector.py` | `load_params()`, `WindowFeatures` (the ~10 features per second), `probabilities()` (softmax), `EventTracker`, `AlertPolicy` | App |
 | `storage/db.py` (+ `schema.sql`) | Open the database, write rows in batches, export the brief's CSV | App |
 | `window.py` | The PySide6 window: video, state card, probability bars, warning banner, event list, keyboard shortcuts | App |
-| `study.py` | The set-up steps, the trial prompts, the sleepiness prompt, Challenge tries | App |
+| `study.py` | The set-up steps, the trial prompts, the sleepiness prompt ([D-015](decisions.md)); Challenge tries | Vision (Challenge: App) |
+| `replay.py` | Demo backup: a recorded session's measurements played back through the pipeline | App |
 | `tests/` | One test file per module | Both |
 
-**Threads.** The window runs on the main thread. **One worker thread** (`QThread`) loops: read a frame → measure → (every Nth frame) YOLO → features → model → events → queue rows → write a batch to the database once a second → send the result to the window with a Qt signal. Nothing slow ever runs on the main thread.
+**Threads.** The window runs on the main thread. **One worker thread** (`QThread`) loops: read a frame → measure → (every Nth frame) YOLO → features → model → events → queue rows → write a batch to the database once a second → send the result to the window with a Qt signal. Nothing slow ever runs on the main thread. The model's window features use only the frames that are saved (`timing.observation_hz`), the same rows R trains on.
 
 **The `FrameFeatures` record** (the Vision → App hand-off):
 
@@ -80,7 +83,7 @@ Written **only** by `blinkstats::export_params()`; never edited by hand. Each ne
 {
   "params_version": "v1",
   "created_utc": "2027-03-01T10:00:00Z",
-  "trained_on": "study sessions, 11 participants",
+  "trained_on": "study sessions, 11 participants, plus DMD",
   "calibrated": true,
   "states": ["Normal", "Drowsy", "Distracted", "Using Phone", "Eating", "Drinking"],
   "population": { "ear_threshold": 0.19, "ear_open_mu": 0.29, "ear_open_sd": 0.03,
@@ -129,7 +132,7 @@ Every `timing.step_ms` (half a second), over the last `timing.window_ms` (one se
 
 4. **Probabilities (softmax):** standardise each feature with `center` and `scale`; score each state = intercept + coefficients · features; probability = exp(score) ÷ sum of exp(scores).
 5. **Primary state:** the most probable state; on a near tie the screen uses the fixed priority Drowsy > Using Phone > Distracted > Drinking > Eating > Normal. All six probabilities are saved.
-6. **Events:** for each risky state, an event **opens** when its probability stays ≥ `enter_prob` for `min_event_ms` and **closes** when it drops below `exit_prob`. Overlapping events are allowed (distracted *and* on the phone). Stopping the session closes open events with `incomplete = 1`.
+6. **Events:** for each risky state, an event **opens** when its probability stays ≥ `enter_prob` for `min_event_ms` and **closes** when it drops below `exit_prob`. Each risky state has its own tracker, but the six probabilities add up to 1, so two states can never both be above `enter_prob`: a second event can open only while the first is fading out (still above `exit_prob`). Blink does not claim two behaviours at once ([D-020](decisions.md)). Stopping the session closes open events with `incomplete = 1`.
 7. **Warnings:** an open event starts at **INFO**, becomes **WARNING** after `warning_after_ms`, and **CRITICAL** (with sound) after `critical_after_ms` for `critical_states`. After it clears, the same state cannot warn again for `cooldown_ms`.
 8. **Head pose for the export:** Forward, Down, Side or Down/Side, by comparing the yaw and pitch z-scores with `head_pose_z`.
 
@@ -153,7 +156,7 @@ Every `timing.step_ms` (half a second), over the last `timing.window_ms` (one se
 | Event list | Recent events with time, behaviour and confidence |
 | Status bar | Session, participant, params version, FPS |
 
-Keyboard shortcuts: **S** start/stop session, **C** personal set-up, **T** start the acted trials, **K** enter a sleepiness rating, **X** flag the current trial as not acted properly, **1–6** Challenge result, **M** mute.
+A session starts when the app opens and ends when it closes. Keyboard shortcuts: **C** personal set-up, **T** start the acted trials, **K** enter a sleepiness rating, **X** flag the current trial as not acted properly, **1–6** Challenge result, **M** mute.
 
 **Blink Lab (Shiny, three tabs).**
 
@@ -189,11 +192,11 @@ Look and feel (colours, fonts, how warnings look) are agreed with the team as st
 
 ## 10. The brief's CSV export
 
-Columns `Session_ID, Timestamp, Behavior, EAR, Head_Pose, Confidence, Alert` from the `brief_export` view, plus `Timestamp_UTC`; UTF-8, comma-separated, one row per event, ordered by session and time. Missing EAR is an empty cell, never 0. Whether to add Normal rows and how to show the time are [OQ-03 and OQ-04](00-open-questions.md).
+Columns `Session_ID, Timestamp, Behavior, EAR, Head_Pose, Confidence, Alert` from the `brief_export` view, plus `Timestamp_UTC`; UTF-8, comma-separated, ordered by session and time. One row per event, **plus one `Normal` row for each gap between risky events** (with `Alert = OFF`), as in the brief's example ([D-022](decisions.md)). `Timestamp` is local time `HH:MM:SS` as in the brief; `Timestamp_UTC` keeps the exact UTC time; the database itself stays in UTC. Missing EAR is an empty cell, never 0. *(The view still has the old form until its own task changes it.)*
 
 ## 11. Ready-made models and outside datasets
 
-Nothing in Blink's live detection is trained by the team except the R model. The vision models are downloaded and used as they are. Licences below were read from search results on 2026-11-26; **read each official page before downloading.**
+Nothing in Blink's live detection is trained by the team except the R model. The vision models are downloaded and used as they are; YOLO is not fine-tuned. The R model is trained on our volunteers **plus DMD**, and UTA-RLDD is the planned outside test ([D-019](decisions.md), [statistics.md §4 and §11](statistics.md#11-the-outside-test-uta-rldd)). Licences below were read from search results on 2026-11-26; **read each official page before downloading.**
 
 **Models we use as they are (already in the plan)**
 
@@ -203,15 +206,15 @@ Nothing in Blink's live detection is trained by the team except the R model. The
 | MediaPipe Hand Landmarker | 21 points per hand | As above |
 | Ultralytics YOLO11n (COCO) | `cell phone`, `cup`, `bottle`, `wine glass`, `banana`, `sandwich`, `pizza`… | AGPL-3.0 (fine for an open university project) |
 
-**Outside driver datasets, if the team decides to use them ([OQ-23](00-open-questions.md))**
+**Outside driver datasets ([D-019](decisions.md))**
 
 | Dataset | What is in it | Fit for Blink | Access |
 |---|---|---|---|
-| [UTA-RLDD](https://sites.google.com/view/utarldd/home) | 60 people, ~30 h, self-recorded on a webcam or phone indoors; alert / low vigilance / drowsy | Best camera match; an outside check of Drowsy | Download page; cite the paper; licence not stated |
-| [DMD (Vicomtech)](https://dmd.vicomtech.org/) | 37 drivers, 41 h; face, body and hand cameras; distraction (phone, drinking…), drowsiness, gaze labels | Outside check of Using Phone, Drinking, Distracted, Drowsy | CC BY-NC-ND 4.0; download form |
-| [Open Images V7](https://docs.ultralytics.com/datasets/detect/open-images-v7) ("Mobile phone", "Coffee cup", "Bottle") | Labelled object photos | Only for fine-tuning YOLO if the pilot shows it misses objects | CC BY (confirm for V7) |
-| [Roboflow Universe](https://universe.roboflow.com/) driver projects (for example `driver_frontal_cam`, `Specified Data Set`, `Eating-Drinking`) | Small phone / eating / drinking sets in YOLO format | Same as above; quality varies | Per project, often CC BY 4.0 |
+| [UTA-RLDD](https://sites.google.com/view/utarldd/home) | 60 people, ~30 h, self-recorded on a webcam or phone indoors; alert / low vigilance / drowsy | **The planned outside test** of Drowsy (never trained on, unless DMD is refused: then 40 people train and 20 test) | Download page; cite the paper; licence not stated |
+| [DMD (Vicomtech)](https://dmd.vicomtech.org/) | 37 drivers, 41 h; face, body and hand cameras; distraction (phone, drinking…), drowsiness, gaze labels | **Added to training** (clean classes only: Normal, Using Phone, Drinking, Drowsy) | CC BY-NC-ND 4.0; download form |
+| [Open Images V7](https://docs.ultralytics.com/datasets/detect/open-images-v7) ("Mobile phone", "Coffee cup", "Bottle") | Labelled object photos | Not used: YOLO is not fine-tuned (D-019) | CC BY (confirm for V7) |
+| [Roboflow Universe](https://universe.roboflow.com/) driver projects (for example `driver_frontal_cam`, `Specified Data Set`, `Eating-Drinking`) | Small phone / eating / drinking sets in YOLO format | Not used | Per project, often CC BY 4.0 |
 
 **Not recommended:** State Farm Distracted Driver and AUC Distracted Driver (side view from the passenger seat, restricted use), Drive&Act (six views, infrared, heavy), NTHU-DDD (no official access found; mostly infrared).
 
-**Rules if any are used:** the main model is still trained and tested on our own volunteers with leave-one-person-out (EXPERIMENT); an outside check is a planned result only if it is written into [statistics.md](statistics.md) before the `prereg-v1.0` tag, otherwise it is labelled exploratory; downloaded videos are kept outside the repository and never committed; their faces never appear in the paper; whoever downloads a dataset fills in its form and follows its terms.
+**Rules:** every accuracy figure is still leave-one-person-out on our own volunteers (EXPERIMENT); outside rows are only ever training data there. The outside test is written into [statistics.md](statistics.md) before the `prereg-v1.0` tag, and **the tag waits for DMD** (approved, measured, mapped and tested). Outside videos are measured by the same Python code (D-002) and mapped to our labels in R. The videos **and the rows measured from them** are kept outside the repository and never committed (DMD's licence allows no redistribution of changed copies); their faces never appear in the paper; the Model lead fills in each form and follows its terms.

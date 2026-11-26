@@ -12,24 +12,26 @@ How we test Blink with volunteers: who takes part, what happens in a session, ho
 |---|---|
 | Adult (18 or over) | Photosensitive epilepsy or seizures |
 | Normal or corrected vision (glasses and contact lenses are fine) | A diagnosed sleep disorder |
-| Can sit for about 35 minutes | A food allergy to the snack (an alternative is offered, or the eating trials are skipped) |
+| Can sit for about 40 minutes | A food allergy to the snack (an alternative is offered, or the eating trials are skipped) |
 | Says yes to the agreement (§6) | **Team members** (they know how the system works; they may only do the pilot) |
 
 **Recruitment:** classmates and friends, by direct invitation, from week 7 (after the app is frozen and the analysis plan is tagged). Taking part is voluntary; refusing has no consequence.
 
-## 2. The session (~35 minutes, seated, no driving)
+## 2. The session (about 39 minutes, seated, no driving)
 
 | Minutes | Step | What happens |
 |---|---|---|
 | 0–3 | Welcome | The agreement read out (§6), questions, code assigned (P07) |
 | 3–5 | Set-up | 30-second personal set-up in the app: look forward, blink normally, close your eyes for 3 seconds |
-| 5–15 | **Acted trials** | 24 short trials (about 10 seconds each, with short rests): each behaviour twice in **bright** light and twice in **dim** light. Random order within each lighting block, from an order file made in R (`r/blinkstats/inst/scripts/make_orders.R`, fixed seed). The app shows "Now: drink from the bottle" and records the start and end |
-| 15–30 | **Boring drive** | A calm 15-minute motorway video ([OQ-08](00-open-questions.md)). Every 5 minutes (at 0, 5, 10 and 15) the operator asks out loud "How sleepy do you feel, from 1 to 9?" and types the answer (the participant keeps watching) |
-| 30–35 | Thank you | Thank them and check how they feel |
+| 5–19 | **Normal blocks and acted trials** | Two lighting blocks, **bright** and **dim**. Odd codes (P01, P03…) start in bright light, even codes in dim light ([D-021](decisions.md)). Each block starts with a **2-minute Normal block** ("Just watch the road"), then 12 short trials (about 10 seconds each, with short rests): each behaviour twice. Random order within each block, from an order file made in R (`r/blinkstats/inst/scripts/make_orders.R`, fixed seed). The app shows "Now: drink from the bottle" and records the start and end |
+| 19–34 | **Boring drive** | A calm 15-minute motorway video: a long online driving video, its licence checked before use, the same for everyone; we record our own only if none fits ([D-021](decisions.md)). Source: `[TO FILL: title, link, licence]`. Every 5 minutes (at 0, 5, 10 and 15) the operator asks out loud "How sleepy do you feel, from 1 to 9?" and types the answer (the participant keeps watching) |
+| 34–39 | Thank you | Thank them and check how they feel |
 
 **The six acted behaviours:** look at the road (Normal); act tired: eyes closing slowly, head drooping (Drowsy); look at a marker placed where a side mirror would be (Distracted); phone at the ear or looking down at it in the hand (Using Phone); a bite of a snack (Eating); a sip from a bottle (Drinking).
 
-**Camera:** one fixed position, taped on the desk. The side-angle check for CONDITIONS is done by team members on themselves, not in the study.
+**Camera:** one fixed position, taped on the desk. The CONDITIONS checks of camera position **and movement** (camera to the side; leaning; moving the head along with music) are done by team members on themselves, not in the study, and reported descriptively ([D-021](decisions.md)).
+
+**Language:** all participant materials are in English; the KSS question uses its original English wording ([D-021](decisions.md)).
 
 ## 3. Ground truth (what really happened)
 
@@ -39,7 +41,7 @@ How we test Blink with volunteers: who takes part, what happens in a session, ho
 
 ## 4. The pilot
 
-Before the first volunteer, two team members each do a full session. Check: the trial prompts, the timings, the sleepiness ratings, and that everything is saved correctly. Pilot data are not part of the study.
+Before the first volunteer, two team members each do a full session. Check: the Normal blocks, the trial prompts, the timings, the sleepiness ratings, and that everything is saved correctly. Pilot data are not part of the study.
 
 ## 5. Session-day checklist
 
@@ -51,7 +53,7 @@ Before the first volunteer, two team members each do a full session. Check: the 
 
 ## 6. The agreement (read out before each session)
 
-> "You'll sit here for about 35 minutes; you won't drive. First a 30-second set-up, then you act out short things when asked, like taking a sip of water or looking at your phone, then you watch a calm driving video and tell us how sleepy you feel every 5 minutes. The camera turns your face into numbers, like how open your eyes are. No video is saved, and your name is never stored, only a code. You can stop at any time, no reason needed. Do you have photosensitive epilepsy or a food allergy? The video may make you sleepy, so rest a little before driving or cycling afterwards. Are you happy to take part?"
+> "You'll sit here for about 40 minutes; you won't drive. First a 30-second set-up, then you act out short things when asked, like taking a sip of water or looking at your phone, then you watch a calm driving video and tell us how sleepy you feel every 5 minutes. The camera turns your face into numbers, like how open your eyes are. No video is saved, and your name is never stored, only a code. You can stop at any time, no reason needed. Do you have photosensitive epilepsy or a food allergy? The video may make you sleepy, so rest a little before driving or cycling afterwards. Are you happy to take part?"
 
 If they say yes, the operator records the code with `consent = 1`. If they say no, or stop part-way, nothing more is recorded.
 

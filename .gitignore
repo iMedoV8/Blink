@@ -1,7 +1,6 @@
 # data and privacy: never commit real participant data or video
-data/*.sqlite
-data/*.sqlite-*
-data/raw/
+# Everything under data/ is made on each laptop (databases, CSV exports, order files, results).
+data/
 *.mp4
 *.avi
 

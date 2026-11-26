@@ -113,9 +113,11 @@ print(f"{n / 10:.1f} frames per second")
 
 > 💡 **New idea: a fixture.** Test data whose correct answer you know in advance. Real faces may not be in tests (privacy), so our fixtures are **made-up landmark points**: we place six fake eye points by hand so that the eye openness is exactly 0.30, then check the code says 0.30.
 
-### Phase 1 · Step 1 — Folders and the fake-face helper
+### Phase 1 · Step 1 — Folders, the fake-face helper and the hand-off record
 
-**Branch:** `task/vision-setup` · **Builds:** MONITORING · **About:** half a day
+**Branch:** `task/vision-setup` · **Builds:** MONITORING, CLASSIFY · **About:** half a day
+
+🤝 **Do this step first, in week 2.** It contains the `FrameFeatures` record (the plug between you and the App lead) and the `OBJECT_GROUPS` table; the App lead's Step 3 imports both in week 3. **Agree the fields with the App lead before you merge.**
 
 1. Create two empty files: `python_app/__init__.py` and `python_app/storage/__init__.py`, so code and tests can write `from python_app.measures import ear`.
 2. In `pyproject.toml`, under `[tool.pytest.ini_options]`, add the line `pythonpath = ["."]`.
@@ -153,6 +155,57 @@ def test_monitoring_blank_face_has_one_row_per_point():
     assert len(RIGHT_EYE) == 6
 ```
 
+4. Start `python_app/vision.py` with the **hand-off record** and the object table only (the trackers come in Steps 3, 7 and 8). The field names match the `observations` columns in `schema.sql`, so the App lead can save a record directly:
+
+```python
+# python_app/vision.py
+"""Turns one camera frame into numbers. Wraps MediaPipe and YOLO so nothing else touches them."""
+from dataclasses import dataclass
+
+# YOLO class names Blink cares about, and the group each belongs to. The App and Model leads
+# use the same table to turn obj_class into phone_score, cup_score and food_score.
+OBJECT_GROUPS = {"cell phone": "phone", "cup": "cup", "bottle": "cup",
+                 "banana": "food", "apple": "food", "sandwich": "food", "orange": "food",
+                 "hot dog": "food", "pizza": "food", "donut": "food", "cake": "food"}
+
+
+@dataclass(frozen=True)        # frozen: nobody can change a record after it is made
+class FrameFeatures:
+    t_ms: int
+    face_visible: bool
+    visibility: float          # 1 when a face was found, 0 when not
+    ear_l: float | None
+    ear_r: float | None
+    ear_avg: float | None
+    mar: float | None
+    yaw_deg: float | None
+    pitch_deg: float | None
+    roll_deg: float | None
+    hand_mouth_d: float | None
+    hand_ear_d: float | None
+    obj_class: str | None      # YOLO class name, e.g. "cell phone"
+    obj_score: float | None
+```
+
+```python
+# python_app/tests/test_vision.py
+import dataclasses
+import sqlite3
+
+from python_app.storage.db import SCHEMA
+from python_app.vision import FrameFeatures
+
+
+def test_monitoring_frame_features_match_the_observations_table():
+    conn = sqlite3.connect(":memory:")
+    conn.executescript(SCHEMA.read_text())
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(observations)")}
+    fields = {f.name for f in dataclasses.fields(FrameFeatures)} - {"face_visible"}
+    assert fields <= columns                                   # every field has a column
+```
+
+> ☕ **In Java terms.** `@dataclass(frozen=True)` is a Java `record`: immutable, with a generated constructor, `equals` and `toString`. You can build it by position (`FrameFeatures(100, False, ...)`) or with **named arguments** (`FrameFeatures(t_ms=100, ...)`), which Java does not have and which make long constructors readable. `{...} - {"face_visible"}` and `<=` are set difference and "is a subset of" (`containsAll`). A dictionary `{"cup": "cup", ...}` is a `Map.of(...)`; `name in OBJECT_GROUPS` is `containsKey`.
+
 > ☕ **In Java terms.** A folder with `__init__.py` is a Java **package**; `from python_app.landmarks import RIGHT_EYE` is a static import. `pyproject.toml` plays the role of `pom.xml` (tool settings), `requirements.txt` is the `<dependencies>` list, and `pythonpath = ["."]` puts the project folder on the classpath for tests. A module-level `RIGHT_EYE = (...)` is a `public static final` constant; a tuple `( , )` is an unmodifiable `List.of(...)`. A NumPy array `np.zeros((478, 2))` is a `double[478][2]`, but with maths built in.
 
 **Task description:**
@@ -161,10 +214,14 @@ def test_monitoring_blank_face_has_one_row_per_point():
 Create python_app/__init__.py and python_app/storage/__init__.py, add pythonpath = ["."] to the
 pytest settings in pyproject.toml, and add python_app/landmarks.py with the point numbers and
 blank_face() helper given in Phase 1 Step 1 of docs/guide/vision-lead.md, plus the smoke test.
-Requirement: MONITORING.
+Start python_app/vision.py with OBJECT_GROUPS and the frozen FrameFeatures dataclass (fields
+exactly as in the guide), and a test that every field except face_visible is a column of the
+observations table in python_app/storage/schema.sql. Requirements: MONITORING, CLASSIFY.
 ```
 
-✅ **Done when** `make check` passes with the new test.
+✅ **Done when** `make check` passes with the new tests.
+
+🤝 **Hand-off:** tell the App lead `FrameFeatures` and `OBJECT_GROUPS` are on `main`. If either of you wants to change a field later, tell the other first.
 
 - [ ] Step 1 merged
 
@@ -299,13 +356,12 @@ cam.close()
 
 **Branch:** `task/vision-face` · **Builds:** DROWSINESS, DISTRACTION · **About:** 1 day
 
-Start `python_app/vision.py` with a `Vision` class that wraps the MediaPipe Face Landmarker from the spike. For each frame it returns the 478 points **in pixels** (`x × width`, `y × height`) as a NumPy array of shape (478, 2), plus the 4×4 head-rotation matrix, **or `None` when no face is found**.
+Add to `python_app/vision.py` (started in Step 1) a `Vision` class that wraps the MediaPipe Face Landmarker from the spike. For each frame it returns the 478 points **in pixels** (`x × width`, `y × height`) as a NumPy array of shape (478, 2), plus the 4×4 head-rotation matrix, **or `None` when no face is found**.
 
 > 💡 **New idea: wrapping a library.** One small class talks to MediaPipe and gives the rest of the code simple results. If MediaPipe changes, only this class changes.
 
 ```python
-# python_app/vision.py
-"""Turns one camera frame into numbers. Wraps MediaPipe and YOLO so nothing else touches them."""
+# add to python_app/vision.py
 import cv2
 import mediapipe as mp
 import numpy as np
@@ -347,7 +403,7 @@ class Vision:
 ```
 
 ```python
-# python_app/tests/test_vision.py
+# add to python_app/tests/test_vision.py
 from types import SimpleNamespace
 
 import numpy as np
@@ -391,7 +447,7 @@ def test_drowsiness_no_face_gives_none():
 **Task description:**
 
 ```text
-Start python_app/vision.py for DROWSINESS and DISTRACTION as in Phase 1 Step 3 of
+Add to python_app/vision.py for DROWSINESS and DISTRACTION as in Phase 1 Step 3 of
 docs/guide/vision-lead.md: to_mp_image(), a Vision class taking injected trackers, Vision.create()
 loading the MediaPipe Face Landmarker in VIDEO mode, and face_points() returning the points in
 pixels (478 x 2) and the 4x4 transformation matrix, or None when no face is found. Unit tests use a
@@ -731,15 +787,10 @@ distance; None when the face or hands are missing. Hand-computed tests with fake
 
 YOLO is slow, so run it only on every Nth frame (`timing.yolo_every_n_frames` from the params file) and **reuse the last result** in between. Choose our classes **by name** (read `result.names`; never type class numbers). Return the best object's YOLO class name (for example `"bottle"`) and raw score, or `None`.
 
+The classes Blink cares about are the `OBJECT_GROUPS` table you wrote in Step 1.
+
 ```python
 # add to python_app/vision.py
-# YOLO class names Blink cares about, and the group each belongs to. The App and Model leads
-# use the same table to turn obj_class into phone_score, cup_score and food_score.
-OBJECT_GROUPS = {"cell phone": "phone", "cup": "cup", "bottle": "cup",
-                 "banana": "food", "apple": "food", "sandwich": "food", "orange": "food",
-                 "hot dog": "food", "pizza": "food", "donut": "food", "cake": "food"}
-
-
 class ObjectDetector:
     """YOLO on every Nth frame; the last answer is reused in between (YOLO is slow)."""
 
@@ -816,12 +867,12 @@ def test_phone_nothing_of_ours_gives_none():
 
 > ⚠️ **No score cut-off in Python.** Keep YOLO's own default and save the raw score; R's model learns which scores matter.
 
-> ☕ **In Java terms.** `self.last` is a one-slot cache, the same idea as a field you fill in a `@Scheduled` job and read in between. `@staticmethod` is a Java `static` method. `zip(a, b)` walks two lists side by side (like a loop over `i` reading `a.get(i)` and `b.get(i)`); `strict=True` fails if their lengths differ. A dictionary `{"cup": "cup", ...}` is a `Map.of(...)`; `name in OBJECT_GROUPS` is `containsKey`.
+> ☕ **In Java terms.** `self.last` is a one-slot cache, the same idea as a field you fill in a `@Scheduled` job and read in between. `@staticmethod` is a Java `static` method. `zip(a, b)` walks two lists side by side (like a loop over `i` reading `a.get(i)` and `b.get(i)`); `strict=True` fails if their lengths differ.
 
 **Task description:**
 
 ```text
-Add ObjectDetector and OBJECT_GROUPS to python_app/vision.py for PHONE, EATING and DRINKING as in
+Add ObjectDetector (using OBJECT_GROUPS from Step 1) to python_app/vision.py for PHONE, EATING and DRINKING as in
 Phase 1 Step 8 of docs/guide/vision-lead.md: YOLO11n on every Nth frame (N from params
 timing.yolo_every_n_frames), the last result reused between, classes selected by name, the best
 object's class name and raw score or None. No score threshold. Tests use a fake model.
@@ -831,41 +882,21 @@ object's class name and raw score or None. No score threshold. Tests use a fake 
 
 - [ ] Step 8 merged
 
-### Phase 1 · Step 9 — The `FrameFeatures` hand-off
+### Phase 1 · Step 9 — Fill the `FrameFeatures` hand-off
 
 **Branch:** `task/vision-frame-features` · **Builds:** MONITORING, CLASSIFY · **About:** 1 day
 
-The plug between you and the App lead. **Agree it with them first.** The field names match the `observations` columns in `schema.sql`, so they can save it directly.
+The `FrameFeatures` record has been on `main` since Step 1. Now `Vision.process()` fills it from one camera frame, using everything from Steps 3–8.
 
 ```python
-# add to python_app/vision.py
-from dataclasses import dataclass
-
+# add to python_app/vision.py (move these imports to the top of the file)
 from python_app.landmarks import LEFT_EYE, RIGHT_EYE
 from python_app.measures import ear, ear_avg, hand_distances, head_angles, mar
-
-
-@dataclass(frozen=True)        # frozen: nobody can change a record after it is made
-class FrameFeatures:
-    t_ms: int
-    face_visible: bool
-    visibility: float          # 1 when a face was found, 0 when not
-    ear_l: float | None
-    ear_r: float | None
-    ear_avg: float | None
-    mar: float | None
-    yaw_deg: float | None
-    pitch_deg: float | None
-    roll_deg: float | None
-    hand_mouth_d: float | None
-    hand_ear_d: float | None
-    obj_class: str | None      # YOLO class name, e.g. "cell phone"
-    obj_score: float | None
 ```
 
 ```python
 # add inside class Vision (python_app/vision.py)
-    def process(self, frame) -> "FrameFeatures":
+    def process(self, frame) -> FrameFeatures:
         """Every measurement for one camera frame. Missing parts are None, never 0."""
         h, w = frame.image.shape[:2]
         image = to_mp_image(frame.image)
@@ -889,15 +920,10 @@ class FrameFeatures:
 
 ```python
 # add to python_app/tests/test_vision.py
-import dataclasses
-import sqlite3
-
 from pytest import approx
 
 from python_app.camera import Frame
 from python_app.landmarks import RIGHT_EYE, blank_face
-from python_app.storage.db import SCHEMA
-from python_app.vision import FrameFeatures
 
 IMAGE = np.zeros((480, 640, 3), dtype=np.uint8)
 
@@ -917,28 +943,18 @@ def test_monitoring_a_face_gives_its_eye_openness():
     f = Vision(FakeLandmarker(face_result(pts))).process(Frame(IMAGE, t_ms=100))
     assert f.face_visible and f.ear_r == approx(0.3)
     assert f.ear_l is None                                     # the fake left eye has width 0
-
-
-def test_monitoring_frame_features_match_the_observations_table():
-    conn = sqlite3.connect(":memory:")
-    conn.executescript(SCHEMA.read_text())
-    columns = {row[1] for row in conn.execute("PRAGMA table_info(observations)")}
-    fields = {f.name for f in dataclasses.fields(FrameFeatures)} - {"face_visible"}
-    assert fields <= columns                                   # every field has a column
 ```
 
 When there is no face: `face_visible = False`, `visibility = 0`, and every face measurement is `None` (the object can still be seen).
 
-> ☕ **In Java terms.** `@dataclass(frozen=True)` is a Java `record`: immutable, with a generated constructor, `equals` and `toString`. You can build it by position (`FrameFeatures(100, False, ...)`) or with **named arguments** (`FrameFeatures(t_ms=100, ...)`), which Java does not have and which make long constructors readable. `{...} - {"face_visible"}` and `<=` are set difference and "is a subset of" (`containsAll`). `"FrameFeatures"` in quotes is a forward reference: the class is defined further down the file.
+> ☕ **In Java terms.** `FrameFeatures(t_ms=frame.t_ms, ...)` uses **named arguments**, which Java does not have; they make a 14-field constructor readable. `obj_class, obj_score = obj if obj else (None, None)` unpacks a pair or falls back to two nulls in one line.
 
 **Task description:**
 
 ```text
-Add the frozen FrameFeatures dataclass (fields exactly as in Phase 1 Step 9 of
-docs/guide/vision-lead.md) and Vision.process(frame) to python_app/vision.py for MONITORING and
-CLASSIFY. No face: face_visible False, visibility 0, every face field None. Tests with fake
-trackers; one test checks every field except face_visible exists as a column of the observations
-table in python_app/storage/schema.sql.
+Add Vision.process(frame) to python_app/vision.py for MONITORING and CLASSIFY, filling the
+FrameFeatures record from Step 1 as in Phase 1 Step 9 of docs/guide/vision-lead.md. No face:
+face_visible False, visibility 0, every face field None. Tests with fake trackers.
 ```
 
 ✅ **Done when** tests pass and this prints one `FrameFeatures` per frame from your camera:
@@ -1089,7 +1105,7 @@ Put the before and after numbers in each pull request.
 
 **Builds:** CONDITIONS · **About:** 1 day
 
-The brief asks for different lighting, camera positions and movements. With **your own face only**, record short `demo` sessions in: bright light, dim light, camera centred, camera to the side, with and without glasses. Start each with its conditions written on the session (the App lead's `main.py` takes them as options):
+The brief asks for different lighting, camera positions and movements. With **your own face only** (team members, never volunteers; [D-021](../decisions.md)), record short `demo` sessions in: bright light, dim light, camera centred, camera to the side, with and without glasses, and **with movement** (leaning forward and back, moving the head along with music). Start each with its conditions written on the session (the App lead's `main.py` takes them as options):
 
 ```bash
 python -m python_app.main --session-type demo --lighting dim --camera side
@@ -1240,13 +1256,13 @@ and the timeout, load_personal(), and the worker change that runs it after the s
 saved. Tests use a fake subprocess for each case and a temporary database.
 ```
 
-- [ ] Step 1 merged
+- [ ] Step 4 merged
 
 ### Phase 3 · Step 5 — The acted-trial prompts
 
 **Branch:** `task/vision-trials` · **Builds:** EXPERIMENT, CONDITIONS · **About:** 2 days
 
-Key **T**: read this participant's trial order from the CSV made in R (`data/orders/P07.csv`: `order_index, instructed, lighting, duration_ms, rest_ms`), show each prompt big with a countdown, and save a `trials` row per trial. Key **X** flags the current trial as not acted properly (`excluded = 1`). The procedure is in [study.md §2](../study.md#2-the-session-35-minutes-seated-no-driving).
+Key **T**: read this participant's trial order from the CSV made in R (`data/orders/P07.csv`: `order_index, instructed, lighting, duration_ms, rest_ms, note`), show each prompt big with a countdown, and save a `trials` row per trial. Each lighting block starts with a 2-minute **Normal block** (`instructed = Normal`, `note = normal block`, [D-021](../decisions.md)): it is saved like a trial, with its note, so R can count it as Normal time but leave it out of the accuracy. Key **X** flags the current trial as not acted properly (`excluded = 1`). The procedure is in [study.md §2](../study.md#2-the-session-about-39-minutes-seated-no-driving).
 
 ```python
 # add to python_app/study.py
@@ -1262,7 +1278,8 @@ def read_order(path) -> list[dict]:
     with open(path, newline="", encoding="utf-8") as f:
         return [{"order_index": int(r["order_index"]), "instructed": r["instructed"],
                  "lighting": r["lighting"], "duration_ms": int(r["duration_ms"]),
-                 "rest_ms": int(r["rest_ms"])} for r in csv.DictReader(f)]
+                 "rest_ms": int(r["rest_ms"]), "note": r.get("note") or None}
+                for r in csv.DictReader(f)]
 
 
 class TrialRunner:
@@ -1284,25 +1301,24 @@ class TrialRunner:
         if elapsed < trial["duration_ms"]:
             seconds_left = -(-(trial["duration_ms"] - elapsed) // 1000)     # rounded up
             return f"Now: {TRIAL_PROMPTS[trial['instructed']]} ({seconds_left} s)"
-        self._finish(trial)
         if elapsed < trial["duration_ms"] + trial["rest_ms"]:
-            return "Rest"
+            return "Rest"                    # X still flags the trial just shown
+        self._finish(trial)                  # saved only now, so X during the rest counts
         self.index, self.start_ms, self.excluded = self.index + 1, None, False
         return self.prompt(t_ms)
 
     def exclude_current(self) -> None:
-        """Key X: the current trial was not acted properly."""
+        """Key X: the current trial (or the one whose rest is running) was not acted properly."""
         self.excluded = True
 
     def _finish(self, trial: dict) -> None:
-        if len(self.rows) > self.index:      # already saved
-            return
         self.rows.append({
             "trial_id": f"{self.session_id}-T{trial['order_index']:02d}",
             "session_id": self.session_id, "instructed": trial["instructed"],
             "lighting": trial["lighting"], "start_t_ms": self.start_ms,
             "end_t_ms": self.start_ms + trial["duration_ms"],
-            "order_index": trial["order_index"], "excluded": int(self.excluded)})
+            "order_index": trial["order_index"], "excluded": int(self.excluded),
+            "note": trial.get("note")})           # "normal block" for the 2-minute Normal blocks
 ```
 
 ```python
@@ -1312,11 +1328,12 @@ from python_app.study import TrialRunner, read_order
 
 def test_experiment_order_file_is_read_with_numbers(tmp_path):
     path = tmp_path / "P07.csv"
-    path.write_text("order_index,instructed,lighting,duration_ms,rest_ms\n"
-                    "1,Drinking,bright,10000,5000\n2,Normal,bright,10000,5000\n")
+    path.write_text("order_index,instructed,lighting,duration_ms,rest_ms,note\n"
+                    "1,Normal,bright,120000,5000,normal block\n2,Drinking,bright,10000,5000,\n")
     order = read_order(path)
-    assert order[0] == {"order_index": 1, "instructed": "Drinking", "lighting": "bright",
-                        "duration_ms": 10000, "rest_ms": 5000}
+    assert order[0]["note"] == "normal block"
+    assert order[1] == {"order_index": 2, "instructed": "Drinking", "lighting": "bright",
+                        "duration_ms": 10000, "rest_ms": 5000, "note": None}
 
 
 def test_experiment_trials_run_in_order_and_x_flags_the_current_one():
@@ -1333,14 +1350,29 @@ def test_experiment_trials_run_in_order_and_x_flags_the_current_one():
     assert runner.prompt(4000) is None                              # all done
     assert [(r["start_t_ms"], r["end_t_ms"], r["excluded"]) for r in runner.rows] == [
         (0, 1000, 0), (1600, 2600, 1)]
+
+
+def test_experiment_x_during_the_rest_flags_the_trial_just_shown():
+    order = [{"order_index": 1, "instructed": "Normal", "lighting": "dim",
+              "duration_ms": 1000, "rest_ms": 500}]
+    runner = TrialRunner("S0007", order)
+    runner.prompt(0)
+    assert runner.prompt(1200) == "Rest"
+    runner.exclude_current()                     # the operator saw it was not acted properly
+    assert runner.prompt(1600) is None
+    assert runner.rows[0]["excluded"] == 1
 ```
+
+A trial's row is saved when its rest ends, so the operator can still press **X** during the rest. Let the last rest finish before ending the trials.
 
 The worker calls `runner.prompt(frame.t_ms)` every frame, puts the text in the result for the window, and moves finished rows to the pipeline so they are saved with the next batch:
 
 ```python
-                text = self.trials.prompt(frame.t_ms) if self.trials else None
-                self.pipeline.rows["trials"].extend(self.trials.rows[self.saved:])
-                self.saved = len(self.trials.rows)
+                text = None
+                if self.trials:
+                    text = self.trials.prompt(frame.t_ms)
+                    self.pipeline.rows["trials"].extend(self.trials.rows[self.saved:])
+                    self.saved = len(self.trials.rows)
 ```
 
 > ☕ **In Java terms.** `csv.DictReader` gives each CSV row as a `Map<String, String>` (like OpenCSV or Jackson's CSV mapper), so every value arrives as text: convert with `int(...)`. `-(-a // b)` rounds a division **up** (Python's `//` rounds down, also for negatives, unlike Java's `/`). `self.rows[self.saved:]` is `rows.subList(saved, rows.size())`.
@@ -1350,11 +1382,12 @@ The worker calls `runner.prompt(frame.t_ms)` every frame, puts the text in the r
 ```text
 Build the trial prompts in python_app/study.py for EXPERIMENT and CONDITIONS as in Phase 3 Step 5 of
 docs/guide/vision-lead.md: read_order() for the CSV written by R, a TrialRunner giving each prompt
-with a countdown and a rest (durations from the file), trials rows, and key X setting excluded = 1
-on the current trial. Tests with given times and a small order file.
+with a countdown and a rest (durations from the file), trials rows saved when the rest ends, and key
+X setting excluded = 1 on the current trial (also during its rest). Tests with given times and a
+small order file.
 ```
 
-- [ ] Step 2 merged
+- [ ] Step 5 merged
 
 ### Phase 3 · Step 6 — Sleepiness ratings
 
@@ -1393,8 +1426,8 @@ from PySide6.QtWidgets import QInputDialog
 
 score, ok = QInputDialog.getInt(window, "Sleepiness", "KSS (1 = very alert, 9 = fighting sleep)",
                                 1, 1, 9)        # start value, lowest, highest
-if ok:
-    pipeline.rows["kss"].append(kss_row(session_id, last_t_ms, score))
+if ok:                       # queue() is safe from the window's thread (App lead P1 Step 8)
+    pipeline.queue("kss", kss_row(session_id, last_t_ms, score))
 
 reminder = QTimer(window)
 reminder.timeout.connect(lambda: window.banner.setText("Ask: how sleepy, 1 to 9? Then press K"))
@@ -1403,9 +1436,7 @@ reminder.start(params["timing"]["kss_every_ms"])
 
 > ☕ **In Java terms.** `kss_row` is the hand-written version of Bean Validation's `@Min(1) @Max(9) int score`; `raise ValueError(...)` is `throw new IllegalArgumentException(...)`. Python can chain comparisons: `1 <= score <= 9` means `1 <= score && score <= 9`. `QTimer` is a Swing `Timer`: it calls the function on the window's thread.
 
-- [ ] Step 3 merged (TEST-FATIGUE-STUDY-1)
-
----
+- [ ] Step 6 merged (TEST-FATIGUE-STUDY-1)
 
 ---
 

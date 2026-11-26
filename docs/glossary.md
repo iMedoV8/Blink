@@ -83,7 +83,9 @@ If a word in any Blink document is new to you, look it up here.
 | **Cluster bootstrap** | Estimating uncertainty by re-drawing whole **people** at random many times and recomputing. People, not trials, because one person's trials are related. |
 | **Poisson interval** | An exact interval for a rate of rare events, such as phone uses per hour. |
 | **Poisson regression with an offset** | A model for counts that compares **rates** (per valid hour), so long sessions aren't "worse" just for being long. |
-| **McNemar test** | Compares two methods on the **same** trials, looking only at the trials where they disagree. Used for H1. |
+| **Wilcoxon signed-rank test** | Takes one difference per person (here: false alarms with personal minus population values) and asks whether the differences are mostly below zero, using their signs and sizes, without assuming a bell curve. Used for H1 ([D-020](decisions.md)). |
+| **Nested leave-one-person-out** | Leave-one-person-out inside leave-one-person-out: the settings used on a tested person are chosen by a smaller leave-one-person-out over the others only, so that person never helps choose them. |
+| **Outside data** | Recordings from other research groups (DMD, UTA-RLDD). DMD is added to the training data; UTA-RLDD is a test on people filmed by someone else ([D-019](decisions.md)). |
 | **Repeated-measures correlation** | A correlation **within** each person: when *you* get sleepier, does *your* eye closure rise? Used for H2. |
 | **p-value** | Roughly: how surprising the result would be if there were no real effect. Below 0.05 is called significant. |
 | **Clopper–Pearson interval** | An exact confidence interval for a percentage, honest even with few tries. Used in Challenge Mode. |
