@@ -168,7 +168,7 @@ A session starts when the app opens and ends when it closes. Keyboard shortcuts:
 
 **Quarto.** `r/quarto/paper.qmd` (the paper) and `r/quarto/session_report.qmd` (one report per session).
 
-Look and feel (colours, fonts, how warnings look) are agreed with the team as still images before building, and written in `DESIGN.md` (rule in [RULES.md §8](../RULES.md#8-design)).
+Look and feel (colours, fonts, how warnings look) are agreed with the team as still images before building (rule in [RULES.md §8](../RULES.md#8-design)). The proposed look is in [DESIGN.md](../DESIGN.md); every screen, with its still image and how to build it, is in [design/README.md](../design/README.md). Proposed: Blink Live uses the full-camera layout with floating panels, Blink Lab a left navigation column ([OQ-24](00-open-questions.md)).
 
 ## 8. Privacy and safety by design
 

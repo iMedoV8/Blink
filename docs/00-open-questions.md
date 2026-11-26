@@ -7,6 +7,8 @@ Questions only the team can answer. Each has a **recommended answer first**. Whe
 | ID | Question | Recommendation | Status |
 |---|---|---|---|
 | OQ-12 | **The demo and study laptop.** The speed targets depend on it. | Choose one laptop for the study and the demo; measure FPS on it in the first week. `[TEAM TO FILL]` | Open |
+| OQ-24 | **The look of every screen.** Do we build Blink Live, Blink Lab and the reports exactly as drawn in [DESIGN.md](../DESIGN.md) and [design/README.md](../design/README.md)? | Agree it as the next free **D-** number: the "Sleep lab" look; Blink Live dark with the full-camera layout (C); Blink Lab light with a left navigation column (layout 2); square corners, no cards or shadows; the CRITICAL band fades at 0.8 Hz and never flashes. After that, a change to the look is a team decision with before-and-after stills. | Open |
+| OQ-25 | **Can the volunteer see the warnings?** The volunteer may see the Live window, warnings included, during the 15-minute boring drive. A warning could wake them and bias H2. | Record for each session whether the screen faced the volunteer (a `sessions` column, App lead), and report H2 with and without those sessions as an exploratory check; or turn the screen away during the drive. Decide before `prereg-v1.0`. | Open |
 
 ## Closed
 
