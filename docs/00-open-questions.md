@@ -8,10 +8,11 @@ Questions only the team can answer. Each has a **recommended answer first**. Whe
 |---|---|---|---|
 | OQ-03 | **Normal rows in the brief's export.** The brief's example table includes a `Normal` row with `Alert = OFF`; our `events` table only records risky episodes. | Add the **Normal intervals** (the gaps between risky events) to the export, so it matches the brief's example. | Open |
 | OQ-04 | **Timestamp format in the export.** The brief shows time of day (`08:15:32`); we store UTC. | Keep UTC in the database. Export `Timestamp` as local time `HH:MM:SS` (the brief's format) plus an extra `Timestamp_UTC` column. | Open |
-| OQ-08 | **The boring-drive video.** Where does the 15-minute motorway video come from? | Record our own from a passenger seat (no faces, no number plates in focus), or download a free stock driving video. Write the source in [study.md](study.md). | Open |
+| OQ-08 | **The boring-drive video.** Where does the 15-minute motorway video come from? | Download a free stock clip filmed from the driver's seat ([Pexels](https://www.pexels.com/license/), [Mixkit](https://mixkit.co/free-stock-video/car-driving/) or [Coverr](https://coverr.co/stock-video-footage/driving); check the clip's licence), or record our own from a passenger seat (no faces, no number plates in focus). Write the source in [study.md](study.md). | Open |
 | OQ-10 | **Who holds which role.** | Fill in the four roles in [team-plan.md](team-plan.md) at the first meeting. `[TEAM TO FILL]` | Open |
 | OQ-11 | **Language of participant materials.** | Use the language participants read best; translate the KSS wording carefully if needed. `[TEAM TO FILL]` | Open |
 | OQ-12 | **The demo and study laptop.** The speed targets depend on it. | Choose one laptop for the study and the demo; measure FPS on it in the first week. `[TEAM TO FILL]` | Open |
+| OQ-23 | **Outside driver datasets.** Do we use public datasets (UTA-RLDD, DMD, Open Images) on top of our own study? The list and their licences are in [design.md §11](design.md#11-ready-made-models-and-outside-datasets). | Proposed **D-019**: keep the vision models as they are and train and test the main model only on our own volunteers. Use UTA-RLDD (and DMD if its form is approved) as an **outside check**, written into [statistics.md](statistics.md) before `prereg-v1.0` or else labelled exploratory. Fine-tune YOLO on Open Images or Roboflow data only if the pilot shows it misses phones, cups or food. Downloads stay outside the repository. Decide before the tag. | Open |
 
 ## Closed
 

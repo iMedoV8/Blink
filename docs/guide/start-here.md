@@ -221,7 +221,7 @@ Rscript -e 'source("r/blinkstats/R/simulate.R"); s <- simulate_session(seed = 1)
 
 1. `git switch -c task/team-names-yourname`
 2. In [team-plan.md §1](../team-plan.md#1-roles), replace `[TEAM TO FILL]` next to your role with your name.
-3. Commit, push, open a pull request (§4); a teammate reviews and merges it.
+3. Commit, push, open a pull request (§4); when the checks are green, merge it yourself.
 
 - [ ] Accounts, tools, project, Python and R ready
 - [ ] `make check` and `make security` pass
@@ -231,7 +231,7 @@ Rscript -e 'source("r/blinkstats/R/simulate.R"); s <- simulate_session(seed = 1)
 
 ### 4.1 Git
 
-> 💡 **New ideas.** A **commit** is a saved snapshot with a message. A **branch** is a separate line of work; `main` is the shared, always-working version. A **pull request** asks to join your branch into `main`: the team sees the changes, the checks run, someone reviews, then it is merged. A **merge conflict** is when two people changed the same lines; you choose which to keep (§9).
+> 💡 **New ideas.** A **commit** is a saved snapshot with a message. A **branch** is a separate line of work; `main` is the shared, always-working version. A **pull request** asks to join your branch into `main`: the team sees the changes, the checks run, and when they are green it is merged (a teammate may review, but does not have to). A **merge conflict** is when two people changed the same lines; you choose which to keep (§9).
 
 | Command | What it does |
 |---|---|
@@ -355,7 +355,7 @@ test_that("ear of an open eye", expect_equal(eye_ear(10, 3), 0.3))
 
 ## 5. How every task is built
 
-The rule ([D-014](../decisions.md)): **a one-page spec before code, tests before code, a pull request and a review.**
+The rule ([D-014](../decisions.md), [D-018](../decisions.md)): **a one-page spec before code, tests before code, and a pull request that passes CI.** A review is optional.
 
 1. **Branch:** `git switch main && git pull && git switch -c task/vision-eye-openness`
 2. **Spec:** make `specs/NNN-short-name/spec.md` (`NNN` = next free number) from the template in `.specify/templates/overrides/spec-template.md`. Start from the step's **task description**; add how you will test it and which requirement names it covers. Unclear? Ask the team; never guess. (Spec-kit can draft the spec, plan and task list with an AI assistant; it is optional.)
@@ -363,8 +363,8 @@ The rule ([D-014](../decisions.md)): **a one-page spec before code, tests before
 4. **Code** until the test passes. Only what the step asks; nothing extra.
 5. **Gate:** `ruff format .` (lays out the Python), then `make check PY=.venv/bin/python && make security`
 6. **Pull request:** `git add`, `git commit`, `git push -u origin HEAD`, `gh pr create`. The template lists what to write (what changed, tests, requirement names, rules touched, speed numbers if relevant, what is not tested).
-7. **Review:** a teammate checks two things: does it follow the rules (§6), and does it do what the spec says, nothing more?
-8. **Merge:** checks green and approved → squash merge on GitHub; tick your checkbox.
+7. **Merge:** checks green → squash merge it yourself on GitHub; tick your checkbox.
+8. **Review (optional):** if you want a second pair of eyes, ask a teammate. They check two things: does it follow the rules (§6), and does it do what the spec says, nothing more? Nobody waits for a review.
 
 **When stuck:** re-read the step and its links; read the first line of the error that says "error" and search it with the package name; for a bug, first make one short command that shows it every time, then change one thing at a time; after an hour, ask in the team chat with what you tried.
 

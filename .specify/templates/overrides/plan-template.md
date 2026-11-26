@@ -60,7 +60,7 @@
 
 **Unit of analysis and uncertainty method**: [trial / event / participant; cluster bootstrap / mixed model / exact; or "N/A"]
 
-**Second review needed**: [yes or no; yes for the analysis plan or stored personal data]
+**Second look recommended**: [yes or no; yes for the analysis plan or stored personal data. Optional, never blocking (D-018)]
 
 ## Performance: targets touched
 

@@ -100,8 +100,8 @@ If a word in any Blink document is new to you, look it up here.
 | **Virtual environment (venv)** | A private box of Python packages for this project, in the `.venv` folder. |
 | **Package** | Code someone else wrote that you install and use (OpenCV, Shiny). Our own R package is `blinkstats`. |
 | **Git, commit** | Git keeps the history of every file; a commit is a saved snapshot with a message. |
-| **Branch** | A separate line of work, so your changes don't disturb others until reviewed. |
-| **Pull request (PR)** | A proposed change on GitHub that a teammate reviews before it joins the main code. |
+| **Branch** | A separate line of work, so your changes don't disturb others until they are merged. |
+| **Pull request (PR)** | A proposed change on GitHub; the checks run on it before it joins the main code. |
 | **Squash merge** | Joining a pull request into `main` as one tidy commit. |
 | **Tag** | A permanent name for one commit, such as `prereg-v1.0`. |
 | **Spec** | A one-page description of what a task must do and how it is tested, written before the code. |

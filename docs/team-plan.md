@@ -4,8 +4,6 @@ Who does what, in which order, how we work together, what could go wrong, and th
 
 ## 1. Roles
 
-| Role | Name | Owns |
-|---|---|---|
 Four technical roles ([D-015](decisions.md)). Nobody trains a model in Python: MediaPipe and YOLO come already trained; the one model Blink trains is the Model lead's, in R.
 
 | Role | Name | Owns | Guide |
@@ -83,8 +81,8 @@ gantt
 2. Write a **one-page spec** in `specs/NNN-short-name/spec.md` from the template in `.specify/templates/overrides/`: what it does, which requirement names, how it is tested. (By hand or with any tool; spec-kit is optional.)
 3. **Tests first**, see them fail; then the code until they pass.
 4. `make check` and `make security` pass on your laptop.
-5. Open a pull request (the template lists what to write). **Another team member reviews**: does it follow the rules, and does it do what the spec says, nothing more?
-6. CI green + approval → **squash merge**. Move the card to Done.
+5. Open a pull request (the template lists what to write).
+6. CI green → **squash merge it yourself**. Move the card to Done. A teammate's review is welcome but optional ([D-018](decisions.md)): ask for one when you want a second pair of eyes, for example on a hand-off or the analysis plan.
 
 **Weekly meeting (30 minutes),** run by the team lead, with the same agenda every time; short notes in `docs/meetings/YYYY-MM-DD.md`:
 
@@ -93,7 +91,7 @@ Blink weekly meeting — <date> — 30 minutes
 1. Board: what moved to Done, what is stuck (5 min)
 2. Each person: done / next / blocked (10 min)
 3. One open question from docs/00-open-questions.md: decide and record it (10 min)
-4. Who reviews which pull request this week (5 min)
+4. Anything someone wants a second look at (5 min)
 ```
 
 **Decisions:** proposed with a recommended answer, decided at the meeting, written in [decisions.md](decisions.md) with the next free number; the question then moves to "Closed" in [00-open-questions.md](00-open-questions.md) with "Closed by D-0NN".
@@ -138,7 +136,7 @@ check_session(): observations ______ trials ___ ratings ___
 | Eating and drinking are hard to see | High | Low accuracy for them | Report it honestly (CONDITIONS); it is an expected limit |
 | Someone is stuck or leaves | Medium | A part stops | Weekly meeting; pair up; the three-person plan in §1 |
 | Python and R compute features differently | Medium | Model wrong live | The shared-fixture test (TEST-STAT-MODELS-3) |
-| Real data committed to GitHub | Low | Privacy breach | Database git-ignored; secret scan; review |
+| Real data committed to GitHub | Low | Privacy breach | Database git-ignored; secret scan in CI |
 | Camera fails during the demo | Low | Demo breaks | Replay mode; screenshots |
 
 ## 7. The demo laptop
