@@ -56,6 +56,8 @@ tapply(sim$events$duration_ms / 1000, sim$events$behavior, median)   # median se
 
 You build the analyses and Blink Lab **before** real data exist, on `data/sim.sqlite` from the Model lead (their P2 Step 1; anyone can make it with `write_sim_db(simulate_study(10, seed = 1), "data/sim.sqlite")`).
 
+**Order in practice:** the simulated database arrives in week 3, so in **week 2 do Step 2 (design) first**, then Step 1.
+
 ### Phase 2 · Step 1 — The brief's analyses
 
 **Branch:** `task/analysis-brief` · **Builds:** ANALYSIS, BLACK-BOX · **Needs:** the Model lead's simulated database (their P2 Step 1) · **About:** 4 days
@@ -170,7 +172,7 @@ Tests on hand-made rows and simulated counts with a known answer.
 
 ✅ **Done when** every analysis returns the known counts, durations and rates.
 
-- [ ] Step 2 merged
+- [ ] Step 1 merged
 
 ### Phase 2 · Step 2 — Design first
 
@@ -321,7 +323,7 @@ computed in the app. A shiny::testServer test for the Live tab on a simulated da
 
 ✅ **Done when** the test passes and the Live tab updates within about a second of a new row; screenshots in the pull request.
 
-- [ ] Step 2 merged
+- [ ] Step 3 merged
 
 ### Phase 2 · Step 4 — The Analysis tab and the Black Box
 
@@ -397,7 +399,7 @@ test_that("DASHBOARD: the Analysis tab lists episodes and draws the Black Box", 
 
 ✅ **Done when** the tests pass and every brief analysis and the Black Box chart work on simulated data; screenshots in the pull request.
 
-- [ ] Step 3 merged
+- [ ] Step 4 merged
 
 ---
 
@@ -405,7 +407,7 @@ test_that("DASHBOARD: the Analysis tab lists episodes and draws the Black Box", 
 
 ### Phase 3 · Step 1 — Check the pilot sessions
 
-Two team members each do a full pilot session (the Vision lead sets up the camera) following [study.md §2 and §5](../study.md#2-the-session-35-minutes-seated-no-driving): set-up, 24 trials, a short drive with ratings. Your job is to prove the data are complete: check every table was filled, then run your analyses and the Model lead's set-up fit on the pilot data. Pilot data are not study data. A check to run after each session (and after every study session):
+Two team members each do a full pilot session (the Vision lead sets up the camera) following [study.md §2 and §5](../study.md#2-the-session-about-39-minutes-seated-no-driving): set-up, the two Normal blocks and 24 trials, a short drive with ratings. Your job is to prove the data are complete: check every table was filled, then run your analyses and the Model lead's set-up fit on the pilot data. Pilot data are not study data. A check to run after each session (and after every study session):
 
 ```r
 # r/blinkstats/R/checks.R
@@ -440,7 +442,7 @@ test_that("EXPERIMENT: check_session counts one session's rows", {
 check_session("data/blink.sqlite", "S20270301101500")
 ```
 
-For a 35-minute session expect about 21,000 observations, 24 trials and 4 ratings (at 0, 5, 10 and 15 minutes of the drive).
+For a 39-minute session expect about 23,000 observations, 26 `trials` rows (24 acted trials plus 2 Normal blocks, `note = "normal block"`) and 4 ratings (at 0, 5, 10 and 15 minutes of the drive).
 
 - [ ] Pilot done; checklist updated
 
@@ -470,17 +472,21 @@ Anyone can later check the plan came first: `git log -1 --format=%ci prereg-v1.0
 
 **Branch:** `task/analysis-fatigue` · **Builds:** FATIGUE-STUDY, CONDITIONS · **About:** 2–3 days
 
-**H2** asks whether eye closure rises with sleepiness **within each person**. For each sleepiness rating, take the share of frames with the eyes below that person's cut-off in the 5 minutes before it, then the repeated-measures correlation. **Conditions:** accuracy per lighting level, from the Model lead's trial predictions.
+**H2** asks whether eye closure rises with sleepiness **within each person**. For each sleepiness rating, take the share of frames with the eyes below that person's cut-off in the 5 minutes before it, then the repeated-measures correlation. **Count only the drive:** the 5 minutes before the first rating are the acted trials (including acted Drowsy with closed eyes), so frames before the drive starts (the end of the last trial) are left out, and the rating at the start of the drive has no frames and drops out. **Conditions:** accuracy per lighting level, from the Model lead's trial predictions.
 
 ```r
 # r/blinkstats/R/fatigue.R
-#' H2: eye closure (share of frames below the person's cut-off) in the minutes before each rating
-eye_closure_before <- function(obs, kss, threshold_by_session, minutes = 5) {
+#' H2: eye closure (share of frames below the person's cut-off) in the minutes before each rating,
+#' counting only the drive (frames after drive_start_by_session), never the acted trials before it
+eye_closure_before <- function(obs, kss, threshold_by_session, drive_start_by_session,
+                               minutes = 5) {
   kss$eye_closure <- vapply(seq_len(nrow(kss)), function(i) {
+    s <- kss$session_id[i]
     end <- kss$t_min[i] * 60000
-    e <- obs$ear_avg[obs$session_id == kss$session_id[i] &
-                       obs$t_ms > end - minutes * 60000 & obs$t_ms <= end]
-    mean(e < threshold_by_session[[kss$session_id[i]]], na.rm = TRUE)
+    start <- max(end - minutes * 60000, drive_start_by_session[[s]])
+    e <- obs$ear_avg[obs$session_id == s & obs$t_ms > start & obs$t_ms <= end]
+    if (all(is.na(e))) return(NA_real_)          # no drive frames yet (the first rating)
+    mean(e < threshold_by_session[[s]], na.rm = TRUE)
   }, numeric(1))
   kss
 }
@@ -492,24 +498,44 @@ test_that("FATIGUE-STUDY: eye closure is measured in the 5 minutes before each r
   obs <- data.frame(session_id = "S1", t_ms = seq(0, 600000, by = 1000),
                     ear_avg = c(rep(0.3, 301), rep(0.1, 300)))   # eyes closed after 5 minutes
   kss <- data.frame(session_id = "S1", t_min = c(5, 10), score = c(3, 7))
-  out <- eye_closure_before(obs, kss, c(S1 = 0.2))
+  out <- eye_closure_before(obs, kss, c(S1 = 0.2), c(S1 = 0))
   expect_equal(out$eye_closure, c(0, 1))
+})
+
+test_that("FATIGUE-STUDY: eye closure counts only the drive, never the acted trials before it", {
+  obs <- data.frame(session_id = "S1", t_ms = seq(0, 600000, by = 1000),
+                    ear_avg = c(rep(0.1, 121), rep(0.3, 180), rep(0.1, 300)))  # trials: eyes shut
+  kss <- data.frame(session_id = "S1", t_min = c(2, 5, 10), score = c(2, 3, 7))
+  out <- eye_closure_before(obs, kss, c(S1 = 0.2), c(S1 = 120000))   # the drive starts at 2 min
+  expect_equal(out$eye_closure, c(NA, 0, 1))         # the rating at the drive's start drops out
 })
 ```
 
 > 💡 **New idea: within-person correlation.** People with small eyes might always look "more closed" without being sleepier. Repeated-measures correlation asks the real question: when **this** person gets sleepier, does **their** eye closure rise?
 
-Run it on the study data, inside the results script (`setup_for()`, `obs`, `study` and `pred` come from the Model lead's scripts):
+> ⚠️ **Time is a hidden third variable.** Sleepiness ratings and eye closure may both rise just because the drive goes on (tired eyes, boredom), so `rmcorr` alone cannot say that sleepiness causes the eye closure. The pre-registered H2 is still `rmcorr`; the paper states this limit, and one **exploratory** mixed model adds the minute (`nlme`, which comes with R). If every person's rating rises exactly in step with time, the model cannot separate the two: say so rather than reading its numbers. ☕ Like two metrics that both climb with uptime: correlated, but uptime may drive both.
+
+Run it on the study data at the end of the Model lead's `make_results.R` (it defines `d`, `study`, `obs`, `pop` and `pred`; `setup_values()` is in their `setup_fit.R`):
 
 ```r
-thresholds <- sapply(study$session_id, function(s) setup_for(s)$ear_threshold)
-k <- eye_closure_before(obs, d$kss, thresholds)
+thresholds <- sapply(study$session_id,
+                     function(s) setup_values(d$calibrations, s, pop)$ear_threshold)
+drive_start <- sapply(study$session_id,                     # the drive starts after the last trial
+                      function(s) max(d$trials$end_t_ms[d$trials$session_id == s]))
+k <- eye_closure_before(obs, d$kss[d$kss$session_id %in% study$session_id, ], thresholds,
+                        drive_start)
+k <- k[!is.na(k$eye_closure), ]                             # report how many ratings dropped out
 k$participant_code <- factor(study$participant_code[match(k$session_id, study$session_id)])
 h2 <- rmcorr::rmcorr(participant = participant_code, measure1 = eye_closure, measure2 = score,
                      dataset = k)
 h2$r; h2$CI; h2$p
 
-by_light <- split(pred, pred$lighting)                      # add lighting from the trials table
+# Exploratory (D-020): sleepiness and eye closure can both rise just because time passes.
+# Does sleepiness still go with eye closure once the minute is in the model?
+h2_time <- nlme::lme(eye_closure ~ score + t_min, random = ~ 1 | participant_code, data = k)
+summary(h2_time)$tTable                                     # label it exploratory in the paper
+
+by_light <- split(pred, pred$lighting)                      # lighting comes from the trials table
 lapply(by_light, function(x) c(accuracy = mean(x$instructed == x$predicted),
                                cluster_boot_ci(x, function(y) mean(y$instructed == y$predicted))))
 ```
@@ -531,7 +557,7 @@ test_that("FATIGUE-STUDY: rmcorr finds a within-person rise hidden by people's d
 
 Also list where eating and drinking fail (which trials, which light), honestly.
 
-- [ ] Step 4 merged (TEST-FATIGUE-STUDY-2, TEST-CONDITIONS-1)
+- [ ] Step 1 merged (TEST-FATIGUE-STUDY-2, TEST-CONDITIONS-1)
 
 ---
 
@@ -598,7 +624,7 @@ test_that("CHALLENGE: the Results tab counts the professor's tries live", {
 
 Add the H1 and H2 results the same way once `make_results.R` saves them.
 
-- [ ] Step 1 merged
+- [ ] Step 2 merged
 
 ### Phase 6 · Step 3 — The paper
 
@@ -636,7 +662,7 @@ plot_reliability(res$reliability)
 ```
 ````
 
-Sections: introduction; methods (from [design.md](../design.md) and [statistics.md](../statistics.md)); results (one section per analysis and hypothesis); limitations, honestly (where it fails; [statistics.md §11](../statistics.md#11-limits-we-will-state)); conclusion. Render with:
+Sections: introduction; methods (from [design.md](../design.md) and [statistics.md](../statistics.md)); results (one section per analysis and hypothesis); limitations, honestly (where it fails; [statistics.md §12](../statistics.md#12-limits-we-will-state)); conclusion. Render with:
 
 ```bash
 quarto render r/quarto/paper.qmd
@@ -705,12 +731,12 @@ quarto render r/quarto/session_report.qmd -P session_id:S20270301101500 -P db:..
 
 **Branch:** `task/analysis-challenge` · **Builds:** CHALLENGE · **About:** 1 day
 
-> 💡 **New idea: Bayesian updating.** Start with a belief about the accuracy (a Beta curve: flat, or centred on our study's result). After x right out of n tries, Beta(a, b) becomes Beta(a + x, b + n − x). The curve narrows with every try, so the audience watches the evidence build up.
+> 💡 **New idea: Bayesian updating.** Start with a belief about the accuracy, a Beta curve. We start **flat**, Beta(1, 1): every accuracy is equally likely, so our own study gives the curve no head start ([D-020](../decisions.md)). After x right out of n tries, Beta(1, 1) becomes Beta(1 + x, 1 + n − x). The curve narrows with every try, so the audience watches the evidence build up.
 
 ```r
 # r/blinkstats/R/challenge.R
 #' Challenge Mode: accuracy with its exact interval and the Beta posterior
-challenge_score <- function(correct, prior_a = 1, prior_b = 1) {
+challenge_score <- function(correct, prior_a = 1, prior_b = 1) {   # flat prior (D-020): keep 1, 1
   x <- sum(correct); n <- length(correct)
   list(accuracy = x / n,
        exact_ci = stats::binom.test(x, n)$conf.int,                 # Clopper-Pearson
@@ -736,15 +762,17 @@ The curve for the dashboard: `curve(dbeta(x, s$posterior["a"], s$posterior["b"])
 
 ### Phase 7 · Step 2 — The demo script and rehearsals (with everyone)
 
-Turn [team-plan.md §8](../team-plan.md#8-the-demo-10-minutes) into a minute-by-minute script with a backup for each part, for example:
+Turn [team-plan.md §8](../team-plan.md#8-the-demo-10-minutes) into a minute-by-minute script with a backup for each part (the times and roles below are §8's):
 
 ```text
-Min  Who     What                                          If it fails
-0-1  Lead    The question and the one-line answer          -
-1-4  App     Live: set-up, then drink, phone, look away    Replay mode (App P7 Step 2)
-4-6  Stats   Accuracy with its interval, reliability       Screenshot in the slides
-6-8  All     Professor Challenge: 5 tries, curve narrows   Run it on replay
-8-10 Lead    Limits, then questions                        -
+Time        Who                What                                            If it fails
+0:00-0:45   Analysis           Hook: every decision was calculated in R        -
+0:45-1:45   App                Personal set-up: a volunteer's cut-off appears  Pre-recorded set-up
+1:45-3:45   Vision             Live: drink, phone, look away; one calm warning Replay mode (App P7 Step 2)
+3:45-4:45   Analysis           Black Box: pick the warning, see the evidence   Screenshot
+4:45-7:15   Model, Analysis    Accuracy, H1, reliability (Model); H2 (Analysis) The paper's figures
+7:15-9:15   All                Professor Challenge: the curve narrows          Run it on replay
+9:15-10:00  Analysis           The one-click report; our limits                PDF ready
 ```
 
 Rehearse the whole demo **twice** on the demo laptop with Wi-Fi off. Everyone practises the likely questions.

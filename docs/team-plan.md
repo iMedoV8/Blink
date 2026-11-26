@@ -10,7 +10,7 @@ Four technical roles ([D-015](decisions.md)). Nobody trains a model in Python: M
 |---|---|---|---|
 | **Vision lead** | `[TEAM TO FILL]` | Camera, face and hand points, objects, measurements, speed; then the study screens (personal set-up, trial prompts, sleepiness ratings) (`camera.py`, `measures.py`, `vision.py`, `bench.py`, `study.py`) | [vision-lead.md](guide/vision-lead.md) |
 | **App lead** | `[TEAM TO FILL]` | The live app: database, detector (applies R's model), events, warnings, window, worker thread, Challenge Mode, replay (`storage/db.py`, `detector.py`, `window.py`, `main.py`, `replay.py`) | [app-lead.md](guide/app-lead.md) |
-| **Model lead** | `[TEAM TO FILL]` | R: the ten features, personal set-up fit, the six-state model, `params_vN.json`, the simulated database, fair accuracy (leave-one-person-out), confidence check, H1 | [model-lead.md](guide/model-lead.md) |
+| **Model lead** | `[TEAM TO FILL]` | R: the ten features, personal set-up fit, the six-state model, `params_vN.json`, the simulated database, fair accuracy (leave-one-person-out), confidence check, H1; **the outside data** (DMD request, a Python batch measurement, the R mapping, the UTA-RLDD test; [D-019](decisions.md)) | [model-lead.md](guide/model-lead.md) |
 | **Analysis lead** | `[TEAM TO FILL]` | R: the brief's analyses, fatigue (H2), conditions, Challenge statistics; the Shiny dashboard, the session report and the paper's results | [analysis-lead.md](guide/analysis-lead.md) |
 
 **Shared jobs.** The non-coding work is everyone's; one person coordinates each so it does not fall through the cracks.
@@ -37,16 +37,16 @@ Whoever changes one tells the other person first.
 
 ## 2. Timeline (suggested, about 12 weeks part-time)
 
-There is no fixed deadline ([D-004](decisions.md)). Volunteers take part from week 7, once the app is frozen and the analysis plan is tagged; everything before that runs on simulated data.
+There is no fixed deadline ([D-004](decisions.md)). Volunteers take part from week 7, once the app is frozen and the analysis plan is tagged; everything before that runs on simulated data. **The tag also waits for DMD** ([D-019](decisions.md)): it must be approved, measured, mapped and tested first. The Model lead sends the DMD request in week 1, so the wait overlaps with the build; if access comes late, week 7 moves.
 
 | Week | Vision lead | App lead | Model lead | Analysis lead |
 |---|---|---|---|---|
-| 1 | Laptop set-up; speed spike | Laptop set-up; database writer | Laptop set-up; R practice | Laptop set-up; R practice |
+| 1 | Laptop set-up; speed spike | Laptop set-up; database writer | Laptop set-up; R practice; **send the DMD request** | Laptop set-up; R practice |
 | 2 | Camera, face points | Params loader, softmax | **`params_v0`** from simulated data | Design stills (`DESIGN.md`) |
 | 3 | Eyes, mouth, head angles | Window features, events | Simulated database | The brief's analyses on simulated data |
 | 4 | Hands, objects, `FrameFeatures` | Warnings, sound, window | Accuracy: leave-one-person-out, bootstrap | Brief analyses; Shiny Live tab |
 | 5 | Speed benchmark | Wiring, CSV export, smoke test | Personal set-up fit, `calibrate.R` | Shiny Analysis tab and Black Box |
-| 6 | Speed fixes; conditions; **study screens** | Review the study screens; pilot | Trial orders; CI-width simulation | Pilot check; analysis plan |
+| 6 | Speed fixes; conditions; **study screens** | Review the study screens; pilot | Trial orders; CI-width simulation; outside data (DMD, UTA-RLDD) | Pilot check; analysis plan |
 | 7 | Session rota | **Freeze the app**; session rota | **Tag `prereg-v1.0`** with the Analysis lead | Tag with the Model lead; session rota |
 | 8–9 | Session rota | Session rota | Session rota; `params_v1` | Session rota; H2 and conditions on the pilot data |
 | 10 | Demo laptop | Challenge Mode, replay mode | Accuracy, reliability, H1, results script | H2, conditions, Results tab |
@@ -138,6 +138,8 @@ check_session(): observations ______ trials ___ ratings ___
 | Python and R compute features differently | Medium | Model wrong live | The shared-fixture test (TEST-STAT-MODELS-3) |
 | Real data committed to GitHub | Low | Privacy breach | Database git-ignored; secret scan in CI |
 | Camera fails during the demo | Low | Demo breaks | Replay mode; screenshots |
+| DMD access is slow or never answered | Medium | The tag and the study wait, with no deadline (a risk the team accepted, [D-019](decisions.md)) | Send the request in week 1; ask again after two weeks; if refused, UTA-RLDD takes DMD's place (40 train, 20 test) |
+| DMD's car camera does not match our webcam | Medium | The model gets worse on our volunteers | The paper reports it either way; the main result is still tested only on our volunteers |
 
 ## 7. The demo laptop
 

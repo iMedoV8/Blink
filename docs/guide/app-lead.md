@@ -61,6 +61,8 @@ Goal: sit in front of the laptop, act out each behaviour, see a warning, and exp
 
 > 💡 **New idea: batches.** Writing 10 rows a second one by one is slow. Collect them in a list and write them together once a second with `executemany`, inside the worker thread (Step 8).
 
+> 💡 **New idea: a foreign key.** `sessions.participant_code` must name a row of `participants` (the database refuses anything else, so a typo like `P1` instead of `P01` cannot slip in). That is why `add_participant()` saves the code first.
+
 > 💡 **New idea: `?` placeholders.** Never paste values into SQL text. With `?`, SQLite inserts them safely, and Python's `None` becomes `NULL`. Table and column **names** cannot be `?`, so we check them against a fixed list first.
 
 ```python
@@ -76,6 +78,13 @@ EVENT_FIELDS = {"end_t_ms", "duration_ms", "peak_prob", "ear_min", "head_pose", 
 def utc_now() -> str:
     """Wall-clock time as ISO-8601 UTC text, e.g. 2027-03-01T10:00:00Z."""
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def add_participant(conn, participant_code: str) -> None:
+    """Save a volunteer's code (P01, P02, ...) once; a session can only name a saved code."""
+    conn.execute("INSERT OR IGNORE INTO participants (participant_code) VALUES (?)",
+                 (participant_code,))
+    conn.commit()
 
 
 def start_session(conn, session_id, session_type, participant_code=None, lighting=None,
@@ -132,13 +141,21 @@ def export_brief_csv(conn, path) -> int:
 # python_app/tests/test_storage.py
 import pytest
 
-from python_app.storage.db import (connect, end_session, export_brief_csv, init_db,
-                                   start_session, update_event, write_rows)
+from python_app.storage.db import (add_participant, connect, end_session, export_brief_csv,
+                                   init_db, start_session, update_event, write_rows)
 
 
 def fresh_db(tmp_path):
     """A new, empty database in a temporary folder that pytest deletes afterwards."""
     return connect(init_db(tmp_path / "test.sqlite"))
+
+
+def test_event_log_a_participant_code_is_saved_once_before_their_session(tmp_path):
+    conn = fresh_db(tmp_path)
+    add_participant(conn, "P01")
+    add_participant(conn, "P01")                    # a second session: nothing changes
+    start_session(conn, "S0001", "study", participant_code="P01")
+    assert conn.execute("SELECT COUNT(*) FROM participants").fetchone() == (1,)
 
 
 def test_event_log_1000_rows_in_one_batch_keep_their_nulls(tmp_path):
@@ -172,7 +189,7 @@ def test_event_log_brief_csv_has_an_empty_cell_for_missing_ear(tmp_path):
     assert lines[1] == "S0001,2027-03-01T10:00:00Z,Drowsy,,,0.9,ON"
 ```
 
-> ⚠️ Two open questions change the export: Normal rows ([OQ-03](../00-open-questions.md)) and the time format ([OQ-04](../00-open-questions.md)). Get the team's answer first, then change `export_brief_csv` and its test.
+> ⚠️ The team has decided two changes to the export ([D-022](../decisions.md)): Normal rows (the gaps between risky events, `Alert = OFF`) and the time (`Timestamp` as local `HH:MM:SS`, plus `Timestamp_UTC`). They change the `brief_export` view in `schema.sql` and this test: do them as their own task with its own spec, tests first.
 
 > ☕ **In Java terms.** `executemany` is `JdbcTemplate.batchUpdate`; `conn.commit()` ends the transaction, like the end of a `@Transactional` method. `tmp_path` is JUnit 5's `@TempDir`: pytest hands it to any test that names it as a parameter (a **fixture**, pytest's dependency injection). `pytest.raises(ValueError)` is `assertThrows(IllegalArgumentException.class, ...)`. `with open(...) as f:` is try-with-resources: the file closes even on an error. `**fields` collects named arguments into a dictionary, so `update_event(conn, id, alert_level="WARNING")` arrives as `{"alert_level": "WARNING"}`; Java has no named arguments, so you would pass a `Map`.
 
@@ -180,10 +197,10 @@ def test_event_log_brief_csv_has_an_empty_cell_for_missing_ear(tmp_path):
 
 ```text
 Extend python_app/storage/db.py for EVENT-LOG (TEST-EVENT-LOG-5) as in Phase 1 Step 1 of
-docs/guide/app-lead.md: start_session(), end_session() (ended_utc and valid_seconds), write_rows()
+docs/guide/app-lead.md: add_participant() (the code only, saved once), start_session(),
+end_session() (ended_utc and valid_seconds), write_rows()
 in batches with ? placeholders and an allowed-table check, update_event() with an allowed-column
-check, and export_brief_csv() following docs/design.md section 10 and the team's answers to OQ-03
-and OQ-04. None is stored as NULL, never 0. Tests use a temporary database.
+check, and export_brief_csv() following docs/design.md section 10 and D-022. None is stored as NULL, never 0. Tests use a temporary database.
 ```
 
 ✅ **Done when** tests pass, including 1,000 observation rows written in one batch with their NULLs kept.
@@ -303,9 +320,9 @@ files: missing, too large, invalid JSON, a missing key, wrong model shapes, a va
 
 ### Phase 1 · Step 3 — The ten features per second
 
-**Branch:** `task/app-window-features` · **Builds:** DROWSINESS, DISTRACTION, PHONE, EATING, DRINKING · **About:** 2 days
+**Branch:** `task/app-window-features` · **Builds:** DROWSINESS, DISTRACTION, PHONE, EATING, DRINKING · **Needs:** Vision P1 Step 1 · **About:** 2 days
 
-Every `timing.step_ms`, a `WindowFeatures` object looks at the last `timing.window_ms` of `FrameFeatures` and computes the ten features in [design.md §5](../design.md#5-detection-step-by-step), using the person's set-up values (or the population ones). Until the Vision lead's `FrameFeatures` is merged, copy its dataclass into your branch so your tests can build records.
+Every `timing.step_ms`, a `WindowFeatures` object looks at the last `timing.window_ms` of `FrameFeatures` and computes the ten features in [design.md §5](../design.md#5-detection-step-by-step), using the person's set-up values (or the population ones). It imports `FrameFeatures` and `OBJECT_GROUPS` from `python_app/vision.py`, which the Vision lead merges in their Phase 1 Step 1 (week 2); if it is not on `main` yet, ask them rather than writing your own copy.
 
 > 💡 **New idea: a z-score.** How far a value is from *your* normal, in units of *your* usual spread: (value − your mean) ÷ your SD. A yaw z of 3 means your head is turned three times further than you normally move.
 
@@ -639,7 +656,7 @@ def test_event_log_hidden_face_changes_nothing_and_stop_reports_the_open_event()
     assert tracker.stop() is True and tracker.open_since is None
 ```
 
-**One tracker per risky state**, so two can be open at once (distracted *and* on the phone). R's params give their settings, and `**` passes a dictionary as named arguments:
+**One tracker per risky state.** The six probabilities add up to 1, so two states can never both be above `enter_prob`; a second event can open only while the first is fading out, never "distracted *and* on the phone" at full strength ([D-020](../decisions.md)). R's params give their settings, and `**` passes a dictionary as named arguments:
 
 ```python
 trackers = {s: EventTracker(**params["events"]) for s in params["states"] if s != "Normal"}
@@ -767,7 +784,7 @@ from PySide6.QtWidgets import (QHBoxLayout, QLabel, QListWidget, QMainWindow, QP
                                QPushButton, QVBoxLayout, QWidget)
 
 DISCLAIMER = "Student prototype. Not a safety device. Never use while driving."
-KEYS = {"S": "session", "C": "setup", "T": "trials", "K": "kss", "X": "exclude", "M": "mute",
+KEYS = {"C": "setup", "T": "trials", "K": "kss", "X": "exclude", "M": "mute",
         **{str(i): f"challenge_{i}" for i in range(1, 7)}}     # design.md section 7
 
 
@@ -918,6 +935,7 @@ First the **pipeline**: everything from one `FrameFeatures` to "what to show and
 
 ```python
 # add to python_app/detector.py
+import threading
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta
 
@@ -957,19 +975,23 @@ class Pipeline:
         self.last_step_ms = self.last_obs_ms = self.prev_t_ms = None
         self.rows = {"observations": [], "events": [], "trials": [], "kss": [], "challenge": []}
         self.updates = []                   # (event_id, {column: value}) for closed events
+        self.lock = threading.Lock()        # the window's thread also queues rows (see queue())
 
     def step(self, f) -> StepResult:
         """One frame in. Returns what the window should show now."""
         if self.prev_t_ms is not None and f.visibility > 0:
             self.valid_ms += f.t_ms - self.prev_t_ms        # time with a visible face
         self.prev_t_ms = f.t_ms
-        self.window.add(f)
         timing, out = self.p["timing"], self.last
+        save = (self.last_obs_ms is None
+                or f.t_ms - self.last_obs_ms >= 1000 / timing["observation_hz"])
+        if save:
+            self.window.add(f)    # the model sees only the saved frames, exactly what R trains on
         if self.last_step_ms is None or f.t_ms - self.last_step_ms >= timing["step_ms"]:
             self.last_step_ms = f.t_ms
             out = self._model_step(f)
             self.last = replace(out, play_sound=False, opened=[])   # say each thing once
-        if self.last_obs_ms is None or f.t_ms - self.last_obs_ms >= 1000 / timing["observation_hz"]:
+        if save:
             self.last_obs_ms = f.t_ms
             self._queue_observation(f)
         return out
@@ -1070,15 +1092,23 @@ And **saving**: one observation row about 10 times a second, written in a batch 
             row[column] = None if self.last.probs is None else self.last.probs.get(state)
         self.rows["observations"].append(row)
 
+    def queue(self, table: str, row: dict) -> None:
+        """Queue one row from the window's thread (a sleepiness rating, a Challenge try)."""
+        with self.lock:
+            self.rows[table].append(row)
+
     def flush(self, conn) -> None:
         """Write everything queued since the last flush. The worker calls it once a second."""
-        for table, rows in self.rows.items():   # events are inserted before they are updated
+        with self.lock:                          # take what is queued now; new rows go to new lists
+            batches, self.rows = self.rows, {table: [] for table in self.rows}
+            updates, self.updates = self.updates, []
+        for table, rows in batches.items():      # events are inserted before they are updated
             write_rows(conn, table, rows)
-            rows.clear()
-        for event_id, fields in self.updates:
+        for event_id, fields in updates:
             update_event(conn, event_id, **fields)
-        self.updates.clear()
 ```
+
+> 💡 **Why the lock and the frame choice.** The window's thread adds sleepiness ratings and Challenge tries with `queue()`; the lock makes sure a row added while `flush` is writing goes into the next batch instead of being lost. And `WindowFeatures` gets only the frames that are saved (about `observation_hz` per second): the Model lead trains on exactly those rows, so the live features and the training features are computed from the same frames. (A maximum over 30 frames a second is larger than over 10; feeding every camera frame would quietly change `mar_max`, `hand_mouth_min` and the object scores.)
 
 > 💡 **New idea: a smoke test.** Push fake input through the **whole** chain (scripted `FrameFeatures` in, rows in a temporary database out) to check the pieces fit.
 
@@ -1154,7 +1184,8 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from python_app.camera import FpsCounter
 from python_app.detector import Pipeline, load_params
-from python_app.storage.db import DEFAULT_DB, connect, end_session, init_db, start_session
+from python_app.storage.db import (DEFAULT_DB, add_participant, connect, end_session, init_db,
+                                   start_session)
 from python_app.window import DISCLAIMER, BlinkWindow
 
 PARAMS_FILE = "models/params_v0.json"          # change to the newest version when it exists
@@ -1226,6 +1257,8 @@ def main() -> int:
     started = datetime.now(UTC)
     session_id = f"S{started:%Y%m%d%H%M%S}"
     conn = connect(DEFAULT_DB)
+    if args.participant:
+        add_participant(conn, args.participant)    # the session must name a saved code
     start_session(conn, session_id, args.session_type, args.participant, args.lighting,
                   args.camera_angle, params["params_version"])
     conn.close()
@@ -1251,7 +1284,8 @@ if __name__ == "__main__":
 ```text
 Wire Blink Live for MONITORING, CLASSIFY and EVENT-LOG (TEST-MONITORING-2) as in Phase 1 Step 8 of
 docs/guide/app-lead.md: the Pipeline in python_app/detector.py (WindowFeatures -> probabilities ->
-EventTracker -> AlertPolicy -> queued rows, flush once a second), the Worker QThread and main.py
+EventTracker -> AlertPolicy -> queued rows, flush once a second; WindowFeatures fed only the saved
+frames; queue() with a lock for rows from the window's thread), the Worker QThread and main.py
 loading params and starting window and worker; params_version saved on the session and every
 event. Smoke test: scripted FrameFeatures (eyes closed 3 s, then no face) into a temporary database
 give one Drowsy event, Unknown rows with NULL measurements, and a brief CSV with one row.
@@ -1346,7 +1380,7 @@ def test_challenge_row_maps_key_to_state():
     assert row["instructed"] == "Drinking" and row["predicted"] == "Drinking"
 ```
 
-In `on_action`, a `challenge_N` action appends `challenge_row(...)` to `pipeline.rows["challenge"]` and starts a new `ChallengeTry`; the worker calls `attempt.add(out.probs)` at every step.
+In `on_action`, a `challenge_N` action calls `pipeline.queue("challenge", challenge_row(...))` and starts a new `ChallengeTry`; the worker calls `attempt.add(out.probs)` at every step.
 
 - [ ] Step 1 merged
 

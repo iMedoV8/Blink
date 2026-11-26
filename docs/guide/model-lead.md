@@ -243,6 +243,7 @@ trials:
   reps: 2
   duration_ms: 10000
   rest_ms: 5000
+  normal_block_ms: 120000   # the 2-minute "just watch the road" block before each light (D-021)
 ```
 
 (`trials` is read by the order script in Phase 3; `make_params_v0.R` copies only `alerts`, `timing` and `head_pose_z`.)
@@ -486,18 +487,23 @@ lopo_predict <- function(windows, states, feature_names, trainer = train_model) 
 }
 
 #' One answer per trial: the highest mean probability, ignoring the first half second.
-#' Unknown when fewer than half the trial's windows had a visible face.
+#' Unknown (and NA probabilities) when fewer than half the trial's windows had a visible face.
+#' Also returns each state's mean probability over the trial (for the confidence check).
 trial_predictions <- function(window_probs, trials, states, step_ms, skip_ms = 500) {
-  pred <- vapply(seq_len(nrow(trials)), function(i) {
+  rows <- lapply(seq_len(nrow(trials)), function(i) {
     tr <- trials[i, ]
     w <- window_probs[window_probs$session_id == tr$session_id &
                         window_probs$t_end_ms > tr$start_t_ms + skip_ms &
                         window_probs$t_end_ms <= tr$end_t_ms, states, drop = FALSE]
     expected <- (tr$end_t_ms - tr$start_t_ms - skip_ms) / step_ms
-    if (nrow(w) < expected / 2) return("Unknown")
-    states[which.max(colMeans(w))]
-  }, character(1))
-  data.frame(trials[c("trial_id", "session_id", "instructed")], predicted = pred)
+    if (nrow(w) < expected / 2) {
+      m <- stats::setNames(rep(NA_real_, length(states)), states)
+      return(data.frame(as.list(m), predicted = "Unknown", check.names = FALSE))
+    }
+    m <- colMeans(w)
+    data.frame(as.list(m), predicted = states[which.max(m)], check.names = FALSE)
+  })
+  cbind(trials[c("trial_id", "session_id", "instructed")], do.call(rbind, rows))
 }
 
 #' Confusion matrix, accuracy, and precision / recall / F1 per state (Unknown counts as wrong)
@@ -558,7 +564,9 @@ test_that("ACCURACY: trial prediction uses the highest mean probability", {
                    Normal = 0.3, Drowsy = 0.7)
   trials <- data.frame(trial_id = "T1", session_id = "S1", instructed = "Drowsy",
                        start_t_ms = 0, end_t_ms = 10000)
-  expect_equal(trial_predictions(wp, trials, c("Normal", "Drowsy"), 500)$predicted, "Drowsy")
+  p <- trial_predictions(wp, trials, c("Normal", "Drowsy"), 500)
+  expect_equal(p$predicted, "Drowsy")
+  expect_equal(p$Drowsy, 0.7)                         # the trial's mean probability
   expect_equal(trial_predictions(wp[1:3, ], trials, c("Normal", "Drowsy"), 500)$predicted,
                "Unknown")
 })
@@ -579,7 +587,7 @@ test_that("ACCURACY: the cluster bootstrap covers close to 95% (slow)", {
 
 Run the slow test now and then (it takes a few minutes): `BLINK_SLOW_TESTS=1 make check-r`.
 
-> ⚠️ **An honest limit.** With only about 10 people, the percentile cluster bootstrap covers **less than 95%**: when this guide was tested, 200 simulated studies gave about 88%. Print `mean(covered)` and write the number you get into [statistics.md §11](../statistics.md#11-limits-we-will-state) ("our 95% intervals are probably a little too narrow"). Never quietly tune the test until it passes.
+> ⚠️ **An honest limit.** With only about 10 people, the percentile cluster bootstrap covers **less than 95%**: when this guide was tested, 200 simulated studies gave about 88%. Print `mean(covered)` and write the number you get into [statistics.md §12](../statistics.md#12-limits-we-will-state) ("our 95% intervals are probably a little too narrow"). Never quietly tune the test until it passes.
 
 > ☕ **In Java terms.** `trainer = train_model` passes a function as an argument (like a `BiFunction` parameter), so the test can pass a spy instead. `seen[[...]] <<- ...` changes a variable **outside** the function (R normally copies; `<<-` reaches out, like a lambda writing into an `AtomicReference` it captured). `replicate(B, {...})` runs a block B times and collects the results, like `IntStream.range(0, B).mapToDouble(i -> ...)`.
 
@@ -587,13 +595,14 @@ Run the slow test now and then (it takes a few minutes): `BLINK_SLOW_TESTS=1 mak
 
 ```text
 Build lopo_predict(), trial_predictions() (highest mean probability over the trial window,
-ignoring its first 0.5 s; Unknown under half the expected windows), accuracy_table() and
+ignoring its first 0.5 s; Unknown under half the expected windows; each state's mean probability
+returned too), accuracy_table() and
 cluster_boot_ci() in r/blinkstats/R/accuracy.R for ACCURACY and EXPERIMENT (TEST-ACCURACY-1 to -3),
 per docs/statistics.md section 5. Tests: metrics on a hand-made confusion matrix; LOPO never trains
 on the tested person; bootstrap coverage about 95% in simulation (slow, BLINK_SLOW_TESTS=1).
 ```
 
-- [ ] Step 3 merged
+- [ ] Step 2 merged
 
 ---
 
@@ -624,6 +633,14 @@ fit_setup <- function(setup_obs) {
   apart <- (e$ear_open_mu - e$closed_mu) > 2 * max(e$ear_open_sd, e$closed_sd)
   if (enough_closed && apart) out$quality <- "accepted"
   out
+}
+
+#' This session's accepted set-up values, or the population values when it has none.
+#' Used by make_params_v1.R, make_results.R and H2, so all three use the same values.
+setup_values <- function(calibrations, session_id, pop) {
+  row <- calibrations[calibrations$session_id == session_id &
+                        calibrations$quality == "accepted", ]
+  if (nrow(row) == 0) pop else as.list(row[nrow(row), names(pop)])
 }
 ```
 
@@ -682,6 +699,15 @@ test_that("CALIBRATION: too few closed frames is insufficient", {
   expect_equal(fit_setup(fake_setup(n_closed = 3))$quality, "insufficient")
 })
 
+test_that("CALIBRATION: a session uses its accepted set-up, otherwise the population values", {
+  pop <- list(ear_threshold = 0.2, ear_open_mu = 0.3)
+  cal <- data.frame(session_id = c("S1", "S2"), quality = c("accepted", "insufficient"),
+                    ear_threshold = c(0.15, 0.1), ear_open_mu = c(0.28, 0.25))
+  expect_equal(setup_values(cal, "S1", pop), list(ear_threshold = 0.15, ear_open_mu = 0.28))
+  expect_equal(setup_values(cal, "S2", pop), pop)      # insufficient: population values
+  expect_equal(setup_values(cal, "S3", pop), pop)      # no set-up at all
+})
+
 test_that("CALIBRATION: calibrate.R exits 0, 2 and 1 as promised", {
   root <- normalizePath("../../../..")
   skip_if_not(file.exists(file.path(root, "r/blinkstats/inst/scripts/calibrate.R")))
@@ -716,7 +742,7 @@ test_that("CALIBRATION: calibrate.R exits 0, 2 and 1 as promised", {
 
 ```text
 Build fit_setup() (eye-openness mixture, head-pose mean and SD, quality rule of docs/statistics.md
-section 3) and inst/scripts/calibrate.R (docs/design.md section 6) in r/blinkstats for CALIBRATION
+section 3), setup_values() (a session's accepted set-up, else population) and inst/scripts/calibrate.R (docs/design.md section 6) in r/blinkstats for CALIBRATION
 (TEST-CALIBRATION-1 to -3) as in Phase 3 Step 1 of docs/guide/model-lead.md. Tests: recovers
 known open/closed values within 10% with the cut-off between them; too few closed frames gives
 insufficient; the script exits 0, 2 and 1 as promised on a temporary database.
@@ -728,23 +754,29 @@ insufficient; the script exits 0, 2 and 1 as promised on a temporary database.
 
 **Branch:** `task/stats-trial-orders` · **Builds:** EXPERIMENT · **About:** half a day
 
-> 💡 **New idea: randomising the order.** If everyone did "drink" right after "eat", practice or tiredness could be mistaken for a behaviour effect. A random order per person spreads such effects out. Half the volunteers start in dim light, half in bright light (counterbalancing).
+> 💡 **New idea: randomising the order.** If everyone did "drink" right after "eat", practice or tiredness could be mistaken for a behaviour effect. A random order per person spreads such effects out. Half the volunteers start in dim light, half in bright light (counterbalancing, [D-021](../decisions.md)).
+
+> 💡 **New idea: the Normal block.** H1 counts false alarms per hour of Normal time, so we need enough Normal time. Each lighting block starts with a 2-minute "just watch the road" block. It is saved as a `trials` row with `instructed = "Normal"` and `note = "normal block"`: it counts as Normal time for false alarms and gives Normal training windows, but it is **not** one of the 24 acted trials scored for accuracy.
 
 ```r
 # r/blinkstats/R/orders.R
-#' One participant's 24 trials: each behaviour `reps` times per light, random within each block
+#' One participant's order: in each light, a 2-minute Normal block, then each behaviour
+#' `reps` times in random order. Odd numbers start in bright light, even numbers in dim light.
 make_order <- function(participant_number, settings, seed) {
   set.seed(seed)
   tr <- settings$trials
   block <- function(light) {
-    data.frame(instructed = sample(rep(BLINK_STATES, each = tr$reps)), lighting = light)
+    acted <- data.frame(instructed = sample(rep(BLINK_STATES, each = tr$reps)), lighting = light,
+                        duration_ms = tr$duration_ms, note = NA_character_)
+    normal <- data.frame(instructed = "Normal", lighting = light,
+                         duration_ms = tr$normal_block_ms, note = "normal block")
+    rbind(normal, acted)
   }
   lights <- if (participant_number %% 2 == 1) c("bright", "dim") else c("dim", "bright")
   d <- rbind(block(lights[1]), block(lights[2]))
   d$order_index <- seq_len(nrow(d))
-  d$duration_ms <- tr$duration_ms
   d$rest_ms <- tr$rest_ms
-  d[c("order_index", "instructed", "lighting", "duration_ms", "rest_ms")]
+  d[c("order_index", "instructed", "lighting", "duration_ms", "rest_ms", "note")]
 }
 ```
 
@@ -757,20 +789,25 @@ dir.create("data/orders", recursive = TRUE, showWarnings = FALSE)
 for (i in 1:14) {                                    # a few spare codes beyond 12
   code <- sprintf("P%02d", i)
   utils::write.csv(make_order(i, settings, seed = 1000 + i),
-                   file.path("data/orders", paste0(code, ".csv")), row.names = FALSE)
+                   file.path("data/orders", paste0(code, ".csv")), row.names = FALSE,
+                   na = "")                          # an empty note, not the text "NA"
 }
 cat("wrote data/orders/P01.csv ... P14.csv\n")
 ```
 
 ```r
 # r/blinkstats/tests/testthat/test-orders.R
-settings <- list(trials = list(reps = 2, duration_ms = 10000, rest_ms = 5000))
+settings <- list(trials = list(reps = 2, duration_ms = 10000, rest_ms = 5000,
+                               normal_block_ms = 120000))
 
-test_that("EXPERIMENT: each behaviour twice per light, random within blocks, reproducible", {
+test_that("EXPERIMENT: a Normal block opens each light; behaviours twice per light; reproducible", {
   a <- make_order(1, settings, seed = 1001)
-  expect_equal(nrow(a), 24)
-  expect_true(all(table(a$instructed, a$lighting) == 2))
-  expect_equal(a$lighting[1:12], rep("bright", 12))   # odd numbers start in bright light
+  expect_equal(nrow(a), 26)                           # 24 acted trials + 2 Normal blocks
+  acted <- a[is.na(a$note), ]
+  expect_true(all(table(acted$instructed, acted$lighting) == 2))
+  expect_equal(a$note[c(1, 14)], c("normal block", "normal block"))
+  expect_equal(a$duration_ms[c(1, 14)], c(120000, 120000))
+  expect_equal(a$lighting[1:13], rep("bright", 13))   # odd numbers start in bright light
   expect_equal(make_order(2, settings, seed = 1002)$lighting[1], "dim")
   expect_identical(a, make_order(1, settings, seed = 1001))
 })
@@ -813,9 +850,28 @@ test_that("SIMULATOR: more people give a narrower interval", {
 })
 ```
 
-Run `ci_width_by_n()` and write the table into [statistics.md §9](../statistics.md#9-simulator-and-sample-size-simulator) (it replaces `[TO FILL ...]`). When Phase 2 Step 3 works on simulated studies, you can replace the inner `width()` with the real pipeline.
+Run `ci_width_by_n()` and write the table into [statistics.md §9](../statistics.md#9-simulator-and-sample-size-simulator) (it replaces `[TO FILL ...]`). When Phase 2 Step 2 works on simulated studies, you can replace the inner `width()` with the real pipeline.
 
 - [ ] Step 3 merged; table in statistics.md
+
+### Phase 3 · Step 4 — Outside data: DMD for training, UTA-RLDD as the outside test
+
+**Branch:** `task/model-outside-data` · **Builds:** STAT-MODELS, EXPERIMENT · **About:** 1–2 weeks, mostly waiting and processing · Decision: [D-019](../decisions.md)
+
+The main model trains on our volunteers **plus DMD**, and UTA-RLDD is the planned outside test ([statistics.md §4 and §11](../statistics.md#11-the-outside-test-uta-rldd)). **The `prereg-v1.0` tag waits for this step.** You do all of it (D-019).
+
+> 💡 **New idea: outside data.** Recordings made by another research group, of other people, in other places. Adding DMD gives more examples of the rare states (phone, drinking). UTA-RLDD is never trained on: it is a test on people filmed by someone else, with real tiredness. ☕ Like a public test fixture another team recorded: you may use it, not republish it.
+
+1. **This week: request access.** Fill in DMD's download form ([dmd.vicomtech.org](https://dmd.vicomtech.org/)) and read UTA-RLDD's download page ([UTA-RLDD](https://sites.google.com/view/utarldd/home)). Read each licence before downloading (DMD: CC BY-NC-ND 4.0; UTA-RLDD: licence not stated, cite the paper). Write the request date in the pull request. **If Vicomtech refuses:** UTA-RLDD's people are split 40 train / 20 outside test instead (step 5).
+2. **Keep everything outside the repository.** Download to a folder outside the project (for example `~/blink-outside/`). The rows measured from the videos stay there too: never in `data/`, never committed.
+3. **Measure with the same Python code** (D-002: Python measures). A batch script `python_app/outside_measure.py` reads a video file, runs the Vision lead's `Vision` on each frame **sampled at `timing.observation_hz`** (10 per second), and writes one CSV row per frame with the `FrameFeatures` fields plus `participant_code` (`DMD-01`, `UTA-01`…) and `video_id`. DMD: only the RGB face-camera clips of the classes below. It needs a test on a short generated video (never a real one in the repository).
+4. **Map the labels in R** (`r/blinkstats/R/outside.R`, `read_outside(path, source)`): DMD safe driving → Normal, texting or phone call → Using Phone, drinking → Drinking, its drowsiness labels (eyes closed, yawning) → Drowsy; every other class is dropped. UTA-RLDD alert → Normal, drowsy → Drowsy; low vigilance is dropped. **Check this against the real label lists after downloading**; if a class does not exist or means something else, stop and tell the team. Test the mapping on hand-made rows.
+5. **The fallback split, only if DMD is refused:** `r/blinkstats/inst/scripts/split_outside.R` splits UTA-RLDD's people at random, with a fixed seed, into 40 for training and 20 for the outside test, and writes the list to `models/outside_split.csv` (codes only, no video). Run it once, before the tag, and never again.
+6. **Outside people have no set-up**, so their windows always use the population values (refit in each fold, Phase 6).
+
+✅ Done when: the outside rows load with `read_outside()`, the label counts per state are printed for the pull request, and the Phase 6 scripts run on simulated data with a small fake outside set.
+
+- [ ] Step 4 merged (TEST-ACCURACY-5); DMD request sent on: ______
 
 ---
 
@@ -823,7 +879,7 @@ Run `ci_width_by_n()` and write the table into [statistics.md §9](../statistics
 
 ### Phase 4 · Step 1 — Tag `prereg-v1.0` (with the Analysis lead)
 
-Fill in the open parts of [statistics.md](../statistics.md), write and test the analysis code for §5–7 on simulated data, merge, and tag `prereg-v1.0` **before the first volunteer** ([Analysis guide, Phase 4](analysis-lead.md#phase-4--freeze-the-analysis-plan)). Nothing may be left to fill (this must print nothing):
+Fill in the open parts of [statistics.md](../statistics.md), write and test the analysis code for §5–7 and §11 on simulated data, finish Phase 3 Step 4 (the outside data: the tag waits for DMD, [D-019](../decisions.md)), merge, and tag `prereg-v1.0` **before the first volunteer** ([Analysis guide, Phase 4](analysis-lead.md#phase-4--freeze-the-analysis-plan)). Nothing may be left to fill (this must print nothing):
 
 ```bash
 grep -n "TO FILL" docs/statistics.md
@@ -841,7 +897,11 @@ grep -n "TO FILL" docs/statistics.md
 
 **Branch:** `task/stats-params-v1` · **Builds:** STAT-MODELS · **About:** 2 days
 
-On the study data (flagged trials excluded): fit everyone's set-up values and the population values; compute and label the windows; pick the event settings (small grid, best event F1 from LOPO predictions, at most one false event per Normal hour; [statistics.md §4](../statistics.md#4-the-six-state-model-stat-models)); train the model on everyone; export `models/params_v1.json` with `"calibrated": true`.
+On the study data (flagged trials excluded) plus the outside training rows (Phase 3 Step 4): run leave-one-person-out where **everything learned from people is refit in each fold without the tested person** (the population values, the fill values, the model), and choose the event settings by **nested** leave-one-person-out (small grid, best event F1, at most one false event per Normal hour; [statistics.md §4–5](../statistics.md#4-the-six-state-model-stat-models), [D-020](../decisions.md)). Then train the deployed model on everyone and export `models/params_v1.json` with `"calibrated": true`.
+
+> 💡 **New idea: refitting inside each fold.** Leave-one-person-out is only fair if *nothing* the model uses was learned from the tested person. The population values are an average over people's set-ups, so they must be recomputed without that person in every fold; the same for the fill values and the event settings. ☕ Like a test fixture that must be rebuilt for every test: reusing one built from all the data lets the answer leak in.
+
+> 💡 **New idea: nested leave-one-person-out.** To choose the event settings fairly, each tested person gets settings chosen **only from the others**: inside the outer fold, run a smaller leave-one-person-out on the remaining people and pick the best settings there. That is about 12 × 11 small model fits, a short loop.
 
 First three helpers. `events_from_probs` is **the same rule** as the App lead's `EventTracker`; `label_windows` labels windows from the trials (rest periods between trials are Normal):
 
@@ -890,7 +950,8 @@ label_windows <- function(windows, trials, skip_ms = 500) {
   windows[!is.na(windows$state), ]
 }
 
-#' Event-level F1 and false events per Normal hour for one choice of event settings
+#' Event-level F1, recall and false events per Normal hour for one choice of event settings.
+#' Normal time = the Normal blocks and Normal trials (statistics.md section 5); rests are left out.
 event_scores <- function(window_probs, trials, states, enter_prob, exit_prob, min_event_ms) {
   overlaps <- function(start, end, b) any(start < b$end_t_ms & end > b$start_t_ms)
   hits <- function(a, b) sum(vapply(seq_len(nrow(a)), function(i)
@@ -910,10 +971,82 @@ event_scores <- function(window_probs, trials, states, enter_prob, exit_prob, mi
   }
   normal_hours <- sum((ok$end_t_ms - ok$start_t_ms)[ok$instructed == "Normal"]) / 3.6e6
   precision <- tp / n_pred; recall <- found / n_true
-  c(f1 = 2 * precision * recall / (precision + recall),
+  c(f1 = 2 * precision * recall / (precision + recall), recall = recall,
     false_per_normal_hour = false_normal / normal_hours)
 }
 ```
+
+Then the fold helpers. `build(train, test)` is a function **you** pass in: it gets two lists of participant codes and returns the windows, with every value fitted on `train` only. Passing it as an argument lets the test check that the tested person never reaches it.
+
+```r
+# r/blinkstats/R/folds.R
+# Fair testing with refitting (statistics.md sections 4 and 5).
+
+#' Leave-one-person-out where EVERYTHING learned from people is refit without the tested
+#' person. build(train, test) gets two vectors of participant codes and returns
+#' list(train = windows, test = windows): it fits the population and fill values on `train`
+#' only, and adds the outside rows (DMD) to the training windows.
+lopo_refit <- function(people, build, states, feature_names, trainer = train_model) {
+  do.call(rbind, lapply(people, function(p) {
+    fold <- build(setdiff(people, p), p)
+    model <- trainer(fold$train, states, feature_names)
+    cbind(fold$test[c("participant_code", "session_id", "t_end_ms", "state")],
+          predict_probs(model, fold$test))
+  }))
+}
+
+#' The event settings with the best event F1, with at most `max_false` false events per Normal hour
+choose_events <- function(window_probs, trials, states, grid, max_false = 1) {
+  scores <- t(mapply(function(e, x, m) event_scores(window_probs, trials, states, e, x, m),
+                     grid$enter_prob, grid$exit_prob, grid$min_event_ms))
+  allowed <- which(scores[, "false_per_normal_hour"] <= max_false)
+  if (length(allowed) == 0) allowed <- which.min(scores[, "false_per_normal_hour"])
+  as.list(grid[allowed[which.max(scores[allowed, "f1"])], ])
+}
+
+#' Nested LOPO: for each tested person, an inner LOPO over the others chooses the event
+#' settings, so the tested person never helps choose them.
+nested_events <- function(people, build, trials, states, feature_names, grid,
+                          trainer = train_model) {
+  stats::setNames(lapply(people, function(p) {
+    inner <- lopo_refit(setdiff(people, p), build, states, feature_names, trainer)
+    choose_events(inner, trials, states, grid)
+  }), people)
+}
+```
+
+```r
+# r/blinkstats/tests/testthat/test-folds.R
+test_that("ACCURACY: refit LOPO never lets the tested person into any fitted value", {
+  people <- c("P1", "P2", "P3", "P4")
+  seen <- list()
+  build <- function(train, test) {                    # a spy: records who each fit saw
+    seen[[length(seen) + 1]] <<- list(train = train, test = test)
+    mk <- function(ps) data.frame(participant_code = rep(ps, each = 5),
+                                  session_id = rep(ps, each = 5),
+                                  t_end_ms = rep(1:5, length(ps)) * 500, state = "Normal", a = 0)
+    list(train = mk(train), test = mk(test))
+  }
+  local_mocked_bindings(
+    predict_probs = function(model, test) data.frame(Normal = rep(1, nrow(test))),
+    event_scores = function(...) c(f1 = 0.5, recall = 0.5, false_per_normal_hour = 0))
+  stub <- function(train, states, feature_names) list()
+  out <- lopo_refit(people, build, "Normal", "a", trainer = stub)
+  expect_equal(nrow(out), 20)
+  for (s in seen) expect_false(s$test %in% s$train)
+
+  seen <- list()                                      # nested: the outer person is in no inner fold
+  grid <- data.frame(enter_prob = 0.6, exit_prob = 0.4, min_event_ms = 1000)
+  ev <- nested_events(people, build, NULL, "Normal", "a", grid, trainer = stub)
+  expect_equal(names(ev), people)
+  expect_length(seen, 4 * 3)
+  for (k in 1:4) for (s in seen[(k - 1) * 3 + 1:3]) {
+    expect_false(people[k] %in% c(s$train, s$test))
+  }
+})
+```
+
+> ☕ **In Java terms.** `build` is a strategy object (a `BiFunction<List<String>, List<String>, Fold>`) the script injects; the test injects a spy, like a Mockito `ArgumentCaptor`. `local_mocked_bindings()` swaps a package function for the length of one test, like `@MockBean`.
 
 ```r
 # r/blinkstats/tests/testthat/test-events.R
@@ -947,36 +1080,65 @@ d <- load_blink("data/blink.sqlite")
 study <- d$sessions[d$sessions$session_type == "study", ]
 obs <- d$observations[d$observations$session_id %in% study$session_id, ]
 trials <- d$trials[d$trials$session_id %in% study$session_id, ]
+code_of <- function(session) study$participant_code[match(session, study$session_id)]
+obs$participant_code <- code_of(obs$session_id)
+trials$participant_code <- code_of(trials$session_id)
+outside <- read_outside("~/blink-outside/dmd_rows.csv", "DMD")   # Phase 3 Step 4; never in Git
 
-setup_rows <- obs[!is.na(obs$setup_step), ]
-pop <- population_values(setup_rows$ear_avg, setup_rows[setup_rows$setup_step == "forward", ])
-fill <- list(hand_mouth_min = unname(stats::quantile(obs$hand_mouth_d, 0.95, na.rm = TRUE)),
-             hand_ear_min = unname(stats::quantile(obs$hand_ear_d, 0.95, na.rm = TRUE)))
-setup_for <- function(session) {                     # this session's accepted set-up, or population
-  row <- d$calibrations[d$calibrations$session_id == session & d$calibrations$quality == "accepted", ]
-  if (nrow(row) == 0) pop else as.list(row[nrow(row), names(pop)])
+#' Population and fill values, fitted on `fit_people` only
+fitted_values <- function(fit_people) {
+  fit <- obs[obs$participant_code %in% fit_people, ]
+  setup_rows <- fit[!is.na(fit$setup_step), ]
+  list(pop = population_values(setup_rows$ear_avg, setup_rows[setup_rows$setup_step == "forward", ]),
+       fill = list(hand_mouth_min = unname(stats::quantile(fit$hand_mouth_d, 0.95, na.rm = TRUE)),
+                   hand_ear_min = unname(stats::quantile(fit$hand_ear_d, 0.95, na.rm = TRUE))))
 }
 
-windows <- do.call(rbind, lapply(split(obs, obs$session_id), function(s)
-  window_features(s[is.na(s$setup_step), ], setup_for(s$session_id[1]), fill, settings$timing)))
-windows <- label_windows(windows, trials)
-windows$participant_code <- study$participant_code[match(windows$session_id, study$session_id)]
-lopo <- lopo_predict(windows, BLINK_STATES, FEATURE_NAMES)        # for choosing event settings
-saveRDS(lopo, "data/lopo_windows.rds")                            # reused by make_results.R
+#' Labelled windows for `people`, using values fitted on `fit_people`. personal = FALSE gives
+#' everyone the population values (the H1 comparison). Outside rows always use population values.
+make_windows <- function(people, fit_people, personal = TRUE, with_outside = FALSE) {
+  v <- fitted_values(fit_people)
+  mine <- obs[obs$participant_code %in% people & is.na(obs$setup_step), ]
+  w <- do.call(rbind, lapply(split(mine, mine$session_id), function(s) {
+    values <- if (personal) setup_values(d$calibrations, s$session_id[1], v$pop) else v$pop
+    window_features(s, values, v$fill, settings$timing)
+  }))
+  w <- label_windows(w, trials)
+  w$participant_code <- code_of(w$session_id)
+  if (with_outside) w <- rbind(w, outside_windows(outside, v$pop, v$fill, settings$timing))
+  w
+}
 
+build_for <- function(personal) function(train, test) list(
+  train = make_windows(train, train, personal, with_outside = TRUE),
+  test = make_windows(test, train, personal))
+
+people <- unique(study$participant_code)
 grid <- expand.grid(enter_prob = c(0.5, 0.6, 0.7), exit_prob = c(0.3, 0.4),
                     min_event_ms = c(500, 1000, 1500))
 grid <- grid[grid$exit_prob < grid$enter_prob, ]
-scores <- t(mapply(function(e, x, m) event_scores(lopo, trials, BLINK_STATES, e, x, m),
-                   grid$enter_prob, grid$exit_prob, grid$min_event_ms))
-allowed <- scores[, "false_per_normal_hour"] <= 1
-best <- grid[allowed, ][which.max(scores[allowed, "f1"]), ]
-print(cbind(grid, scores))                                         # keep this table for the paper
 
-model <- train_model(windows, BLINK_STATES, FEATURE_NAMES)        # the deployed model: everyone
+# Fair results, for both H1 versions (each refit in full). This loops ~12 x 11 times: slow, run once.
+for (version in c("personal", "population")) {
+  build <- build_for(personal = version == "personal")
+  lopo <- lopo_refit(people, build, BLINK_STATES, FEATURE_NAMES)
+  fold_events <- nested_events(people, build, trials, BLINK_STATES, FEATURE_NAMES, grid)
+  saveRDS(list(lopo = lopo, fold_events = fold_events),
+          sprintf("data/lopo_%s.rds", version))                   # read by make_results.R
+}
+
+# The deployed model: everyone + outside rows; settings chosen on everyone's LOPO predictions
+v <- fitted_values(people)
+pop <- v$pop
+fill <- v$fill
+windows <- make_windows(people, people, personal = TRUE, with_outside = TRUE)
+lopo <- readRDS("data/lopo_personal.rds")$lopo
+best <- choose_events(lopo, trials, BLINK_STATES, grid)
+model <- train_model(windows, BLINK_STATES, FEATURE_NAMES)
 params <- c(list(
   params_version = "v1", created_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
-  trained_on = sprintf("study sessions, %d participants", length(unique(windows$participant_code))),
+  trained_on = sprintf("study sessions, %d participants, plus DMD",
+                       length(unique(windows$participant_code[!grepl("^DMD", windows$participant_code)]))),
   calibrated = TRUE, states = BLINK_STATES, population = pop,
   features = list(names = FEATURE_NAMES, center = unname(model$center),
                   scale = unname(model$scale), fill = fill),
@@ -988,7 +1150,7 @@ export_params(params, "models/params_v1.json")
 
 ✅ The app loads it and shows "CALIBRATED (v1)". 🤝 Tell the App lead to change `PARAMS_FILE` in `main.py`.
 
-- [ ] Step 1 merged
+- [ ] Step 1 merged (TEST-ACCURACY-4)
 
 ### Phase 6 · Step 2 — Accuracy and the confidence check
 
@@ -996,16 +1158,20 @@ export_params(params, "models/params_v1.json")
 
 > 💡 **New idea: the reliability chart and Brier score.** Group predictions by their probability (all the "about 80%" ones together) and plot how often they were right; points on the diagonal mean "80% means 80%". The Brier score is the squared gap between the probabilities and what happened (1 for the true state, 0 for the others), added over the states and averaged over predictions: lower is better.
 
+> ⚠️ **The unit is the trial.** One prediction per acted trial (the mean probability over its windows, from `trial_predictions()`), never one per half-second window: neighbouring windows overlap and are nearly copies of each other, so counting them as separate predictions would make the chart look far more certain than it is. The interval of each group resamples **people**, like every other interval in Blink.
+
 ```r
 # r/blinkstats/R/confidence.R
-#' Reliability table: predictions grouped by probability, with how often they were right
-reliability_table <- function(prob, correct, bins = 5) {
+#' Reliability table: trial predictions grouped by probability, with how often they were right.
+#' Each group's 95% interval resamples people (cluster bootstrap), never trials or windows.
+reliability_table <- function(prob, correct, person, bins = 5, B = 2000) {
   bin <- cut(prob, breaks = seq(0, 1, length.out = bins + 1), include.lowest = TRUE)
-  groups <- split(data.frame(prob, correct), bin, drop = TRUE)
+  groups <- split(data.frame(prob, correct, participant_code = person), bin, drop = TRUE)
   do.call(rbind, lapply(groups, function(g) {
-    ci <- stats::binom.test(sum(g$correct), nrow(g))$conf.int
+    ci <- cluster_boot_ci(g, function(x) mean(x$correct), B = B)
     data.frame(mean_prob = mean(g$prob), share_right = mean(g$correct),
-               lower = ci[1], upper = ci[2], n = nrow(g))
+               lower = ci[[1]], upper = ci[[2]], n = nrow(g),
+               people = length(unique(g$participant_code)))
   }))
 }
 
@@ -1037,9 +1203,12 @@ test_that("CONFIDENCE: Brier score of perfect and coin-flip predictions", {
 
 test_that("CONFIDENCE: honest probabilities sit on the diagonal", {
   set.seed(5)
-  p <- runif(5000)
-  rel <- reliability_table(p, rbinom(5000, 1, p) == 1)
+  p <- runif(2400)                                     # e.g. 10 people x 24 trials, x 10
+  person <- rep(sprintf("P%02d", 1:10), each = 240)
+  rel <- reliability_table(p, rbinom(2400, 1, p) == 1, person, B = 200)
   expect_equal(rel$share_right, rel$mean_prob, tolerance = 0.05)
+  expect_true(all(rel$lower <= rel$share_right & rel$share_right <= rel$upper))
+  expect_equal(sum(rel$n), 2400)
 })
 ```
 
@@ -1050,69 +1219,107 @@ The **results script** runs everything once and saves it, so the dashboard and p
 # After params_v1: Rscript r/blinkstats/inst/scripts/make_results.R
 pkgload::load_all("r/blinkstats", quiet = TRUE)
 settings <- yaml::read_yaml("r/blinkstats/inst/config/settings.yml")
+pop <- jsonlite::fromJSON("models/params_v1.json")$population   # the same values the app uses
 d <- load_blink("data/blink.sqlite")
-lopo <- readRDS("data/lopo_windows.rds")                 # saved by make_params_v1.R
-trials <- d$trials[d$trials$excluded == 0, ]
+study <- d$sessions[d$sessions$session_type == "study", ]
+obs <- d$observations[d$observations$session_id %in% study$session_id, ]
+trials <- d$trials[d$trials$session_id %in% study$session_id & d$trials$excluded == 0 &
+                     is.na(d$trials$note), ]             # the 24 acted trials, not the Normal blocks
+lopo <- readRDS("data/lopo_personal.rds")$lopo           # saved by make_params_v1.R
+
 pred <- trial_predictions(lopo, trials, BLINK_STATES, settings$timing$step_ms)
-pred$participant_code <- d$sessions$participant_code[match(pred$session_id, d$sessions$session_id)]
+pred$participant_code <- study$participant_code[match(pred$session_id, study$session_id)]
+pred$lighting <- trials$lighting[match(pred$trial_id, trials$trial_id)]
 acc <- accuracy_table(pred, BLINK_STATES)
 acc_ci <- cluster_boot_ci(pred, function(x) mean(x$instructed == x$predicted))
 
-probs <- as.matrix(lopo[BLINK_STATES])
-top <- BLINK_STATES[max.col(probs, ties.method = "first")]       # each window's most probable state
-rel <- reliability_table(apply(probs, 1, max), top == lopo$state)
+known <- pred[pred$predicted != "Unknown", ]             # an Unknown trial has no probability
+rel <- reliability_table(apply(as.matrix(known[BLINK_STATES]), 1, max),
+                         known$predicted == known$instructed, known$participant_code)
 saveRDS(list(accuracy = acc, accuracy_ci = acc_ci, reliability = rel,
-             brier = brier_score(lopo, lopo$state, BLINK_STATES),
-             n_trials = nrow(pred), n_people = length(unique(pred$participant_code))),
+             brier = brier_score(known, known$instructed, BLINK_STATES),
+             n_trials = nrow(pred), n_unknown = nrow(pred) - nrow(known),
+             n_people = length(unique(pred$participant_code))),
         "data/results.rds")
 ```
 
-`data/` is git-ignored, so results never enter Git; the paper and dashboard rebuild from them.
+`study`, `obs`, `pop` and `pred` (with its `lighting` column) are defined here because the Analysis lead adds the H2 and conditions code to the end of this script, and it uses them. `data/` is git-ignored (the whole folder), so results never enter Git; the paper and dashboard rebuild from them.
 
 - [ ] Step 2 merged (TEST-CONFIDENCE-1)
 
 ### Phase 6 · Step 3 — H1: personal versus population set-up
 
-**Builds:** CALIBRATION, EXPERIMENT · Run LOPO twice (windows computed with each person's own set-up values, and with the population values for everyone); compare on the same trials.
+**Builds:** CALIBRATION, EXPERIMENT · Compare the two LOPO runs saved by `make_params_v1.R` (`data/lopo_personal.rds` and `data/lopo_population.rds`), **one number per person** ([statistics.md §7](../statistics.md#7-hypotheses), [D-020](../decisions.md)).
 
-> 💡 **New idea: the McNemar test.** Both versions are judged on **the same trials**. McNemar looks only at the trials where they disagree: if personal is right where population is wrong much more often than the reverse, personal is better.
+> 💡 **New idea: one number per person, then the Wilcoxon signed-rank test.** For each volunteer: false alarms per Normal hour with their own set-up, minus the same with the population values. That gives about 12 differences, one per person. The Wilcoxon signed-rank test asks whether those differences are mostly below zero, using their signs and sizes (ranks), without assuming a bell curve. One person counts once, because one person's trials are related (same face, same glasses). A person with 0 false alarms both ways has a difference of 0 and says nothing either way: the test leaves them out, and we report how many.
 
 ```r
 # r/blinkstats/R/hypotheses.R
-#' H1: McNemar test on paired trial outcomes (personal vs population set-up)
-h1_mcnemar <- function(personal, population) {
-  both <- merge(personal, population, by = c("trial_id", "instructed"),
+#' H1 (statistics.md section 7): one row per person with false alarms per Normal hour and
+#' recall, for each version. Wilcoxon signed-rank on personal minus population.
+h1_per_person <- function(personal, population) {
+  both <- merge(personal, population, by = "participant_code",
                 suffixes = c("_personal", "_population"))
-  tab <- table(personal = factor(both$predicted_personal == both$instructed, c(TRUE, FALSE)),
-               population = factor(both$predicted_population == both$instructed, c(TRUE, FALSE)))
-  list(table = tab, test = stats::mcnemar.test(tab))
+  d <- data.frame(participant_code = both$participant_code,
+                  false_diff = both$false_per_normal_hour_personal -
+                    both$false_per_normal_hour_population,
+                  recall_diff = both$recall_personal - both$recall_population)
+  nonzero <- d$false_diff[d$false_diff != 0]           # a person with 0 - 0 says nothing
+  list(per_person = d, n_people = nrow(d), n_zero = sum(d$false_diff == 0),
+       test = stats::wilcox.test(nonzero, alternative = "less"),
+       mean_false_diff = mean(d$false_diff),
+       false_diff_ci = cluster_boot_ci(d, function(x) mean(x$false_diff)),
+       recall_diff_ci = cluster_boot_ci(d, function(x) mean(x$recall_diff)))
+}
+
+#' Each person's event scores, with the event settings chosen without them (nested LOPO)
+per_person_scores <- function(window_probs, trials, fold_events, states) {
+  do.call(rbind, lapply(names(fold_events), function(p) {
+    e <- fold_events[[p]]
+    s <- event_scores(window_probs[window_probs$participant_code == p, ],
+                      trials[trials$participant_code == p, ], states,
+                      e$enter_prob, e$exit_prob, e$min_event_ms)
+    data.frame(participant_code = p, false_per_normal_hour = s[["false_per_normal_hour"]],
+               recall = s[["recall"]])
+  }))
 }
 ```
 
 ```r
 # r/blinkstats/tests/testthat/test-hypotheses.R
-test_that("CALIBRATION: McNemar counts only the trials where the two versions disagree", {
-  personal <- data.frame(trial_id = 1:20, instructed = "Drowsy",
-                         predicted = c(rep("Drowsy", 18), rep("Normal", 2)))
-  population <- data.frame(trial_id = 1:20, instructed = "Drowsy",
-                           predicted = c(rep("Drowsy", 8), rep("Normal", 12)))
-  h <- h1_mcnemar(personal, population)
-  expect_equal(h$table["TRUE", "FALSE"], 10)           # personal right, population wrong
-  expect_equal(h$table["FALSE", "TRUE"], 0)
+test_that("CALIBRATION: H1 tests one difference per person and drops 0 - 0", {
+  personal <- data.frame(participant_code = sprintf("P%02d", 1:8),
+                         false_per_normal_hour = c(0, 0, 1, 0, 2, 0, 1, 0), recall = 0.8)
+  population <- data.frame(participant_code = sprintf("P%02d", 1:8),
+                           false_per_normal_hour = c(3, 2, 4, 0, 5, 2, 3, 2), recall = 0.75)
+  h <- h1_per_person(personal, population)
+  expect_equal(h$n_people, 8)
+  expect_equal(h$n_zero, 1)                           # P04: 0 both ways
+  expect_equal(h$test$statistic[[1]], 0)              # every other difference is below 0
   expect_lt(h$test$p.value, 0.05)
+  expect_equal(h$mean_false_diff, -17 / 8)
+  expect_equal(unname(h$recall_diff_ci), c(0.05, 0.05))   # the same recall drop for everyone
 })
 ```
 
-Run it on the study (personal and population trial predictions come from two `lopo_predict` runs on windows made with `setup_for()` and with `pop`):
+Run it on the study (add to `make_results.R`; `trials` there needs `participant_code` and must keep the Normal blocks, so read it again without the `is.na(note)` filter):
 
 ```r
-h1 <- h1_mcnemar(pred_personal, pred_population)
-h1$table
+all_trials <- d$trials[d$trials$session_id %in% study$session_id, ]
+all_trials$participant_code <- study$participant_code[match(all_trials$session_id, study$session_id)]
+runs <- lapply(c(personal = "personal", population = "population"),
+               function(v) readRDS(sprintf("data/lopo_%s.rds", v)))
+scores <- lapply(runs, function(r) per_person_scores(r$lopo, all_trials, r$fold_events, BLINK_STATES))
+h1 <- h1_per_person(scores$personal, scores$population)
 h1$test
+h1$n_zero
+h1$false_diff_ci
 ```
 
-Plus the difference in false alarms per hour (`event_scores(...)["false_per_normal_hour"]` for each version), with a cluster-bootstrap interval.
+Write in the paper: the number of people, how many had 0 − 0, the Wilcoxon p-value, the mean difference in false alarms per Normal hour with its interval, the recall difference with its interval, and the Normal minutes per person.
 
-- [ ] Step 3 merged
+> ☕ **In Java terms.** `merge(a, b, by = "participant_code")` is an SQL `JOIN ... USING (participant_code)`; `suffixes` names the two copies of each column, like `AS false_personal` and `AS false_population`.
+
+- [ ] Step 3 merged (TEST-CALIBRATION-4)
 
 Sources: [R Packages (2e)](https://r-pkgs.org/), [mclust](https://cran.r-project.org/package=mclust), [nnet](https://cran.r-project.org/package=nnet), [jsonlite](https://cran.r-project.org/package=jsonlite), [DBI](https://dbi.r-dbi.org/), [Field & Welsh 2007](https://doi.org/10.1111/j.1467-9868.2007.00593.x).

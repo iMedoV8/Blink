@@ -26,9 +26,11 @@ The plan itself is in [PROJECT_PLAN.md](../PROJECT_PLAN.md); the week-by-week ti
 | ⚠️ | **Careful**: a project rule |
 | ☕ | **In Java terms**: the same idea in Java and Spring Boot (see §4.4) |
 
+**Phase numbers mean the same in every guide** (Phase 4 is always freezing the analysis plan, Phase 5 the study, Phase 7 the demo), so each guide skips the phases that have no work for that role.
+
 Every step has: a **branch** name (§4), the **requirements** it builds (names from [requirements.md](../requirements.md)), what to build, **code** (usually the whole file and its tests, explained), a **task description** (paste it into your spec; if you use an AI assistant, it is also a good prompt), a ✅ check and a checkbox.
 
-**The code blocks.** The first line of a block names its file. `# python_app/measures.py` means "create this file"; `# add to python_app/measures.py` means "add this at the end of that file" (move its `import` lines up to the top of the file); `# add inside class Vision (python_app/vision.py)` means "add these methods inside that class". A block without such a line is a piece to fit into code you already have. Every block with a file name was run and its tests passed when the guide was written. Type the code yourself rather than pasting it: you will understand it, and you must be able to explain every line you commit. Before committing Python, run `ruff format .` (it lays the code out the way the checks expect).
+**The code blocks.** The first line of a block names its file. `# python_app/measures.py` means "create this file"; `# add to python_app/measures.py` means "add this at the end of that file" (move its `import` lines up to the top of the file); `# add inside class Vision (python_app/vision.py)` means "add these methods inside that class". A block without such a line is a piece to fit into code you already have. Every block with a file name was run and its tests passed when the guide was written. Type the code yourself rather than pasting it: you will understand it, and you must be able to explain every line you commit. Before committing Python, run `ruff check --fix .` (it puts the `import` lines in the order the checks expect) and then `ruff format .` (it lays the code out).
 
 **Tracking:** the team lead (see [team-plan.md §1](../team-plan.md#1-roles)) makes a GitHub Project board (To do / Doing / Review / Done) with one card per step. Move your card as you go; tick the checkbox in your guide file in the same pull request that finishes the step.
 
@@ -361,7 +363,7 @@ The rule ([D-014](../decisions.md), [D-018](../decisions.md)): **a one-page spec
 2. **Spec:** make `specs/NNN-short-name/spec.md` (`NNN` = next free number) from the template in `.specify/templates/overrides/spec-template.md`. Start from the step's **task description**; add how you will test it and which requirement names it covers. Unclear? Ask the team; never guess. (Spec-kit can draft the spec, plan and task list with an AI assistant; it is optional.)
 3. **Test first:** write the test and run it: it must **fail** (the code doesn't exist yet).
 4. **Code** until the test passes. Only what the step asks; nothing extra.
-5. **Gate:** `ruff format .` (lays out the Python), then `make check PY=.venv/bin/python && make security`
+5. **Gate:** `ruff check --fix .` and `ruff format .` (sort the imports and lay out the Python), then `make check PY=.venv/bin/python && make security`
 6. **Pull request:** `git add`, `git commit`, `git push -u origin HEAD`, `gh pr create`. The template lists what to write (what changed, tests, requirement names, rules touched, speed numbers if relevant, what is not tested).
 7. **Merge:** checks green → squash merge it yourself on GitHub; tick your checkbox.
 8. **Review (optional):** if you want a second pair of eyes, ask a teammate. They check two things: does it follow the rules (§6), and does it do what the spec says, nothing more? Nobody waits for a review.

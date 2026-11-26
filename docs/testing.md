@@ -38,12 +38,15 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-EVENT-LOG-3 | EVENT-LOG | A behaviour outside the brief's list is rejected | `python_app/tests/test_schema.py` | exists |
 | TEST-EVENT-LOG-4 | EVENT-LOG | A missing EAR stays empty (NULL) in the export | `python_app/tests/test_schema.py` | exists |
 | TEST-EVENT-LOG-5 | EVENT-LOG | Rows written in batches arrive complete, with NULLs kept | `python_app/tests/test_storage.py` | to build |
+| TEST-EVENT-LOG-6 | EVENT-LOG | The export adds a `Normal` row (`Alert = OFF`) for each gap between risky events, shows `Timestamp` as local `HH:MM:SS` and keeps `Timestamp_UTC` ([D-022](decisions.md)) | `python_app/tests/test_schema.py` | to build |
 | TEST-ANALYSIS-1 | ANALYSIS | Episodes are counted once with exact durations | `r/blinkstats/tests/testthat/test-simulate.R` | exists |
 | TEST-ANALYSIS-2 | ANALYSIS | Rates per valid hour and their exact interval on hand-made numbers | `test-analysis.R` | to build |
 | TEST-ANALYSIS-3 | ANALYSIS | Every brief analysis runs on a simulated study and returns the true counts | `test-analysis.R` | to build |
 | TEST-ACCURACY-1 | ACCURACY | Accuracy, precision, recall and F1 on a hand-made confusion matrix | `test-accuracy.R` | to build |
 | TEST-ACCURACY-2 | ACCURACY | Leave-one-person-out never trains on the person it tests | `test-accuracy.R` | to build |
 | TEST-ACCURACY-3 | ACCURACY | The cluster bootstrap interval covers the truth about 95% of the time in simulation | `test-accuracy.R` (slow; before milestones) | to build |
+| TEST-ACCURACY-4 | ACCURACY | Refit leave-one-person-out: the tested person never reaches the population values, the fill values or the model, and nested tuning never lets them help choose the event settings ([D-020](decisions.md)) | `test-folds.R` | to build |
+| TEST-ACCURACY-5 | ACCURACY | Outside rows are mapped to our labels (unmapped classes dropped) and only ever appear in training sets, never in a test fold ([D-019](decisions.md)) | `test-outside.R` | to build |
 | TEST-DASHBOARD-1 | DASHBOARD | The Live tab reads new rows (Shiny `testServer`) | `r/shiny/tests/` | to build |
 | TEST-CONDITIONS-1 | CONDITIONS | Accuracy per lighting level runs on simulated data with a known difference | `test-accuracy.R` | to build |
 | TEST-SAFETY-1 | SAFETY | The window shows the disclaimer at start-up; the app opens no network connection | `python_app/tests/test_window.py` | to build |
@@ -53,15 +56,16 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-CONFIDENCE-1 | CONFIDENCE | Perfectly calibrated simulated scores give a reliability chart on the diagonal and the expected Brier score | `test-confidence.R` | to build |
 | TEST-FATIGUE-STUDY-1 | FATIGUE-STUDY | Sleepiness ratings outside 1–9 are refused; ratings are saved at the right minutes | `python_app/tests/test_study.py` | to build |
 | TEST-FATIGUE-STUDY-2 | FATIGUE-STUDY | `h2_fatigue()` finds a known within-person correlation in simulated data | `test-fatigue.R` | to build |
-| TEST-EXPERIMENT-1 | EXPERIMENT | The trial order file is balanced (each behaviour twice per lighting) and reproducible from its seed | `test-orders.R` | to build |
+| TEST-EXPERIMENT-1 | EXPERIMENT | The trial order file is balanced (each behaviour twice per lighting), starts each lighting block with a 2-minute Normal block, alternates the first light by participant number, and is reproducible from its seed ([D-021](decisions.md)) | `test-orders.R` | to build |
 | TEST-SIMULATOR-1 | SIMULATOR | Simulated sessions are reproducible and match the observations columns | `test-simulate.R` | exists |
 | TEST-SIMULATOR-2 | SIMULATOR | Drowsy frames have lower eye openness than Normal frames | `test-simulate.R` | exists |
 | TEST-CALIBRATION-1 | CALIBRATION | The mixture recovers known open/closed values within 10% and its cut-off lies between them | `test-setup.R` | to build |
 | TEST-CALIBRATION-2 | CALIBRATION | Too few closed-eye frames gives "insufficient" | `test-setup.R` | to build |
 | TEST-CALIBRATION-3 | CALIBRATION | The set-up script exits 0 / 2 / 1 as promised | `test-setup.R` | to build |
+| TEST-CALIBRATION-4 | CALIBRATION | H1 uses one difference per person, drops people with 0 − 0 and reports how many, on hand-made numbers ([D-020](decisions.md)) | `test-hypotheses.R` | to build |
 | TEST-BLACK-BOX-1 | BLACK-BOX | The 20-second window around an event is selected correctly | `test-analysis.R` | to build |
 | TEST-BLACK-BOX-2 | BLACK-BOX | The session report renders for a simulated session | `r/quarto` render check | to build |
-| TEST-CHALLENGE-1 | CHALLENGE | The exact interval and the Beta curve match hand-computed values | `test-challenge.R` | to build |
+| TEST-CHALLENGE-1 | CHALLENGE | The exact interval and the Beta curve (from the flat Beta(1, 1) prior) match hand-computed values | `test-challenge.R` | to build |
 | TEST-SPEED-1 | SPEED-FPS | The benchmark's summary is right on a fake pipeline with known delays | `python_app/tests/test_bench.py` | to build |
 | TEST-SPEED-2 | SPEED-ALERT | The time from crossing the cut-off to the warning signal is measured | `python_app/tests/test_bench.py` | to build |
 

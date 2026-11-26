@@ -4,7 +4,7 @@ Everything Blink must do. Each requirement has a **short name** in capitals (suc
 
 A spec never rewords a requirement. If a task needs something missing or unclear here, stop and ask the team; record the answer in [decisions.md](decisions.md).
 
-**Status:** simplified 2026-11-25 ([D-009](decisions.md)); the team has not confirmed it yet.
+**Status:** simplified 2026-11-25 ([D-009](decisions.md)); confirmed by the team 2026-11-26.
 
 ## 1. Required by the university brief
 
