@@ -24,3 +24,6 @@ r/quarto/*_files/
 
 # Documentation pack build output
 docs/build/out/
+
+# Design tool working files (decision pages, previews)
+.impeccable/

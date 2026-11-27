@@ -20,6 +20,8 @@ Eleven short documents and a build guide ([D-013](decisions.md)). Start with the
 
 **The build guide, one file per person:** [Start here](guide/start-here.md) · [Vision lead](guide/vision-lead.md) · [App lead](guide/app-lead.md) · [Model lead](guide/model-lead.md) · [Analysis lead](guide/analysis-lead.md)
 
+**The screens:** [DESIGN.md](../DESIGN.md) (colours, fonts, warnings) and [design/README.md](../design/README.md) (every screen as a still image, and how to build it).
+
 **Reference material:** [the university brief](reference/university-brief.pdf) and the original ChatGPT plan (`reference/sentinel-blueprint-v1.docx`).
 
 ## Sources of truth
