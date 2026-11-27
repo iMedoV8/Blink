@@ -1,11 +1,15 @@
 # Secret-scan settings (gitleaks reads this file from the repository root, locally and in CI).
-# Keep every default rule; allow only the "generic-api-key" rule inside pen.dev design files.
-# pen.dev stores a fileToken in the .pen file, and the team lead reviewed it on 2026-11-27.
-# Its line number moves whenever the file is saved, so a line-based .gitleaksignore entry breaks.
+# Keep every default rule. One narrow exception: the pen.dev "fileToken" in the Blink design
+# file, reviewed by the team lead on 2026-11-27. Its line number moves whenever the file is
+# saved, so it is matched by its key, not by line. Both the old path (Blink.pen, still in the
+# history) and the current one (design/blink.pen) are listed; nothing else is allowed.
 [extend]
 useDefault = true
 
 [[allowlists]]
-description = "pen.dev fileToken in the design file"
+description = "pen.dev fileToken in the Blink design file"
 targetRules = ["generic-api-key"]
-paths = ['''(^|/)[^/]*\.pen$''']
+condition = "AND"
+paths = ['''^(design/blink|Blink)\.pen$''']
+regexTarget = "line"
+regexes = ['''"fileToken"\s*:\s*"[^"]*"''']
