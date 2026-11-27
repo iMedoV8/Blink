@@ -16,7 +16,7 @@ Every Blink screen, drawn once, so all of us build the same thing. The rules (co
 | `live-03-warning.png` | Warning (Drowsy, 1.8 s) | Amber band, "critical after 4.0 s", Acknowledge | SCREEN-WARNING, DROWSINESS |
 | `live-04-critical.png` | Critical (Drowsy, 4.6 s) | Red band that fades slowly (DESIGN.md); sound playing | SCREEN-WARNING, SOUND-ALERT |
 | `live-05-unknown-face-lost.png` | No face | State `Unknown` in grey, probabilities `—`, gap in the traces | CLASSIFY |
-| `live-06-two-events.png` | Distracted and Using Phone at once | The warning band names the second open event | DISTRACTION, PHONE |
+| `live-06-two-events.png` | Distracted and Using Phone at once *(out of date, see below)* | The warning band names the second open event | DISTRACTION, PHONE |
 | `live-07-ready.png` | Before a session | "Ready", Start session (S), Personal set-up (C) | MONITORING |
 | `live-08-no-params-fail-closed.png` | No valid params file | Big `UNCALIBRATED`, no detection, how to fix it | STAT-MODELS |
 | `live-09-camera-lost.png` | Camera lost | State `Unknown`, "No camera picture" | CLASSIFY |
@@ -38,7 +38,17 @@ Every Blink screen, drawn once, so all of us build the same thing. The rules (co
 4. **Recording strip** bottom-left (the last 65 s: hypnogram, EAR, yaw, pitch); **shortcuts panel** bottom-right.
 5. **Status bar:** session, participant, params version, camera fps, clock, and "Example data" in mocks only.
 
-### Words the volunteer reads (translatable, OQ-11)
+## Out of date with D-019 to D-022
+
+These stills were drawn before [D-019 to D-022](../docs/decisions.md) and are redrawn when pen.dev is available again. Until then, the decisions win over the pictures:
+
+- `live-06-two-events.png`: two behaviours cannot be open at full strength at once (D-020). It becomes "one event ends, the next begins".
+- `lab-06-results-confidence-h1-h2-challenge.png`: H1 is the per-person Wilcoxon test on false alarms per Normal hour, not McNemar; H2 gains the time-on-task note (D-020).
+- `lab-05-results-accuracy.png`: the model is trained on our volunteers plus DMD (D-019).
+- `report-03-session-report.png` and the heat map in `lab-03-analysis.png`: the session is about 39 minutes, with two 2-minute Normal blocks; the boring drive runs at minutes 19–34 ([study.md §2](../docs/study.md#2-the-session-about-39-minutes-seated-no-driving), D-021).
+- Missing: the "Just watch the road" screen for the Normal blocks (D-021).
+
+### Words the volunteer reads (English, [D-021](../docs/decisions.md))
 
 These come from the build guides; change them there first.
 

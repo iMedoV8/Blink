@@ -1,0 +1,11 @@
+# Secret-scan settings (gitleaks reads this file from the repository root, locally and in CI).
+# Keep every default rule; allow only the "generic-api-key" rule inside pen.dev design files.
+# pen.dev stores a fileToken in the .pen file, and the team lead reviewed it on 2026-11-27.
+# Its line number moves whenever the file is saved, so a line-based .gitleaksignore entry breaks.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "pen.dev fileToken in the design file"
+targetRules = ["generic-api-key"]
+paths = ['''(^|/)[^/]*\.pen$''']

@@ -13,7 +13,7 @@ web
 ## Users
 
 - **The operator:** a team member running a study session or the demo. Starts and stops sessions, runs the personal set-up, prompts the acted trials, types the sleepiness ratings, flags bad trials, scores Challenge tries. Reads the window at a glance while watching the volunteer.
-- **The volunteer:** sits in front of the laptop camera for about 35 minutes. May or may not see the Live window; when they do, they see everything, warnings included.
+- **The volunteer:** sits in front of the laptop camera for about 40 minutes. May or may not see the Live window; when they do, they see everything, warnings included.
 - **The professor and examiners:** watch the 10-minute demo (the window and the projected dashboard), test the system in Challenge Mode, and read the paper.
 - **The team:** reads Blink Lab to check analyses, the Black Box of any event, and the results.
 

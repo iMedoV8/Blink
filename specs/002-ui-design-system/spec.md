@@ -53,5 +53,5 @@ The design must make each of these possible to build; it does not make them pass
 ## Assumptions
 
 - Frames are drawn at 1920×1080. Blink Live is dark (it adds little light to the volunteer's face in the dim condition); Blink Lab and the reports are light.
-- All text is in English; the volunteer-facing text is listed in DESIGN.md so it can be translated (OQ-11).
+- All text is in English, with the KSS question in its original wording ([D-021](../../docs/decisions.md)); the volunteer-facing text is listed in DESIGN.md.
 - Fonts are free (SIL Open Font License) and saved with the project, because the demo runs with Wi-Fi off.
