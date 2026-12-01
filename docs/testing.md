@@ -37,8 +37,8 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-EVENT-LOG-2 | EVENT-LOG | An event with a warning exports `ON`, without one `OFF` | `python_app/tests/test_schema.py` | exists |
 | TEST-EVENT-LOG-3 | EVENT-LOG | A behaviour outside the brief's list is rejected | `python_app/tests/test_schema.py` | exists |
 | TEST-EVENT-LOG-4 | EVENT-LOG | A missing EAR stays empty (NULL) in the export | `python_app/tests/test_schema.py` | exists |
-| TEST-EVENT-LOG-5 | EVENT-LOG | Rows written in batches arrive complete, with NULLs kept | `python_app/tests/test_storage.py` | to build |
-| TEST-EVENT-LOG-6 | EVENT-LOG | The export adds a `Normal` row (`Alert = OFF`) for each gap between risky events, shows `Timestamp` as local `HH:MM:SS` and keeps `Timestamp_UTC` ([D-022](decisions.md)) | `python_app/tests/test_schema.py` | to build |
+| TEST-EVENT-LOG-5 | EVENT-LOG | Rows written in batches arrive complete, with NULLs kept | `python_app/tests/test_storage.py` | exists |
+| TEST-EVENT-LOG-6 | EVENT-LOG | The export adds a `Normal` row (`Alert = OFF`) for each gap between risky events, shows `Timestamp` as local `HH:MM:SS` and keeps `Timestamp_UTC` ([D-022](decisions.md)) | `python_app/tests/test_schema.py` | exists |
 | TEST-ANALYSIS-1 | ANALYSIS | Episodes are counted once with exact durations | `r/blinkstats/tests/testthat/test-simulate.R` | exists |
 | TEST-ANALYSIS-2 | ANALYSIS | Rates per valid hour and their exact interval on hand-made numbers | `test-analysis.R` | to build |
 | TEST-ANALYSIS-3 | ANALYSIS | Every brief analysis runs on a simulated study and returns the true counts | `test-analysis.R` | to build |

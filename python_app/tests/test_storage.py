@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import pytest
 
 from python_app.storage.db import (
@@ -70,5 +72,8 @@ def test_event_log_brief_csv_has_an_empty_cell_for_missing_ear(tmp_path):
     out = tmp_path / "brief.csv"
     assert export_brief_csv(conn, out) == 1
     lines = out.read_text().splitlines()
-    assert lines[0] == "Session_ID,Timestamp,Behavior,EAR,Head_Pose,Confidence,Alert"
-    assert lines[1] == "S0001,2027-03-01T10:00:00Z,Drowsy,,,0.9,ON"
+    local_hms = (
+        datetime.fromisoformat("2027-03-01T10:00:00+00:00").astimezone().strftime("%H:%M:%S")
+    )
+    assert lines[0] == "Session_ID,Timestamp,Behavior,EAR,Head_Pose,Confidence,Alert,Timestamp_UTC"
+    assert lines[1] == f"S0001,{local_hms},Drowsy,,,0.9,ON,2027-03-01T10:00:00Z"
