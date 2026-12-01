@@ -1,0 +1,50 @@
+from types import SimpleNamespace
+
+from PySide6.QtWidgets import QApplication
+
+from python_app.window import DISCLAIMER, BlinkWindow
+
+app = QApplication.instance() or QApplication([])
+
+
+def result(**changes):
+    r = dict(
+        t_ms=12_000,
+        state="Drowsy",
+        probs={"Normal": 0.2, "Drowsy": 0.8},
+        alert_level="WARNING",
+        play_sound=False,
+        image=None,
+        fps=17.0,
+        opened=["Drowsy"],
+    )
+    return SimpleNamespace(**{**r, **changes})
+
+
+def test_screen_warning_window_shows_state_bars_banner_and_event():
+    w = BlinkWindow(["Normal", "Drowsy"], "UNCALIBRATED: trained on simulated data (v0)")
+    w.show_result(result())
+    assert w.state_card.text() == "Drowsy"
+    assert w.bars["Drowsy"].value() == 80
+    assert w.banner.text() == "WARNING: Drowsy"
+    assert w.events.count() == 1
+
+
+def test_screen_warning_unknown_and_camera_loss():
+    w = BlinkWindow(["Normal", "Drowsy"], "UNCALIBRATED: no params file")
+    w.show_result(result(state="Unknown", probs=None, alert_level="OFF", opened=[]))
+    assert w.bars["Drowsy"].value() == 0 and w.banner.text() == ""
+    w.show_result(None)
+    assert w.state_card.text() == "Camera lost"
+
+
+def test_screen_warning_acknowledge_button_sends_an_action():
+    w = BlinkWindow(["Normal"], "x")
+    seen = []
+    w.action.connect(seen.append)
+    w.ack_button.click()
+    assert seen == ["acknowledge"]
+
+
+def test_safety_disclaimer_says_not_a_safety_device():
+    assert "Not a safety device" in DISCLAIMER and "Never use while driving" in DISCLAIMER
