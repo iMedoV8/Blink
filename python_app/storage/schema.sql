@@ -107,14 +107,100 @@ CREATE TABLE IF NOT EXISTS challenge (
   predicted        TEXT NOT NULL
 );
 
--- The university's 7-column format, exported directly
-CREATE VIEW IF NOT EXISTS brief_export AS
-SELECT e.session_id                                         AS Session_ID,
-       e.start_utc                                          AS Timestamp,
-       e.behavior                                           AS Behavior,
-       e.ear_min                                            AS EAR,
-       e.head_pose                                          AS Head_Pose,
-       e.peak_prob                                          AS Confidence,
-       CASE WHEN e.alert_level <> 'OFF' THEN 'ON' ELSE 'OFF' END AS Alert
-FROM events e
-ORDER BY e.session_id, e.start_t_ms;
+-- The university's 7-column format plus Timestamp_UTC and Normal gap rows (D-022)
+DROP VIEW IF EXISTS brief_export;
+CREATE VIEW brief_export AS
+WITH ordered AS (
+  SELECT
+    e.session_id,
+    e.behavior,
+    e.start_t_ms,
+    e.end_t_ms,
+    e.start_utc,
+    e.ear_min,
+    e.head_pose,
+    e.peak_prob,
+    e.alert_level,
+    LEAD(e.start_t_ms) OVER (
+      PARTITION BY e.session_id ORDER BY e.start_t_ms, e.event_id
+    ) AS next_start_t_ms
+  FROM events e
+),
+risky_rows AS (
+  SELECT
+    session_id                                               AS Session_ID,
+    strftime('%H:%M:%S', start_utc, 'localtime')             AS Timestamp,
+    behavior                                                 AS Behavior,
+    ear_min                                                  AS EAR,
+    head_pose                                                AS Head_Pose,
+    peak_prob                                                AS Confidence,
+    CASE WHEN alert_level <> 'OFF' THEN 'ON' ELSE 'OFF' END  AS Alert,
+    start_utc                                                AS Timestamp_UTC,
+    start_t_ms                                               AS _sort_t_ms
+  FROM ordered
+),
+gap_rows AS (
+  SELECT
+    o.session_id                                             AS Session_ID,
+    strftime(
+      '%H:%M:%S',
+      strftime(
+        '%Y-%m-%dT%H:%M:%SZ',
+        o.start_utc,
+        printf('+%f seconds', (o.end_t_ms - o.start_t_ms) / 1000.0)
+      ),
+      'localtime'
+    )                                                        AS Timestamp,
+    'Normal'                                                 AS Behavior,
+    (
+      SELECT AVG(obs.ear_avg)
+      FROM observations obs
+      WHERE obs.session_id = o.session_id
+        AND obs.t_ms >= o.end_t_ms
+        AND obs.t_ms < o.next_start_t_ms
+    )                                                        AS EAR,
+    CASE
+      WHEN EXISTS (
+        SELECT 1
+        FROM observations obs
+        WHERE obs.session_id = o.session_id
+          AND obs.t_ms >= o.end_t_ms
+          AND obs.t_ms < o.next_start_t_ms
+          AND obs.ear_avg IS NOT NULL
+      ) THEN 'Forward'
+      ELSE NULL
+    END                                                      AS Head_Pose,
+    (
+      SELECT AVG(obs.p_normal)
+      FROM observations obs
+      WHERE obs.session_id = o.session_id
+        AND obs.t_ms >= o.end_t_ms
+        AND obs.t_ms < o.next_start_t_ms
+    )                                                        AS Confidence,
+    'OFF'                                                    AS Alert,
+    strftime(
+      '%Y-%m-%dT%H:%M:%SZ',
+      o.start_utc,
+      printf('+%f seconds', (o.end_t_ms - o.start_t_ms) / 1000.0)
+    )                                                        AS Timestamp_UTC,
+    o.end_t_ms                                               AS _sort_t_ms
+  FROM ordered o
+  WHERE o.end_t_ms IS NOT NULL
+    AND o.next_start_t_ms IS NOT NULL
+    AND o.next_start_t_ms > o.end_t_ms
+)
+SELECT
+  Session_ID,
+  Timestamp,
+  Behavior,
+  EAR,
+  Head_Pose,
+  Confidence,
+  Alert,
+  Timestamp_UTC
+FROM (
+  SELECT * FROM risky_rows
+  UNION ALL
+  SELECT * FROM gap_rows
+)
+ORDER BY Session_ID, _sort_t_ms;
