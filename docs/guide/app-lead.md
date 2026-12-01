@@ -207,7 +207,7 @@ check, and export_brief_csv() following docs/design.md section 10 and D-022. Non
 
 🤝 Tell the Model and Analysis leads: they can test R on a database written by Python.
 
-- [ ] Step 1 merged
+- [x] Step 1 merged
 
 ### Phase 1 · Step 2 — Load the params file (fail closed)
 
@@ -316,7 +316,7 @@ files: missing, too large, invalid JSON, a missing key, wrong model shapes, a va
 
 ✅ **Done when** all tests pass and `params_v0.json` loads as "UNCALIBRATED: trained on simulated data (v0)".
 
-- [ ] Step 2 merged
+- [x] Step 2 merged
 
 ### Phase 1 · Step 3 — The ten features per second
 
@@ -580,7 +580,7 @@ Add probabilities() and primary_state() to python_app/detector.py for CLASSIFY a
 priority order on a tie.
 ```
 
-- [ ] Step 4 merged
+- [x] Step 4 merged
 
 ### Phase 1 · Step 5 — Events: one row per episode
 
@@ -674,7 +674,7 @@ high Drowsy opens one event with the backdated start; a short blink opens none; 
 exit_prob and enter_prob creates no extra events; stop() reports an open event.
 ```
 
-- [ ] Step 5 merged
+- [x] Step 5 merged
 
 ### Phase 1 · Step 6 — Warnings that escalate calmly, and sound
 
@@ -762,7 +762,7 @@ with the timings in params.alerts, cooldown and acknowledgement. The caller pass
 tests never wait and never play real sound.
 ```
 
-- [ ] Step 6 merged
+- [x] Step 6 merged
 
 ### Phase 1 · Step 7 — The window
 
@@ -923,7 +923,7 @@ signal; it computes nothing. Off-screen widget tests with fake results; screensh
 dark) in the pull request.
 ```
 
-- [ ] Step 7 merged
+- [x] Step 7 merged
 
 ### Phase 1 · Step 8 — The pipeline, the worker thread and wiring
 

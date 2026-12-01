@@ -14,5 +14,6 @@ select = ["E", "F", "W", "I", "B", "UP", "S"]
 ignore = ["S101"]  # assert is how pytest checks
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 testpaths = ["python_app/tests"]
 addopts = "-q"
