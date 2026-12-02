@@ -40,8 +40,8 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-EVENT-LOG-5 | EVENT-LOG | Rows written in batches arrive complete, with NULLs kept | `python_app/tests/test_storage.py` | exists |
 | TEST-EVENT-LOG-6 | EVENT-LOG | The export adds a `Normal` row (`Alert = OFF`) for each gap between risky events, shows `Timestamp` as local `HH:MM:SS` and keeps `Timestamp_UTC` ([D-022](decisions.md)) | `python_app/tests/test_schema.py` | exists |
 | TEST-ANALYSIS-1 | ANALYSIS | Episodes are counted once with exact durations | `r/blinkstats/tests/testthat/test-simulate.R` | exists |
-| TEST-ANALYSIS-2 | ANALYSIS | Rates per valid hour and their exact interval on hand-made numbers | `test-analysis.R` | to build |
-| TEST-ANALYSIS-3 | ANALYSIS | Every brief analysis runs on a simulated study and returns the true counts | `test-analysis.R` | to build |
+| TEST-ANALYSIS-2 | ANALYSIS | Rates per valid hour and their exact interval on hand-made numbers | `r/blinkstats/tests/testthat/test-analysis.R` | exists |
+| TEST-ANALYSIS-3 | ANALYSIS | Every brief analysis runs on a simulated study and returns the true counts | `r/blinkstats/tests/testthat/test-analysis.R` | exists |
 | TEST-ACCURACY-1 | ACCURACY | Accuracy, precision, recall and F1 on a hand-made confusion matrix | `test-accuracy.R` | to build |
 | TEST-ACCURACY-2 | ACCURACY | Leave-one-person-out never trains on the person it tests | `test-accuracy.R` | to build |
 | TEST-ACCURACY-3 | ACCURACY | The cluster bootstrap interval covers the truth about 95% of the time in simulation | `test-accuracy.R` (slow; before milestones) | to build |
@@ -63,7 +63,7 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-CALIBRATION-2 | CALIBRATION | Too few closed-eye frames gives "insufficient" | `test-setup.R` | to build |
 | TEST-CALIBRATION-3 | CALIBRATION | The set-up script exits 0 / 2 / 1 as promised | `test-setup.R` | to build |
 | TEST-CALIBRATION-4 | CALIBRATION | H1 uses one difference per person, drops people with 0 − 0 and reports how many, on hand-made numbers ([D-020](decisions.md)) | `test-hypotheses.R` | to build |
-| TEST-BLACK-BOX-1 | BLACK-BOX | The 20-second window around an event is selected correctly | `test-analysis.R` | to build |
+| TEST-BLACK-BOX-1 | BLACK-BOX | The 20-second window around an event is selected correctly | `r/blinkstats/tests/testthat/test-analysis.R` | exists |
 | TEST-BLACK-BOX-2 | BLACK-BOX | The session report renders for a simulated session | `r/quarto` render check | to build |
 | TEST-CHALLENGE-1 | CHALLENGE | The exact interval and the Beta curve (from the flat Beta(1, 1) prior) match hand-computed values | `test-challenge.R` | to build |
 | TEST-SPEED-1 | SPEED-FPS | The benchmark's summary is right on a fake pipeline with known delays | `python_app/tests/test_bench.py` | to build |
