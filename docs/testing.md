@@ -47,7 +47,7 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-ACCURACY-3 | ACCURACY | The cluster bootstrap interval covers the truth about 95% of the time in simulation | `test-accuracy.R` (slow; before milestones) | to build |
 | TEST-ACCURACY-4 | ACCURACY | Refit leave-one-person-out: the tested person never reaches the population values, the fill values or the model, and nested tuning never lets them help choose the event settings ([D-020](decisions.md)) | `test-folds.R` | to build |
 | TEST-ACCURACY-5 | ACCURACY | Outside rows are mapped to our labels (unmapped classes dropped) and only ever appear in training sets, never in a test fold ([D-019](decisions.md)) | `test-outside.R` | to build |
-| TEST-DASHBOARD-1 | DASHBOARD | The Live tab reads new rows (Shiny `testServer`) | `r/shiny/tests/` | to build |
+| TEST-DASHBOARD-1 | DASHBOARD | The Live tab reads new rows (Shiny `testServer`) | `r/shiny/tests/testthat/test-live.R` | exists |
 | TEST-CONDITIONS-1 | CONDITIONS | Accuracy per lighting level runs on simulated data with a known difference | `test-accuracy.R` | to build |
 | TEST-SAFETY-1 | SAFETY | The window shows the disclaimer at start-up; the app opens no network connection | `python_app/tests/test_window.py` | to build |
 | TEST-STAT-MODELS-1 | STAT-MODELS | Probabilities from the exported numbers equal `predict(type = "probs")` within 1e-9 | `test-model.R` | to build |
