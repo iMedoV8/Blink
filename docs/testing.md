@@ -41,7 +41,7 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-EVENT-LOG-6 | EVENT-LOG | The export adds a `Normal` row (`Alert = OFF`) for each gap between risky events, shows `Timestamp` as local `HH:MM:SS` and keeps `Timestamp_UTC` ([D-022](decisions.md)) | `python_app/tests/test_schema.py` | exists |
 | TEST-ANALYSIS-1 | ANALYSIS | Episodes are counted once with exact durations | `r/blinkstats/tests/testthat/test-simulate.R` | exists |
 | TEST-ANALYSIS-2 | ANALYSIS | Rates per valid hour and their exact interval on hand-made numbers | `r/blinkstats/tests/testthat/test-analysis.R` | exists |
-| TEST-ANALYSIS-3 | ANALYSIS | Every brief analysis runs on a simulated study and returns the true counts | `r/blinkstats/tests/testthat/test-analysis.R` | exists |
+| TEST-ANALYSIS-3 | ANALYSIS | Every brief analysis runs on a simulated study and returns the true counts | `test-analysis.R` | to build |
 | TEST-ACCURACY-1 | ACCURACY | Accuracy, precision, recall and F1 on a hand-made confusion matrix | `test-accuracy.R` | to build |
 | TEST-ACCURACY-2 | ACCURACY | Leave-one-person-out never trains on the person it tests | `test-accuracy.R` | to build |
 | TEST-ACCURACY-3 | ACCURACY | The cluster bootstrap interval covers the truth about 95% of the time in simulation | `test-accuracy.R` (slow; before milestones) | to build |
