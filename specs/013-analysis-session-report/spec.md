@@ -27,9 +27,9 @@ quarto render r/quarto/session_report.qmd -P session_id:S20270301101500 -P db:..
 
 ## How it is tested
 
-Render it for a simulated session (`data/sim.sqlite` from `write_sim_db()`) once Quarto is installed.
+Rendered with Quarto 1.11.9 for a simulated session (`data/sim.sqlite` from the Model lead's `write_sim_db()`, 4 people, 5 minutes each): `quarto render r/quarto/session_report.qmd` made a 4-page PDF for `SIM01-S01` (6 events in 5 minutes, the state over time, the events table and a Black Box chart per event). TEST-BLACK-BOX-2 now exists.
 
 ## Gaps found
 
-- **Not rendered yet:** Quarto is not installed on this laptop, so TEST-BLACK-BOX-2 stays "to build". The guide itself notes its Quarto templates were not rendered when it was written.
+- On simulated data the `peak_prob` values are stand-ins written by `write_sim_db()` and there are no probabilities around the events, so the Black Box charts show measurements only.
 - **Merge order:** built on the Analysis tab branch (spec 007, `black_box_plot()`), so it goes after PR #20.

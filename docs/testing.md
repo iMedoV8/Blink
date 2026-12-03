@@ -64,7 +64,7 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-CALIBRATION-3 | CALIBRATION | The set-up script exits 0 / 2 / 1 as promised | `test-setup.R` | to build |
 | TEST-CALIBRATION-4 | CALIBRATION | H1 uses one difference per person, drops people with 0 − 0 and reports how many, on hand-made numbers ([D-020](decisions.md)) | `test-hypotheses.R` | to build |
 | TEST-BLACK-BOX-1 | BLACK-BOX | The 20-second window around an event is selected correctly | `r/blinkstats/tests/testthat/test-analysis.R` | exists |
-| TEST-BLACK-BOX-2 | BLACK-BOX | The session report renders for a simulated session | `r/quarto` render check | to build |
+| TEST-BLACK-BOX-2 | BLACK-BOX | The session report renders for a simulated session | `r/quarto/session_report.qmd` render check | exists |
 | TEST-CHALLENGE-1 | CHALLENGE | The exact interval and the Beta curve (from the flat Beta(1, 1) prior) match hand-computed values | `test-challenge.R` | to build |
 | TEST-SPEED-1 | SPEED-FPS | The benchmark's summary is right on a fake pipeline with known delays | `python_app/tests/test_bench.py` | to build |
 | TEST-SPEED-2 | SPEED-ALERT | The time from crossing the cut-off to the warning signal is measured | `python_app/tests/test_bench.py` | to build |
