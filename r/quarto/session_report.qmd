@@ -1,0 +1,34 @@
+---
+title: "Blink session report"
+format: typst
+params:
+  session_id: "SIM01-S01"
+  db: "../../data/sim.sqlite"
+execute:
+  echo: false
+  warning: false
+---
+
+```{r setup}
+pkgload::load_all("../blinkstats", quiet = TRUE)
+d <- load_blink(params$db)
+s <- params$session_id
+obs <- d$observations[d$observations$session_id == s, ]
+ev <- d$events[d$events$session_id == s, ]
+```
+
+**Session `r s`**: `r nrow(ev)` events in `r round(max(obs$t_ms) / 60000, 1)` minutes.
+
+```{r states}
+#| fig-cap: "State over time"
+ggplot2::ggplot(obs, ggplot2::aes(t_ms / 60000, primary_state)) +
+  ggplot2::geom_point(size = 0.4) + ggplot2::labs(x = "Minutes", y = NULL)
+```
+
+```{r events}
+knitr::kable(ev[c("behavior", "start_utc", "duration_ms", "peak_prob", "alert_level")])
+```
+
+```{r black-boxes}
+for (i in seq_len(nrow(ev))) print(black_box_plot(d$observations, ev[i, ]))
+```
