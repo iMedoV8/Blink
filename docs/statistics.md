@@ -123,7 +123,7 @@ A planned check that the model works on people filmed by someone else, on real t
 
 ## 12. Limits we will state
 
-Acted behaviours are not real driving; volunteers are students; a small sample; one camera; eating and drinking are hard to see. DMD is filmed from a car camera, not a laptop webcam, so it may help or hurt the model on our volunteers. In H2, sleepiness and eye closure may both simply rise with time. With only about 10 people, the percentile cluster bootstrap covers a little less than 95% (about 88% in one simulation of 200 studies while the guide was being tested); we report the coverage measured by our own check, and treat the intervals as slightly too narrow. The model card in the paper says what Blink must **not** be used for: real driving, safety decisions, judging people.
+Acted behaviours are not real driving; volunteers are students; a small sample; one camera; eating and drinking are hard to see. DMD is filmed from a car camera, not a laptop webcam, so it may help or hurt the model on our volunteers. In H2, sleepiness and eye closure may both simply rise with time. With only about 10 people, the percentile cluster bootstrap covers a little less than 95% (our check measured 89.5% over 200 simulated studies of 10 people); we report the coverage measured by our own check, and treat the intervals as slightly too narrow. The model card in the paper says what Blink must **not** be used for: real driving, safety decisions, judging people.
 
 ## References
 
