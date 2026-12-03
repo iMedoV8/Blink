@@ -1,0 +1,68 @@
+test_that("STAT-MODELS: probabilities from the exported numbers equal predict()", {
+  set.seed(1)
+  states <- c("Normal", "Drowsy", "Distracted")
+  n <- 300
+  w <- data.frame(a = rnorm(n), b = rnorm(n, 5, 2), state = sample(states, n, replace = TRUE))
+  w$a[w$state == "Drowsy"] <- w$a[w$state == "Drowsy"] + 2
+  model <- train_model(w, states, c("a", "b"))
+  nums <- model_numbers(model)
+  # through JSON and back, like the real params file
+  json <- jsonlite::toJSON(list(center = unname(model$center), scale = unname(model$scale),
+                                intercept = nums$intercept, coefficients = nums$coefficients),
+                           digits = NA)
+  back <- jsonlite::fromJSON(json)
+  x <- unlist(w[5, c("a", "b")])
+  mine <- softmax_probs(x, back$center, back$scale, back$intercept, back$coefficients)
+  expect_equal(mine, as.vector(predict_probs(model, w[5, ])), tolerance = 1e-9)
+})
+
+test_that("STAT-MODELS: the exported model has one row per state and one weight per feature", {
+  set.seed(2)
+  states <- c("Normal", "Drowsy", "Distracted", "Using Phone", "Eating", "Drinking")
+  n <- 180
+  w <- data.frame(a = rnorm(n), b = rnorm(n), c = rnorm(n), state = rep(states, each = 30))
+  nums <- model_numbers(train_model(w, states, c("a", "b", "c")))
+  expect_length(nums$intercept, 6)
+  expect_equal(dim(nums$coefficients), c(6, 3))
+  expect_equal(nums$coefficients[1, ], c(0, 0, 0))
+  expect_equal(nums$intercept[1], 0)
+})
+
+test_that("STAT-MODELS: train_model refuses a state with no training windows", {
+  set.seed(4)
+  states <- c("Normal", "Drowsy", "Distracted")
+  w <- data.frame(a = rnorm(60), b = rnorm(60), state = rep(states[1:2], each = 30))
+  expect_error(train_model(w, states, c("a", "b")), "no training windows for: Distracted")
+})
+
+test_that("STAT-MODELS: export_params refuses a list with a missing key", {
+  expect_error(export_params(list(params_version = "v0"), tempfile()), "params missing")
+})
+
+test_that("STAT-MODELS: single numbers are written without brackets", {
+  params <- stats::setNames(rep(list(list()), length(REQUIRED_KEYS)), REQUIRED_KEYS)
+  params$calibrated <- FALSE
+  params$head_pose_z <- 2.58
+  path <- tempfile(fileext = ".json")
+  export_params(params, path)
+  text <- paste(readLines(path), collapse = "")
+  expect_match(text, '"calibrated": false')
+  expect_match(text, '"head_pose_z": 2.58')
+})
+
+test_that("STAT-MODELS: R's features match the shared fixture file used by Python", {
+  path <- "../../../../python_app/tests/fixtures/window_case.json"
+  skip_if_not(file.exists(path))                     # the App lead adds it in their Step 3
+  case <- jsonlite::fromJSON(path)
+  f <- features_of_window(case$frames, case$setup, case$fill, case$visibility_floor)
+  expect_equal(f[names(case$expected)], unlist(case$expected), tolerance = 1e-9)
+})
+
+test_that("CALIBRATION: the mixture finds known open and closed eye values", {
+  set.seed(3)
+  ear <- c(rnorm(900, 0.30, 0.02), rnorm(100, 0.10, 0.02))
+  e <- fit_ear_mixture(ear)
+  expect_equal(e$ear_open_mu, 0.30, tolerance = 0.1)        # within 10%
+  expect_equal(e$closed_mu, 0.10, tolerance = 0.1)
+  expect_true(e$ear_threshold > 0.10 && e$ear_threshold < 0.30)
+})
