@@ -1355,8 +1355,10 @@ h1_per_person <- function(personal, population) {
                     both$false_per_normal_hour_population,
                   recall_diff = both$recall_personal - both$recall_population)
   nonzero <- d$false_diff[d$false_diff != 0]           # a person with 0 - 0 says nothing
+  ties <- anyDuplicated(abs(nonzero)) > 0
+  test <- stats::wilcox.test(nonzero, alternative = "less", exact = !ties, correct = TRUE)
   list(per_person = d, n_people = nrow(d), n_zero = sum(d$false_diff == 0),
-       test = stats::wilcox.test(nonzero, alternative = "less"),
+       test = test, p_exact = !ties,
        mean_false_diff = mean(d$false_diff),
        false_diff_ci = cluster_boot_ci(d, function(x) mean(x$false_diff)),
        recall_diff_ci = cluster_boot_ci(d, function(x) mean(x$recall_diff)))
@@ -1387,8 +1389,21 @@ test_that("CALIBRATION: H1 tests one difference per person and drops 0 - 0", {
   expect_equal(h$n_zero, 1)                           # P04: 0 both ways
   expect_equal(h$test$statistic[[1]], 0)              # every other difference is below 0
   expect_lt(h$test$p.value, 0.05)
+  expect_false(h$p_exact)   # tied differences: normal approximation
   expect_equal(h$mean_false_diff, -17 / 8)
   expect_equal(unname(h$recall_diff_ci), c(0.05, 0.05))   # the same recall drop for everyone
+})
+
+test_that("CALIBRATION: H1 reports an exact p-value when there are no ties", {
+  personal <- data.frame(participant_code = sprintf("P%02d", 1:6),
+                         false_per_normal_hour = 0, recall = 0.8)
+  population <- data.frame(participant_code = personal$participant_code,
+                           false_per_normal_hour = 1:6, recall = 0.8)
+  h <- h1_per_person(personal, population)
+  expect_true(h$p_exact)
+  expect_equal(h$n_zero, 0)
+  expect_equal(h$test$statistic[[1]], 0)
+  expect_equal(h$test$p.value, 1 / 64)
 })
 ```
 
