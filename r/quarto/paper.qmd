@@ -1,0 +1,23 @@
+---
+title: "Blink: every alert is a statistical decision"
+format: typst
+execute:
+  echo: false
+  warning: false
+---
+
+```{r setup}
+pkgload::load_all("../blinkstats", quiet = TRUE)     # paths are relative to r/quarto/
+d <- load_blink("../../data/blink.sqlite")
+res <- readRDS("../../data/results.rds")             # made by make_results.R
+```
+
+Blink classified `r res$n_trials` acted trials from `r res$n_people` volunteers, each judged
+by a model that had never seen that person, with an accuracy of
+`r round(100 * res$accuracy$accuracy)`% (95% interval
+`r round(100 * res$accuracy_ci[[1]])`% to `r round(100 * res$accuracy_ci[[2]])`%).
+
+```{r fig-reliability}
+#| fig-cap: "Reliability of Blink's probabilities (leave-one-person-out)."
+plot_reliability(res$reliability)
+```
