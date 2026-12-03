@@ -528,7 +528,8 @@ trial_predictions <- function(window_probs, trials, states, step_ms, skip_ms = 5
   cbind(trials[c("trial_id", "session_id", "instructed")], do.call(rbind, rows))
 }
 
-#' Confusion matrix, accuracy, and precision / recall / F1 per state (Unknown counts as wrong)
+#' Confusion matrix, accuracy (with Unknown counted as wrong and with Unknown excluded),
+#' the Unknown count, and precision / recall / F1 per state.
 accuracy_table <- function(pred, states) {
   cm <- table(true = factor(pred$instructed, levels = states),
               predicted = factor(pred$predicted, levels = c(states, "Unknown")))
@@ -536,6 +537,8 @@ accuracy_table <- function(pred, states) {
   precision <- correct / colSums(cm[, states, drop = FALSE])
   recall <- correct / rowSums(cm)
   list(confusion = cm, accuracy = sum(correct) / sum(cm),
+       accuracy_known = sum(correct) / sum(cm[, states, drop = FALSE]),
+       n_unknown = sum(cm[, "Unknown"]),
        by_state = data.frame(state = states, precision = as.vector(precision),
                              recall = as.vector(recall),
                              f1 = as.vector(2 * precision * recall / (precision + recall))))
@@ -561,6 +564,8 @@ test_that("ACCURACY: metrics from a hand-made confusion matrix", {
                      predicted = c("Normal", "Drowsy", "Drowsy", "Unknown"))
   a <- accuracy_table(pred, c("Normal", "Drowsy"))
   expect_equal(a$accuracy, 0.5)
+  expect_equal(a$accuracy_known, 2 / 3)   # without the Unknown trial: 2 right of 3
+  expect_equal(a$n_unknown, 1)
   expect_equal(a$by_state$precision, c(1, 0.5))       # Normal: 1 of 1; Drowsy: 1 of 2
   expect_equal(a$by_state$recall, c(0.5, 0.5))
 })
