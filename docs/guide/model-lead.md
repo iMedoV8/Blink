@@ -439,7 +439,7 @@ write_sim_db <- function(sim, path, schema = "python_app/storage/schema.sql") {
   ev$start_utc <- format(as.POSIXct("2027-01-01 09:00:00", tz = "UTC") + ev$start_t_ms / 1000,
                          "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
   ev$peak_prob <- stats::runif(nrow(ev), 0.6, 1)   # stand-in until a model runs on these data
-  ev$params_version <- "simulated"
+  ev$params_version <- rep("simulated", nrow(ev))
   DBI::dbAppendTable(con, "events", ev)
   invisible(path)
 }
