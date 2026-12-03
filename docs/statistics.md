@@ -74,7 +74,7 @@ For each volunteer in turn: train the model on everyone else, predict this perso
 
 On the leave-one-person-out probabilities, **one prediction per trial** (the mean probability of each state over the trial's windows; overlapping half-second windows are not separate predictions):
 - **Reliability chart:** group the predictions into 5 bins by their probability; plot the average probability against how often they were right, with an interval per bin that resamples people (cluster bootstrap). Points near the diagonal mean "80% means 80%".
-- **Brier score:** the average of (probability − outcome)² over the six states; lower is better. Compared with a "no-skill" model that always predicts the overall share of each state.
+- **Brier score:** (probability − outcome)² summed over the six states and averaged over trials (Brier 1950; 0 is perfect, 2 is the worst); lower is better. Compared with a "no-skill" model that always predicts the overall share of each state.
 
 ## 7. Hypotheses
 
