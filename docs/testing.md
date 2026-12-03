@@ -42,27 +42,27 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-ANALYSIS-1 | ANALYSIS | Episodes are counted once with exact durations | `r/blinkstats/tests/testthat/test-simulate.R` | exists |
 | TEST-ANALYSIS-2 | ANALYSIS | Rates per valid hour and their exact interval on hand-made numbers | `r/blinkstats/tests/testthat/test-analysis.R` | exists |
 | TEST-ANALYSIS-3 | ANALYSIS | Every brief analysis runs on a simulated study and returns the true counts | `test-analysis.R` | to build |
-| TEST-ACCURACY-1 | ACCURACY | Accuracy, precision, recall and F1 on a hand-made confusion matrix | `test-accuracy.R` | to build |
-| TEST-ACCURACY-2 | ACCURACY | Leave-one-person-out never trains on the person it tests | `test-accuracy.R` | to build |
-| TEST-ACCURACY-3 | ACCURACY | The cluster bootstrap interval covers the truth about 95% of the time in simulation | `test-accuracy.R` (slow; before milestones) | to build |
-| TEST-ACCURACY-4 | ACCURACY | Refit leave-one-person-out: the tested person never reaches the population values, the fill values or the model, and nested tuning never lets them help choose the event settings ([D-020](decisions.md)) | `test-folds.R` | to build |
+| TEST-ACCURACY-1 | ACCURACY | Accuracy, precision, recall and F1 on a hand-made confusion matrix | `test-accuracy.R` | exists |
+| TEST-ACCURACY-2 | ACCURACY | Leave-one-person-out never trains on the person it tests | `test-accuracy.R` | exists |
+| TEST-ACCURACY-3 | ACCURACY | The cluster bootstrap interval covers the truth about 95% of the time in simulation | `test-accuracy.R` (slow; before milestones) | exists |
+| TEST-ACCURACY-4 | ACCURACY | Refit leave-one-person-out: the tested person never reaches the population values, the fill values or the model, and nested tuning never lets them help choose the event settings ([D-020](decisions.md)) | `test-folds.R` | exists |
 | TEST-ACCURACY-5 | ACCURACY | Outside rows are mapped to our labels (unmapped classes dropped) and only ever appear in training sets, never in a test fold ([D-019](decisions.md)) | `test-outside.R` | to build |
 | TEST-DASHBOARD-1 | DASHBOARD | The Live tab reads new rows (Shiny `testServer`) | `r/shiny/tests/testthat/test-live.R` | exists |
 | TEST-CONDITIONS-1 | CONDITIONS | Accuracy per lighting level runs on simulated data with a known difference | `test-accuracy.R` | to build |
 | TEST-SAFETY-1 | SAFETY | The window shows the disclaimer at start-up; the app opens no network connection | `python_app/tests/test_window.py` | to build |
-| TEST-STAT-MODELS-1 | STAT-MODELS | Probabilities from the exported numbers equal `predict(type = "probs")` within 1e-9 | `test-model.R` | to build |
+| TEST-STAT-MODELS-1 | STAT-MODELS | Probabilities from the exported numbers equal `predict(type = "probs")` within 1e-9 | `test-model.R` | exists |
 | TEST-STAT-MODELS-2 | STAT-MODELS | A missing, too large, broken or incomplete params file gives `UNCALIBRATED` | `python_app/tests/test_detector.py` | to build |
 | TEST-STAT-MODELS-3 | STAT-MODELS | R and Python compute the same ten features on the same fixture | both | to build |
-| TEST-CONFIDENCE-1 | CONFIDENCE | Perfectly calibrated simulated scores give a reliability chart on the diagonal and the expected Brier score | `test-confidence.R` | to build |
+| TEST-CONFIDENCE-1 | CONFIDENCE | Perfectly calibrated simulated scores give a reliability chart on the diagonal and the expected Brier score | `test-confidence.R` | exists |
 | TEST-FATIGUE-STUDY-1 | FATIGUE-STUDY | Sleepiness ratings outside 1–9 are refused; ratings are saved at the right minutes | `python_app/tests/test_study.py` | to build |
 | TEST-FATIGUE-STUDY-2 | FATIGUE-STUDY | `h2_fatigue()` finds a known within-person correlation in simulated data | `test-fatigue.R` | to build |
-| TEST-EXPERIMENT-1 | EXPERIMENT | The trial order file is balanced (each behaviour twice per lighting), starts each lighting block with a 2-minute Normal block, alternates the first light by participant number, and is reproducible from its seed ([D-021](decisions.md)) | `test-orders.R` | to build |
+| TEST-EXPERIMENT-1 | EXPERIMENT | The trial order file is balanced (each behaviour twice per lighting), starts each lighting block with a 2-minute Normal block, alternates the first light by participant number, and is reproducible from its seed ([D-021](decisions.md)) | `test-orders.R` | exists |
 | TEST-SIMULATOR-1 | SIMULATOR | Simulated sessions are reproducible and match the observations columns | `test-simulate.R` | exists |
 | TEST-SIMULATOR-2 | SIMULATOR | Drowsy frames have lower eye openness than Normal frames | `test-simulate.R` | exists |
-| TEST-CALIBRATION-1 | CALIBRATION | The mixture recovers known open/closed values within 10% and its cut-off lies between them | `test-setup.R` | to build |
-| TEST-CALIBRATION-2 | CALIBRATION | Too few closed-eye frames gives "insufficient" | `test-setup.R` | to build |
-| TEST-CALIBRATION-3 | CALIBRATION | The set-up script exits 0 / 2 / 1 as promised | `test-setup.R` | to build |
-| TEST-CALIBRATION-4 | CALIBRATION | H1 uses one difference per person, drops people with 0 − 0 and reports how many, on hand-made numbers ([D-020](decisions.md)) | `test-hypotheses.R` | to build |
+| TEST-CALIBRATION-1 | CALIBRATION | The mixture recovers known open/closed values within 10% and its cut-off lies between them | `test-setup.R` | exists |
+| TEST-CALIBRATION-2 | CALIBRATION | Too few closed-eye frames gives "insufficient" | `test-setup.R` | exists |
+| TEST-CALIBRATION-3 | CALIBRATION | The set-up script exits 0 / 2 / 1 as promised | `test-setup.R` | exists |
+| TEST-CALIBRATION-4 | CALIBRATION | H1 uses one difference per person, drops people with 0 − 0 and reports how many, on hand-made numbers ([D-020](decisions.md)) | `test-hypotheses.R` | exists |
 | TEST-BLACK-BOX-1 | BLACK-BOX | The 20-second window around an event is selected correctly | `r/blinkstats/tests/testthat/test-analysis.R` | exists |
 | TEST-BLACK-BOX-2 | BLACK-BOX | The session report renders for a simulated session | `r/quarto` render check | to build |
 | TEST-CHALLENGE-1 | CHALLENGE | The exact interval and the Beta curve (from the flat Beta(1, 1) prior) match hand-computed values | `test-challenge.R` | to build |

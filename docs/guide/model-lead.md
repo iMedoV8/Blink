@@ -172,6 +172,9 @@ train_model <- function(windows, states, feature_names) {
   scale[scale == 0] <- 1                               # a constant feature: avoid dividing by 0
   z <- as.data.frame(base::scale(x, center, scale))
   z$state <- factor(windows$state, levels = states)
+  empty <- states[table(z$state) == 0]
+  if (length(empty) > 0) stop("no training windows for: ", paste(empty, collapse = ", "),
+                              call. = FALSE)
   fit <- nnet::multinom(state ~ ., data = z, decay = 0.01, maxit = 500, trace = FALSE)
   list(fit = fit, center = center, scale = scale)
 }
@@ -304,6 +307,25 @@ test_that("STAT-MODELS: probabilities from the exported numbers equal predict()"
   expect_equal(mine, as.vector(predict_probs(model, w[5, ])), tolerance = 1e-9)
 })
 
+test_that("STAT-MODELS: the exported model has one row per state and one weight per feature", {
+  set.seed(2)
+  states <- c("Normal", "Drowsy", "Distracted", "Using Phone", "Eating", "Drinking")
+  n <- 180
+  w <- data.frame(a = rnorm(n), b = rnorm(n), c = rnorm(n), state = rep(states, each = 30))
+  nums <- model_numbers(train_model(w, states, c("a", "b", "c")))
+  expect_length(nums$intercept, 6)
+  expect_equal(dim(nums$coefficients), c(6, 3))
+  expect_equal(nums$coefficients[1, ], c(0, 0, 0))
+  expect_equal(nums$intercept[1], 0)
+})
+
+test_that("STAT-MODELS: train_model refuses a state with no training windows", {
+  set.seed(4)
+  states <- c("Normal", "Drowsy", "Distracted")
+  w <- data.frame(a = rnorm(60), b = rnorm(60), state = rep(states[1:2], each = 30))
+  expect_error(train_model(w, states, c("a", "b")), "no training windows for: Distracted")
+})
+
 test_that("STAT-MODELS: export_params refuses a list with a missing key", {
   expect_error(export_params(list(params_version = "v0"), tempfile()), "params missing")
 })
@@ -417,7 +439,7 @@ write_sim_db <- function(sim, path, schema = "python_app/storage/schema.sql") {
   ev$start_utc <- format(as.POSIXct("2027-01-01 09:00:00", tz = "UTC") + ev$start_t_ms / 1000,
                          "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
   ev$peak_prob <- stats::runif(nrow(ev), 0.6, 1)   # stand-in until a model runs on these data
-  ev$params_version <- "simulated"
+  ev$params_version <- rep("simulated", nrow(ev))
   DBI::dbAppendTable(con, "events", ev)
   invisible(path)
 }
@@ -506,7 +528,8 @@ trial_predictions <- function(window_probs, trials, states, step_ms, skip_ms = 5
   cbind(trials[c("trial_id", "session_id", "instructed")], do.call(rbind, rows))
 }
 
-#' Confusion matrix, accuracy, and precision / recall / F1 per state (Unknown counts as wrong)
+#' Confusion matrix, accuracy (with Unknown counted as wrong and with Unknown excluded),
+#' the Unknown count, and precision / recall / F1 per state.
 accuracy_table <- function(pred, states) {
   cm <- table(true = factor(pred$instructed, levels = states),
               predicted = factor(pred$predicted, levels = c(states, "Unknown")))
@@ -514,6 +537,8 @@ accuracy_table <- function(pred, states) {
   precision <- correct / colSums(cm[, states, drop = FALSE])
   recall <- correct / rowSums(cm)
   list(confusion = cm, accuracy = sum(correct) / sum(cm),
+       accuracy_known = sum(correct) / sum(cm[, states, drop = FALSE]),
+       n_unknown = sum(cm[, "Unknown"]),
        by_state = data.frame(state = states, precision = as.vector(precision),
                              recall = as.vector(recall),
                              f1 = as.vector(2 * precision * recall / (precision + recall))))
@@ -539,6 +564,8 @@ test_that("ACCURACY: metrics from a hand-made confusion matrix", {
                      predicted = c("Normal", "Drowsy", "Drowsy", "Unknown"))
   a <- accuracy_table(pred, c("Normal", "Drowsy"))
   expect_equal(a$accuracy, 0.5)
+  expect_equal(a$accuracy_known, 2 / 3)   # without the Unknown trial: 2 right of 3
+  expect_equal(a$n_unknown, 1)
   expect_equal(a$by_state$precision, c(1, 0.5))       # Normal: 1 of 1; Drowsy: 1 of 2
   expect_equal(a$by_state$recall, c(0.5, 0.5))
 })
@@ -612,7 +639,7 @@ on the tested person; bootstrap coverage about 95% in simulation (slow, BLINK_SL
 
 **Branch:** `task/stats-setup-fit` · **Builds:** CALIBRATION · **About:** 2–3 days
 
-`fit_ear_mixture()` exists since Phase 1. Now wrap it for one person: eye-openness cut-off, normal head position from "look forward", and the **quality** rule of [statistics.md §3](../statistics.md#3-the-personal-set-up-calibration) (at least 100 valid frames, at least 10 closed, the two means clearly apart).
+`fit_ear_mixture()` exists since Phase 1. Now wrap it for one person: eye-openness cut-off, normal head position from "look forward", and the **quality** rule of [statistics.md §3](../statistics.md#3-the-personal-set-up-calibration) (at least 100 valid frames, at least 10 closed, the two means clearly apart, and a usable head position from "look forward").
 
 ```r
 # r/blinkstats/R/setup_fit.R
@@ -631,7 +658,9 @@ fit_setup <- function(setup_obs) {
                                                                "ear_open_sd")]
   enough_closed <- sum(ear < e$ear_threshold) >= 10
   apart <- (e$ear_open_mu - e$closed_mu) > 2 * max(e$ear_open_sd, e$closed_sd)
-  if (enough_closed && apart) out$quality <- "accepted"
+  head_ok <- all(is.finite(unlist(out[c("yaw_mu", "yaw_sd", "pitch_mu", "pitch_sd")]))) &&
+    out$yaw_sd > 0 && out$pitch_sd > 0
+  if (enough_closed && apart && head_ok) out$quality <- "accepted"
   out
 }
 
@@ -699,6 +728,13 @@ test_that("CALIBRATION: too few closed frames is insufficient", {
   expect_equal(fit_setup(fake_setup(n_closed = 3))$quality, "insufficient")
 })
 
+test_that("CALIBRATION: a set-up without usable look-forward frames is insufficient", {
+  s <- fake_setup()
+  s$yaw_deg[s$setup_step == "forward"] <- NA
+  fit <- fit_setup(s)
+  expect_equal(fit$quality, "insufficient")
+})
+
 test_that("CALIBRATION: a session uses its accepted set-up, otherwise the population values", {
   pop <- list(ear_threshold = 0.2, ear_open_mu = 0.3)
   cal <- data.frame(session_id = c("S1", "S2"), quality = c("accepted", "insufficient"),
@@ -742,10 +778,13 @@ test_that("CALIBRATION: calibrate.R exits 0, 2 and 1 as promised", {
 
 ```text
 Build fit_setup() (eye-openness mixture, head-pose mean and SD, quality rule of docs/statistics.md
-section 3), setup_values() (a session's accepted set-up, else population) and inst/scripts/calibrate.R (docs/design.md section 6) in r/blinkstats for CALIBRATION
+section 3, including usable head position from "look forward"), setup_values() (a session's
+accepted set-up, else population) and inst/scripts/calibrate.R (docs/design.md section 6) in
+r/blinkstats for CALIBRATION
 (TEST-CALIBRATION-1 to -3) as in Phase 3 Step 1 of docs/guide/model-lead.md. Tests: recovers
-known open/closed values within 10% with the cut-off between them; too few closed frames gives
-insufficient; the script exits 0, 2 and 1 as promised on a temporary database.
+known open/closed values within 10% with the cut-off between them. Too few closed frames or
+unusable look-forward frames give insufficient quality. The script exits 0, 2 and 1 as promised
+on a temporary database.
 ```
 
 - [ ] Step 1 merged
@@ -957,7 +996,7 @@ event_scores <- function(window_probs, trials, states, enter_prob, exit_prob, mi
   hits <- function(a, b) sum(vapply(seq_len(nrow(a)), function(i)
     overlaps(a$start_t_ms[i], a$end_t_ms[i], b), logical(1)))
   tp <- 0; n_pred <- 0; found <- 0; n_true <- 0; false_normal <- 0
-  ok <- trials[trials$excluded == 0, ]
+  ok <- trials[trials$excluded == 0 & trials$session_id %in% window_probs$session_id, ]
   for (s in unique(window_probs$session_id)) {
     w <- window_probs[window_probs$session_id == s, ]
     tr <- ok[ok$session_id == s, ]
@@ -971,7 +1010,7 @@ event_scores <- function(window_probs, trials, states, enter_prob, exit_prob, mi
   }
   normal_hours <- sum((ok$end_t_ms - ok$start_t_ms)[ok$instructed == "Normal"]) / 3.6e6
   precision <- tp / n_pred; recall <- found / n_true
-  c(f1 = 2 * precision * recall / (precision + recall), recall = recall,
+  c(f1 = if (tp == 0) 0 else 2 * precision * recall / (precision + recall), recall = recall,
     false_per_normal_hour = false_normal / normal_hours)
 }
 ```
@@ -1019,25 +1058,27 @@ nested_events <- function(people, build, trials, states, feature_names, grid,
 # r/blinkstats/tests/testthat/test-folds.R
 test_that("ACCURACY: refit LOPO never lets the tested person into any fitted value", {
   people <- c("P1", "P2", "P3", "P4")
+  states <- c("Normal", "Drowsy")
   seen <- list()
   build <- function(train, test) {                    # a spy: records who each fit saw
     seen[[length(seen) + 1]] <<- list(train = train, test = test)
     mk <- function(ps) data.frame(participant_code = rep(ps, each = 5),
                                   session_id = rep(ps, each = 5),
-                                  t_end_ms = rep(1:5, length(ps)) * 500, state = "Normal", a = 0)
+                                  t_end_ms = rep(1:5, length(ps)) * 500,
+                                  state = rep(c("Normal", "Normal", "Drowsy", "Drowsy", "Drowsy"),
+                                              length(ps)),
+                                  a = rep(1:5, length(ps)))
     list(train = mk(train), test = mk(test))
   }
-  local_mocked_bindings(
-    predict_probs = function(model, test) data.frame(Normal = rep(1, nrow(test))),
-    event_scores = function(...) c(f1 = 0.5, recall = 0.5, false_per_normal_hour = 0))
-  stub <- function(train, states, feature_names) list()
-  out <- lopo_refit(people, build, "Normal", "a", trainer = stub)
+  out <- lopo_refit(people, build, states, "a")
   expect_equal(nrow(out), 20)
   for (s in seen) expect_false(s$test %in% s$train)
 
   seen <- list()                                      # nested: the outer person is in no inner fold
+  trials <- data.frame(session_id = rep(people, each = 2), instructed = states,
+                       start_t_ms = c(0, 1000), end_t_ms = c(1000, 3000), excluded = 0)
   grid <- data.frame(enter_prob = 0.6, exit_prob = 0.4, min_event_ms = 1000)
-  ev <- nested_events(people, build, NULL, "Normal", "a", grid, trainer = stub)
+  ev <- nested_events(people, build, trials, states, "a", grid)
   expect_equal(names(ev), people)
   expect_length(seen, 4 * 3)
   for (k in 1:4) for (s in seen[(k - 1) * 3 + 1:3]) {
@@ -1046,11 +1087,21 @@ test_that("ACCURACY: refit LOPO never lets the tested person into any fitted val
 })
 ```
 
-> ☕ **In Java terms.** `build` is a strategy object (a `BiFunction<List<String>, List<String>, Fold>`) the script injects; the test injects a spy, like a Mockito `ArgumentCaptor`. `local_mocked_bindings()` swaps a package function for the length of one test, like `@MockBean`.
+> ☕ **In Java terms.** `build` is a strategy object (a `BiFunction<List<String>, List<String>, Fold>`) the script injects. The test injects a spy, like a Mockito `ArgumentCaptor`, and runs the model and event scoring on hand-made windows and trials.
 
 ```r
 # r/blinkstats/tests/testthat/test-events.R
 test_that("STAT-MODELS: R's event rule gives the same events as Python's EventTracker", {
+  replay <- function(prob) events_from_probs((seq_along(prob) - 1) * 500, prob, 0.6, 0.4, 1000)
+
+  expect_equal(replay(c(0.1, 0.9, 0.9, 0.9)),
+               data.frame(start_t_ms = 500, end_t_ms = 1500))
+  expect_equal(nrow(replay(c(0.1, 0.9, 0.1, 0.1))), 0)
+  expect_equal(replay(c(0.9, 0.9, 0.9, 0.5, 0.65, 0.45, 0.55, 0.3)),
+               data.frame(start_t_ms = 0, end_t_ms = 3500))
+  expect_equal(replay(c(0.9, 0.9, 0.9, NA, NA)),
+               data.frame(start_t_ms = 0, end_t_ms = 2000))
+
   t <- seq(0, 3500, by = 500)
   ev <- events_from_probs(t, c(0.1, 0.9, 0.9, 0.9, 0.5, 0.65, 0.3, 0.1), 0.6, 0.4, 1000)
   expect_equal(ev$start_t_ms, 500)                    # same start as the Python test
@@ -1067,9 +1118,30 @@ test_that("EXPERIMENT: windows are labelled from trials and rests; excluded tria
   expect_equal(out$t_end_ms, c(800, 5000, 11000, 13000))
   expect_equal(out$state, c("Drinking", "Drinking", "Normal", "Normal"))
 })
+
+test_that("EXPERIMENT: event F1 is 0, not NaN, when no predicted event is correct", {
+  window_probs <- data.frame(session_id = "S1", t_end_ms = seq(0, 3000, by = 500),
+                             Normal = 0.9, Drowsy = 0.1)
+  trials <- data.frame(session_id = "S1", instructed = c("Drowsy", "Normal"),
+                       start_t_ms = c(0, 1500), end_t_ms = c(1500, 3000), excluded = 0)
+  scores <- event_scores(window_probs, trials, c("Normal", "Drowsy"), 0.6, 0.4, 1000)
+  expect_equal(scores[["f1"]], 0)
+  expect_equal(scores[["false_per_normal_hour"]], 0)
+})
+
+test_that("ACCURACY: event scores use only the scored sessions' Normal time", {
+  window_probs <- data.frame(session_id = "S1", t_end_ms = seq(0, 1500, by = 500),
+                             Normal = c(0.1, 0.1, 0.1, 0.9), Drowsy = c(0.9, 0.9, 0.9, 0.1))
+  trials <- data.frame(session_id = c("S1", "S2"), instructed = "Normal",
+                       start_t_ms = 0, end_t_ms = 30 * 60 * 1000, excluded = 0)
+  scores <- event_scores(window_probs, trials, c("Normal", "Drowsy"), 0.6, 0.4, 1000)
+  expect_equal(scores[["false_per_normal_hour"]], 2)
+})
 ```
 
 Then the script. It is a starting point: run it on the **pilot** data first and adapt it.
+
+(This script is added with Phase 3 Step 4: it needs `read_outside()` and `outside_windows()`.)
 
 ```r
 # r/blinkstats/inst/scripts/make_params_v1.R
@@ -1175,10 +1247,18 @@ reliability_table <- function(prob, correct, person, bins = 5, B = 2000) {
   }))
 }
 
-#' Brier score: squared gaps added over the states, averaged over predictions (lower is better)
+#' Brier score: squared gaps summed over the states, averaged over predictions (lower is better)
 brier_score <- function(probs, truth, states) {
   outcome <- outer(truth, states, "==") * 1             # 1 in the true state's column, else 0
   mean(rowSums((as.matrix(probs[, states]) - outcome)^2))
+}
+
+#' Brier score of a no-skill model that always predicts each state's overall share
+brier_no_skill <- function(truth, states) {
+  share <- as.vector(table(factor(truth, levels = states))) / length(truth)
+  probs <- as.data.frame(matrix(share, nrow = length(truth), ncol = length(states),
+                                byrow = TRUE, dimnames = list(NULL, states)))
+  brier_score(probs, truth, states)
 }
 
 #' The reliability chart (for the dashboard and the paper)
@@ -1201,6 +1281,14 @@ test_that("CONFIDENCE: Brier score of perfect and coin-flip predictions", {
   expect_equal(brier_score(coin, c("Normal", "Drowsy"), states), 0.5)
 })
 
+test_that("CONFIDENCE: the no-skill Brier score uses each state's overall share", {
+  states <- c("Normal", "Drowsy")
+  expect_equal(brier_no_skill(c("Normal", "Drowsy"), states), 0.5)
+  # shares 0.75 / 0.25: Normal rows (0.25^2 + 0.25^2), Drowsy row (0.75^2 + 0.75^2)
+  expect_equal(brier_no_skill(c("Normal", "Normal", "Normal", "Drowsy"), states),
+               (3 * (0.25^2 + 0.25^2) + (0.75^2 + 0.75^2)) / 4)
+})
+
 test_that("CONFIDENCE: honest probabilities sit on the diagonal", {
   set.seed(5)
   p <- runif(2400)                                     # e.g. 10 people x 24 trials, x 10
@@ -1213,6 +1301,8 @@ test_that("CONFIDENCE: honest probabilities sit on the diagonal", {
 ```
 
 The **results script** runs everything once and saves it, so the dashboard and paper only read the answers (they compute nothing themselves). A starting point to complete with H1 (Step 3) and the Analysis lead's H2:
+
+(This script is added together with `make_params_v1.R`, with Phase 3 Step 4.)
 
 ```r
 # r/blinkstats/inst/scripts/make_results.R
@@ -1265,8 +1355,10 @@ h1_per_person <- function(personal, population) {
                     both$false_per_normal_hour_population,
                   recall_diff = both$recall_personal - both$recall_population)
   nonzero <- d$false_diff[d$false_diff != 0]           # a person with 0 - 0 says nothing
+  ties <- anyDuplicated(abs(nonzero)) > 0
+  test <- stats::wilcox.test(nonzero, alternative = "less", exact = !ties, correct = TRUE)
   list(per_person = d, n_people = nrow(d), n_zero = sum(d$false_diff == 0),
-       test = stats::wilcox.test(nonzero, alternative = "less"),
+       test = test, p_exact = !ties,
        mean_false_diff = mean(d$false_diff),
        false_diff_ci = cluster_boot_ci(d, function(x) mean(x$false_diff)),
        recall_diff_ci = cluster_boot_ci(d, function(x) mean(x$recall_diff)))
@@ -1297,8 +1389,21 @@ test_that("CALIBRATION: H1 tests one difference per person and drops 0 - 0", {
   expect_equal(h$n_zero, 1)                           # P04: 0 both ways
   expect_equal(h$test$statistic[[1]], 0)              # every other difference is below 0
   expect_lt(h$test$p.value, 0.05)
+  expect_false(h$p_exact)   # tied differences: normal approximation
   expect_equal(h$mean_false_diff, -17 / 8)
   expect_equal(unname(h$recall_diff_ci), c(0.05, 0.05))   # the same recall drop for everyone
+})
+
+test_that("CALIBRATION: H1 reports an exact p-value when there are no ties", {
+  personal <- data.frame(participant_code = sprintf("P%02d", 1:6),
+                         false_per_normal_hour = 0, recall = 0.8)
+  population <- data.frame(participant_code = personal$participant_code,
+                           false_per_normal_hour = 1:6, recall = 0.8)
+  h <- h1_per_person(personal, population)
+  expect_true(h$p_exact)
+  expect_equal(h$n_zero, 0)
+  expect_equal(h$test$statistic[[1]], 0)
+  expect_equal(h$test$p.value, 1 / 64)
 })
 ```
 

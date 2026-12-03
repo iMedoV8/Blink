@@ -1,0 +1,62 @@
+# r/blinkstats/tests/testthat/test-setup.R
+fake_setup <- function(n_closed = 30, seed = 1) {
+  set.seed(seed)
+  step <- c(rep("forward", 100), rep("blink", 100), rep("closed", n_closed))
+  closed <- step == "closed"
+  data.frame(setup_step = step,
+             ear_avg = ifelse(closed, rnorm(length(step), 0.10, 0.02), rnorm(length(step), 0.30, 0.02)),
+             yaw_deg = rnorm(length(step), 2, 3), pitch_deg = rnorm(length(step), -4, 3))
+}
+
+test_that("CALIBRATION: a good set-up is accepted with values near the truth", {
+  fit <- fit_setup(fake_setup())
+  expect_equal(fit$quality, "accepted")
+  expect_equal(fit$ear_open_mu, 0.30, tolerance = 0.1)
+  expect_true(fit$ear_threshold > 0.10 && fit$ear_threshold < 0.30)
+  expect_equal(fit$yaw_mu, 2, tolerance = 0.5)
+})
+
+test_that("CALIBRATION: too few closed frames is insufficient", {
+  expect_equal(fit_setup(fake_setup(n_closed = 3))$quality, "insufficient")
+})
+
+test_that("CALIBRATION: a set-up without usable look-forward frames is insufficient", {
+  s <- fake_setup()
+  s$yaw_deg[s$setup_step == "forward"] <- NA
+  fit <- fit_setup(s)
+  expect_equal(fit$quality, "insufficient")
+})
+
+test_that("CALIBRATION: a session uses its accepted set-up, otherwise the population values", {
+  pop <- list(ear_threshold = 0.2, ear_open_mu = 0.3)
+  cal <- data.frame(session_id = c("S1", "S2"), quality = c("accepted", "insufficient"),
+                    ear_threshold = c(0.15, 0.1), ear_open_mu = c(0.28, 0.25))
+  expect_equal(setup_values(cal, "S1", pop), list(ear_threshold = 0.15, ear_open_mu = 0.28))
+  expect_equal(setup_values(cal, "S2", pop), pop)      # insufficient: population values
+  expect_equal(setup_values(cal, "S3", pop), pop)      # no set-up at all
+})
+
+test_that("CALIBRATION: calibrate.R exits 0, 2 and 1 as promised", {
+  root <- normalizePath("../../../..")
+  skip_if_not(file.exists(file.path(root, "r/blinkstats/inst/scripts/calibrate.R")))
+  db <- tempfile(fileext = ".sqlite")
+  con <- create_blink_db(db, file.path(root, "python_app/storage/schema.sql"))
+  DBI::dbAppendTable(con, "sessions", data.frame(
+    session_id = c("GOOD", "POOR"), participant_code = NA, session_type = "setup",
+    started_utc = "2027-01-01T09:00:00Z"))
+  DBI::dbAppendTable(con, "observations", cbind(session_id = "GOOD", t_ms = 1:230, fake_setup()))
+  DBI::dbAppendTable(con, "observations", cbind(session_id = "POOR", t_ms = 1:203, fake_setup(3)))
+  DBI::dbDisconnect(con)
+  run <- function(session) {
+    old <- setwd(root)
+    on.exit(setwd(old))
+    out <- suppressWarnings(system2("Rscript", c("r/blinkstats/inst/scripts/calibrate.R",
+                                                 "--db", db, "--session", session),
+                                    stdout = TRUE, stderr = FALSE))
+    status <- attr(out, "status")
+    if (is.null(status)) 0L else status
+  }
+  expect_equal(run("GOOD"), 0L)
+  expect_equal(run("POOR"), 2L)
+  expect_equal(run("MISSING"), 1L)
+})

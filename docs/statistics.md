@@ -34,7 +34,7 @@ From the 30-second set-up (look forward, blink normally, close eyes):
 
 - **Eye-openness cut-off.** Eye openness (EAR) has two groups of values: open and closed. A **two-component Gaussian mixture** (`mclust::Mclust(ear, G = 2, modelNames = "V")`) finds each group's mean, spread and size. The cut-off is where the two weighted curves cross (found with `uniroot`). We also keep the open-eye mean and SD for the `ear_z` feature.
 - **Normal head position.** The mean and SD of yaw and pitch during "look forward".
-- **Quality.** *Accepted* if there are at least 100 valid frames, at least 10 of them in the closed group, and the two means are clearly apart (the gap is more than twice the larger SD). Otherwise *insufficient*, and the population values are used.
+- **Quality.** *Accepted* if there are at least 100 valid frames, at least 10 of them in the closed group, and the two means are clearly apart (the gap is more than twice the larger SD), and "look forward" gives a usable head position (yaw and pitch mean and SD, with SDs above 0). Otherwise *insufficient*, and the population values are used.
 - **Population values:** the same fit on everyone's pooled set-up data. They are the fallback, and the "fixed" comparison for H1.
 
 ## 4. The six-state model (STAT-MODELS)
@@ -44,7 +44,7 @@ From the 30-second set-up (look forward, blink normally, close eyes):
 - **Model:** a multinomial logistic regression, `nnet::multinom(state ~ ., data, decay = 0.01)`, with features standardised first (centre and scale exported). Normal is the reference class.
 - **Exported** to the params file: feature names, centre, scale, fill values, intercepts and coefficients.
 - **Check:** probabilities computed from the exported numbers equal `predict(model, type = "probs")` within 1e-9 (this proves Python's softmax will match).
-- **Event settings:** `enter_prob`, `exit_prob` and `min_event_ms` are picked from a small grid (for example enter 0.5 / 0.6 / 0.7) as the combination with the best event-level F1, with at most one false event per hour of Normal time. They are picked by **nested** leave-one-person-out ([D-020](decisions.md)): inside each outer fold, an inner leave-one-person-out over the remaining volunteers chooses them, so the person being tested never helps choose the settings used on them. The deployed `params_v1` uses the settings chosen on all volunteers.
+- **Event settings:** `enter_prob`, `exit_prob` and `min_event_ms` are picked from a small grid (for example enter 0.5 / 0.6 / 0.7) as the combination with the best event-level F1, with at most one false event per hour of Normal time. They are picked by **nested** leave-one-person-out ([D-020](decisions.md)): inside each outer fold, an inner leave-one-person-out over the remaining volunteers chooses them, so the person being tested never helps choose the settings used on them. The deployed `params_v1` uses the settings chosen on all volunteers. If no setting meets the cap, the one with the fewest false events per Normal hour is used.
 - **No two behaviours at once:** the six probabilities add up to 1, so two states can never both be above `enter_prob` (0.5 or more). A second event can open only while the first is fading out (still above `exit_prob`), so Blink does not claim "distracted *and* on the phone" ([D-020](decisions.md)).
 
 **Before real data:** the same steps on simulated sessions produce `params_v0.json` with `"calibrated": false`, so the live app can be built and tested ([D-011](decisions.md)).
@@ -74,13 +74,13 @@ For each volunteer in turn: train the model on everyone else, predict this perso
 
 On the leave-one-person-out probabilities, **one prediction per trial** (the mean probability of each state over the trial's windows; overlapping half-second windows are not separate predictions):
 - **Reliability chart:** group the predictions into 5 bins by their probability; plot the average probability against how often they were right, with an interval per bin that resamples people (cluster bootstrap). Points near the diagonal mean "80% means 80%".
-- **Brier score:** the average of (probability − outcome)² over the six states; lower is better. Compared with a "no-skill" model that always predicts the overall share of each state.
+- **Brier score:** (probability − outcome)² summed over the six states and averaged over trials (Brier 1950; 0 is perfect, 2 is the worst); lower is better. Compared with a "no-skill" model that always predicts the overall share of each state.
 
 ## 7. Hypotheses
 
 | | Question | Test |
 |---|---|---|
-| **H1** (main) | Do personal set-up values give **fewer false alarms** than population values, without missing more risky trials? | Leave-one-person-out run twice, once with each person's own set-up and once with population values (each arm refit in full inside every fold, §5). **One number per volunteer:** false alarms per Normal hour with personal values minus with population values. **Wilcoxon signed-rank test** (`wilcox.test(d)`, one-sided: the differences are below 0) on those differences; the effect is the mean difference with a cluster-bootstrap interval. People whose difference is exactly 0 are dropped by the test, and their number is reported. **Secondary:** per-person recall on risky trials (personal minus population), mean difference with a cluster-bootstrap interval, to show that fewer false alarms do not come from missing more. ([D-020](decisions.md)) |
+| **H1** (main) | Do personal set-up values give **fewer false alarms** than population values, without missing more risky trials? | Leave-one-person-out run twice, once with each person's own set-up and once with population values (each arm refit in full inside every fold, §5). **One number per volunteer:** false alarms per Normal hour with personal values minus with population values. **Wilcoxon signed-rank test** (`wilcox.test(d)`, one-sided: the differences are below 0) — the exact p-value when no two differences tie, otherwise the normal approximation with continuity correction, and the paper says which — on those differences; the effect is the mean difference with a cluster-bootstrap interval. People whose difference is exactly 0 are dropped by the test, and their number is reported. **Secondary:** per-person recall on risky trials (personal minus population), mean difference with a cluster-bootstrap interval, to show that fewer false alarms do not come from missing more. ([D-020](decisions.md)) |
 | **H2** | Within each person, does **eye closure rise with sleepiness**? | For each sleepiness rating, eye closure = share of frames below the personal cut-off in the 5 minutes before it, counting only the drive (frames before the end of the last trial are left out, so the rating at the start of the drive has none and is dropped). **Repeated-measures correlation** (`rmcorr`) between eye closure and KSS, with its interval. Sleepiness and eye closure can both rise just because time passes, and `rmcorr` cannot tell the two apart; this is stated as a limit. *Exploratory:* one mixed model, eye closure ~ KSS + minute + (1 \| person), to see whether KSS still matters once time is in the model. |
 | Conditions (exploratory) | Is accuracy lower in dim light? | Accuracy per lighting level, with cluster-bootstrap intervals. Where eating and drinking fail is listed honestly. |
 
@@ -103,7 +103,16 @@ Significance level 0.05; H1 is the main question, so no multiplicity correction 
 ## 9. Simulator and sample size (SIMULATOR)
 
 - `simulate_session()` makes sessions with known true states, eye openness, head angles, hands, objects and missing frames. Every function above is tested on it.
-- **How many volunteers?** We do not run a formal power analysis. Instead `ci_width_by_n()` simulates studies with 8, 10, 12 and 14 people and reports how wide the 95% interval of the accuracy would be. We aim for 10–12 people (what the team can recruit) and report the expected width here before the study: `[TO FILL from ci_width_by_n() before prereg-v1.0]`.
+- **How many volunteers?** We do not run a formal power analysis. Instead `ci_width_by_n()` simulates studies with 8, 10, 12 and 14 people and reports how wide the 95% interval of the accuracy would be. We aim for 10–12 people (what the team can recruit) and report the expected width here before the study. The table shows the average interval width at each study size.
+
+| People | Mean interval width | Half-width (percentage points) |
+|---:|---:|---:|
+| 8 | 0.137 | ±6.8 |
+| 10 | 0.125 | ±6.3 |
+| 12 | 0.117 | ±5.9 |
+| 14 | 0.112 | ±5.6 |
+
+We guessed a mean accuracy of 0.80, a standard deviation of 0.08 between people, and 24 trials per person. We will replace these guesses after the pilot and record the change here. The widths come from resampling people in simulated studies of trial outcomes, not from the full leave-one-person-out pipeline (which also refits the model in every fold), so they show the order of size, not the exact width we will get. Going from 10 to 14 people narrows the interval by less than one point. Section 12 reports that with 10 people the interval covered the true accuracy about 89.5% of the time, below the intended 95%.
 
 ## 10. Challenge Mode (CHALLENGE)
 
@@ -123,7 +132,7 @@ A planned check that the model works on people filmed by someone else, on real t
 
 ## 12. Limits we will state
 
-Acted behaviours are not real driving; volunteers are students; a small sample; one camera; eating and drinking are hard to see. DMD is filmed from a car camera, not a laptop webcam, so it may help or hurt the model on our volunteers. In H2, sleepiness and eye closure may both simply rise with time. With only about 10 people, the percentile cluster bootstrap covers a little less than 95% (about 88% in one simulation of 200 studies while the guide was being tested); we report the coverage measured by our own check, and treat the intervals as slightly too narrow. The model card in the paper says what Blink must **not** be used for: real driving, safety decisions, judging people.
+Acted behaviours are not real driving; volunteers are students; a small sample; one camera; eating and drinking are hard to see. DMD is filmed from a car camera, not a laptop webcam, so it may help or hurt the model on our volunteers. In H2, sleepiness and eye closure may both simply rise with time. With only about 10 people, the percentile cluster bootstrap covers a little less than 95% (our check measured 89.5% over 200 simulated studies of 10 people); we report the coverage measured by our own check, and treat the intervals as slightly too narrow. The model card in the paper says what Blink must **not** be used for: real driving, safety decisions, judging people.
 
 ## References
 
