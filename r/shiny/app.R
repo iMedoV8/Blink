@@ -164,7 +164,15 @@ blackbox_tab <- div(class = "lab-page",
           h2(class = "section-heading", "20 seconds around the event"),
           div(class = "strip", plotOutput("blackbox", height = "520px")),
           uiOutput("bb_reason")))))
-results_tab <- placeholder("Results", "Coming in Phase 6: accuracy, confidence, H1, H2 and the Challenge.")
+results_tab <- div(class = "lab-page",                     # guide Phase 6 Step 2, in the DESIGN.md layout
+  div(class = "context-bar", h1(class = "page-title", "Results")),
+  div(class = "lab-content",
+    div(class = "analysis-grid",
+      div(h2(class = "section-heading", "Accuracy (leave-one-person-out)"), tableOutput("accuracy")),
+      div(h2(class = "section-heading", "Is 80% really 80%?"), plotOutput("reliability"))),
+    h2(class = "section-heading", "Professor Challenge"),
+    textOutput("challenge_text", container = p),
+    plotOutput("challenge_curve", height = 250)))
 
 theme <- bs_theme(version = 5, bg = "#F4F6F9", fg = "#121A26", primary = "#121A26",
                   base_font = font_collection("Inter", "Segoe UI", "system-ui", "sans-serif"),
@@ -546,6 +554,36 @@ server <- function(input, output, session) {
       if (all(is.na(w$p_normal))) {
         p(class = "caption", "No probabilities saved around this event (simulated data).")
       })
+  })
+  # ---- Results (guide Phase 6 Step 2) ----
+  results <- reactive({
+    path <- file.path(root, "data/results.rds")
+    validate(need(file.exists(path), "No results yet: run make_results.R"))
+    readRDS(path)
+  })
+  output$accuracy <- renderTable({
+    r <- results()
+    data.frame(trials = r$n_trials, people = r$n_people, accuracy = r$accuracy$accuracy,
+               lower_95 = r$accuracy_ci[[1]], upper_95 = r$accuracy_ci[[2]])
+  })
+  output$reliability <- renderPlot(plot_reliability(results()$reliability))
+  tries <- reactivePoll(1000, session,
+    checkFunc = function() query("SELECT COUNT(*) AS n FROM challenge")$n,
+    valueFunc = function() query("SELECT * FROM challenge ORDER BY try_id"))
+  output$challenge_text <- renderText({
+    t <- tries()
+    req(nrow(t) > 0)
+    s <- challenge_score(t$instructed == t$predicted)
+    sprintf("%d of %d right (%.0f%%); 95%% interval %.0f%% to %.0f%%",
+            sum(t$instructed == t$predicted), nrow(t), 100 * s$accuracy,
+            100 * s$exact_ci[1], 100 * s$exact_ci[2])
+  })
+  output$challenge_curve <- renderPlot({
+    t <- tries()
+    req(nrow(t) > 0)
+    s <- challenge_score(t$instructed == t$predicted)
+    curve(dbeta(x, s$posterior[["a"]], s$posterior[["b"]]), 0, 1, lwd = 2,
+          xlab = "Blink's accuracy", ylab = "How much we believe it")
   })
 }  # end of server
 
