@@ -50,7 +50,7 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-DASHBOARD-1 | DASHBOARD | The Live tab reads new rows (Shiny `testServer`) | `r/shiny/tests/` | to build |
 | TEST-CONDITIONS-1 | CONDITIONS | Accuracy per lighting level runs on simulated data with a known difference | `test-accuracy.R` | to build |
 | TEST-SAFETY-1 | SAFETY | The window shows the disclaimer at start-up; the app opens no network connection | `python_app/tests/test_window.py` | to build |
-| TEST-STAT-MODELS-1 | STAT-MODELS | Probabilities from the exported numbers equal `predict(type = "probs")` within 1e-9 | `test-model.R` | to build |
+| TEST-STAT-MODELS-1 | STAT-MODELS | Probabilities from the exported numbers equal `predict(type = "probs")` within 1e-9 | `test-model.R` | exists |
 | TEST-STAT-MODELS-2 | STAT-MODELS | A missing, too large, broken or incomplete params file gives `UNCALIBRATED` | `python_app/tests/test_detector.py` | to build |
 | TEST-STAT-MODELS-3 | STAT-MODELS | R and Python compute the same ten features on the same fixture | both | to build |
 | TEST-CONFIDENCE-1 | CONFIDENCE | Perfectly calibrated simulated scores give a reliability chart on the diagonal and the expected Brier score | `test-confidence.R` | to build |

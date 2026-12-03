@@ -172,6 +172,9 @@ train_model <- function(windows, states, feature_names) {
   scale[scale == 0] <- 1                               # a constant feature: avoid dividing by 0
   z <- as.data.frame(base::scale(x, center, scale))
   z$state <- factor(windows$state, levels = states)
+  empty <- states[table(z$state) == 0]
+  if (length(empty) > 0) stop("no training windows for: ", paste(empty, collapse = ", "),
+                              call. = FALSE)
   fit <- nnet::multinom(state ~ ., data = z, decay = 0.01, maxit = 500, trace = FALSE)
   list(fit = fit, center = center, scale = scale)
 }
@@ -302,6 +305,25 @@ test_that("STAT-MODELS: probabilities from the exported numbers equal predict()"
   x <- unlist(w[5, c("a", "b")])
   mine <- softmax_probs(x, back$center, back$scale, back$intercept, back$coefficients)
   expect_equal(mine, as.vector(predict_probs(model, w[5, ])), tolerance = 1e-9)
+})
+
+test_that("STAT-MODELS: the exported model has one row per state and one weight per feature", {
+  set.seed(2)
+  states <- c("Normal", "Drowsy", "Distracted", "Using Phone", "Eating", "Drinking")
+  n <- 180
+  w <- data.frame(a = rnorm(n), b = rnorm(n), c = rnorm(n), state = rep(states, each = 30))
+  nums <- model_numbers(train_model(w, states, c("a", "b", "c")))
+  expect_length(nums$intercept, 6)
+  expect_equal(dim(nums$coefficients), c(6, 3))
+  expect_equal(nums$coefficients[1, ], c(0, 0, 0))
+  expect_equal(nums$intercept[1], 0)
+})
+
+test_that("STAT-MODELS: train_model refuses a state with no training windows", {
+  set.seed(4)
+  states <- c("Normal", "Drowsy", "Distracted")
+  w <- data.frame(a = rnorm(60), b = rnorm(60), state = rep(states[1:2], each = 30))
+  expect_error(train_model(w, states, c("a", "b")), "no training windows for: Distracted")
 })
 
 test_that("STAT-MODELS: export_params refuses a list with a missing key", {
