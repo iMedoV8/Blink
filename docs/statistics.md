@@ -103,7 +103,16 @@ Significance level 0.05; H1 is the main question, so no multiplicity correction 
 ## 9. Simulator and sample size (SIMULATOR)
 
 - `simulate_session()` makes sessions with known true states, eye openness, head angles, hands, objects and missing frames. Every function above is tested on it.
-- **How many volunteers?** We do not run a formal power analysis. Instead `ci_width_by_n()` simulates studies with 8, 10, 12 and 14 people and reports how wide the 95% interval of the accuracy would be. We aim for 10–12 people (what the team can recruit) and report the expected width here before the study: `[TO FILL from ci_width_by_n() before prereg-v1.0]`.
+- **How many volunteers?** We do not run a formal power analysis. Instead `ci_width_by_n()` simulates studies with 8, 10, 12 and 14 people and reports how wide the 95% interval of the accuracy would be. We aim for 10–12 people (what the team can recruit) and report the expected width here before the study. The table shows the average interval width at each study size.
+
+| People | Mean interval width | Half-width (percentage points) |
+|---:|---:|---:|
+| 8 | 0.137 | ±6.8 |
+| 10 | 0.125 | ±6.3 |
+| 12 | 0.117 | ±5.9 |
+| 14 | 0.112 | ±5.6 |
+
+We guessed a mean accuracy of 0.80, a standard deviation of 0.08 between people, and 24 trials per person. We will replace these guesses after the pilot and record the change here. The widths come from resampling people in simulated studies of trial outcomes, not from the full leave-one-person-out pipeline (which also refits the model in every fold), so they show the order of size, not the exact width we will get. Going from 10 to 14 people narrows the interval by less than one point. Section 12 reports that with 10 people the interval covered the true accuracy about 89.5% of the time, below the intended 95%.
 
 ## 10. Challenge Mode (CHALLENGE)
 
