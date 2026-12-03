@@ -996,7 +996,7 @@ event_scores <- function(window_probs, trials, states, enter_prob, exit_prob, mi
   hits <- function(a, b) sum(vapply(seq_len(nrow(a)), function(i)
     overlaps(a$start_t_ms[i], a$end_t_ms[i], b), logical(1)))
   tp <- 0; n_pred <- 0; found <- 0; n_true <- 0; false_normal <- 0
-  ok <- trials[trials$excluded == 0, ]
+  ok <- trials[trials$excluded == 0 & trials$session_id %in% window_probs$session_id, ]
   for (s in unique(window_probs$session_id)) {
     w <- window_probs[window_probs$session_id == s, ]
     tr <- ok[ok$session_id == s, ]
@@ -1010,7 +1010,7 @@ event_scores <- function(window_probs, trials, states, enter_prob, exit_prob, mi
   }
   normal_hours <- sum((ok$end_t_ms - ok$start_t_ms)[ok$instructed == "Normal"]) / 3.6e6
   precision <- tp / n_pred; recall <- found / n_true
-  c(f1 = 2 * precision * recall / (precision + recall), recall = recall,
+  c(f1 = if (tp == 0) 0 else 2 * precision * recall / (precision + recall), recall = recall,
     false_per_normal_hour = false_normal / normal_hours)
 }
 ```
@@ -1058,25 +1058,27 @@ nested_events <- function(people, build, trials, states, feature_names, grid,
 # r/blinkstats/tests/testthat/test-folds.R
 test_that("ACCURACY: refit LOPO never lets the tested person into any fitted value", {
   people <- c("P1", "P2", "P3", "P4")
+  states <- c("Normal", "Drowsy")
   seen <- list()
   build <- function(train, test) {                    # a spy: records who each fit saw
     seen[[length(seen) + 1]] <<- list(train = train, test = test)
     mk <- function(ps) data.frame(participant_code = rep(ps, each = 5),
                                   session_id = rep(ps, each = 5),
-                                  t_end_ms = rep(1:5, length(ps)) * 500, state = "Normal", a = 0)
+                                  t_end_ms = rep(1:5, length(ps)) * 500,
+                                  state = rep(c("Normal", "Normal", "Drowsy", "Drowsy", "Drowsy"),
+                                              length(ps)),
+                                  a = rep(1:5, length(ps)))
     list(train = mk(train), test = mk(test))
   }
-  local_mocked_bindings(
-    predict_probs = function(model, test) data.frame(Normal = rep(1, nrow(test))),
-    event_scores = function(...) c(f1 = 0.5, recall = 0.5, false_per_normal_hour = 0))
-  stub <- function(train, states, feature_names) list()
-  out <- lopo_refit(people, build, "Normal", "a", trainer = stub)
+  out <- lopo_refit(people, build, states, "a")
   expect_equal(nrow(out), 20)
   for (s in seen) expect_false(s$test %in% s$train)
 
   seen <- list()                                      # nested: the outer person is in no inner fold
+  trials <- data.frame(session_id = rep(people, each = 2), instructed = states,
+                       start_t_ms = c(0, 1000), end_t_ms = c(1000, 3000), excluded = 0)
   grid <- data.frame(enter_prob = 0.6, exit_prob = 0.4, min_event_ms = 1000)
-  ev <- nested_events(people, build, NULL, "Normal", "a", grid, trainer = stub)
+  ev <- nested_events(people, build, trials, states, "a", grid)
   expect_equal(names(ev), people)
   expect_length(seen, 4 * 3)
   for (k in 1:4) for (s in seen[(k - 1) * 3 + 1:3]) {
@@ -1085,11 +1087,21 @@ test_that("ACCURACY: refit LOPO never lets the tested person into any fitted val
 })
 ```
 
-> ☕ **In Java terms.** `build` is a strategy object (a `BiFunction<List<String>, List<String>, Fold>`) the script injects; the test injects a spy, like a Mockito `ArgumentCaptor`. `local_mocked_bindings()` swaps a package function for the length of one test, like `@MockBean`.
+> ☕ **In Java terms.** `build` is a strategy object (a `BiFunction<List<String>, List<String>, Fold>`) the script injects. The test injects a spy, like a Mockito `ArgumentCaptor`, and runs the model and event scoring on hand-made windows and trials.
 
 ```r
 # r/blinkstats/tests/testthat/test-events.R
 test_that("STAT-MODELS: R's event rule gives the same events as Python's EventTracker", {
+  replay <- function(prob) events_from_probs((seq_along(prob) - 1) * 500, prob, 0.6, 0.4, 1000)
+
+  expect_equal(replay(c(0.1, 0.9, 0.9, 0.9)),
+               data.frame(start_t_ms = 500, end_t_ms = 1500))
+  expect_equal(nrow(replay(c(0.1, 0.9, 0.1, 0.1))), 0)
+  expect_equal(replay(c(0.9, 0.9, 0.9, 0.5, 0.65, 0.45, 0.55, 0.3)),
+               data.frame(start_t_ms = 0, end_t_ms = 3500))
+  expect_equal(replay(c(0.9, 0.9, 0.9, NA, NA)),
+               data.frame(start_t_ms = 0, end_t_ms = 2000))
+
   t <- seq(0, 3500, by = 500)
   ev <- events_from_probs(t, c(0.1, 0.9, 0.9, 0.9, 0.5, 0.65, 0.3, 0.1), 0.6, 0.4, 1000)
   expect_equal(ev$start_t_ms, 500)                    # same start as the Python test
@@ -1106,9 +1118,30 @@ test_that("EXPERIMENT: windows are labelled from trials and rests; excluded tria
   expect_equal(out$t_end_ms, c(800, 5000, 11000, 13000))
   expect_equal(out$state, c("Drinking", "Drinking", "Normal", "Normal"))
 })
+
+test_that("EXPERIMENT: event F1 is 0, not NaN, when no predicted event is correct", {
+  window_probs <- data.frame(session_id = "S1", t_end_ms = seq(0, 3000, by = 500),
+                             Normal = 0.9, Drowsy = 0.1)
+  trials <- data.frame(session_id = "S1", instructed = c("Drowsy", "Normal"),
+                       start_t_ms = c(0, 1500), end_t_ms = c(1500, 3000), excluded = 0)
+  scores <- event_scores(window_probs, trials, c("Normal", "Drowsy"), 0.6, 0.4, 1000)
+  expect_equal(scores[["f1"]], 0)
+  expect_equal(scores[["false_per_normal_hour"]], 0)
+})
+
+test_that("ACCURACY: event scores use only the scored sessions' Normal time", {
+  window_probs <- data.frame(session_id = "S1", t_end_ms = seq(0, 1500, by = 500),
+                             Normal = c(0.1, 0.1, 0.1, 0.9), Drowsy = c(0.9, 0.9, 0.9, 0.1))
+  trials <- data.frame(session_id = c("S1", "S2"), instructed = "Normal",
+                       start_t_ms = 0, end_t_ms = 30 * 60 * 1000, excluded = 0)
+  scores <- event_scores(window_probs, trials, c("Normal", "Drowsy"), 0.6, 0.4, 1000)
+  expect_equal(scores[["false_per_normal_hour"]], 2)
+})
 ```
 
 Then the script. It is a starting point: run it on the **pilot** data first and adapt it.
+
+(This script is added with Phase 3 Step 4: it needs `read_outside()` and `outside_windows()`.)
 
 ```r
 # r/blinkstats/inst/scripts/make_params_v1.R
