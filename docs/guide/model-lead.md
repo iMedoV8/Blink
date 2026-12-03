@@ -1247,10 +1247,18 @@ reliability_table <- function(prob, correct, person, bins = 5, B = 2000) {
   }))
 }
 
-#' Brier score: squared gaps added over the states, averaged over predictions (lower is better)
+#' Brier score: squared gaps summed over the states, averaged over predictions (lower is better)
 brier_score <- function(probs, truth, states) {
   outcome <- outer(truth, states, "==") * 1             # 1 in the true state's column, else 0
   mean(rowSums((as.matrix(probs[, states]) - outcome)^2))
+}
+
+#' Brier score of a no-skill model that always predicts each state's overall share
+brier_no_skill <- function(truth, states) {
+  share <- as.vector(table(factor(truth, levels = states))) / length(truth)
+  probs <- as.data.frame(matrix(share, nrow = length(truth), ncol = length(states),
+                                byrow = TRUE, dimnames = list(NULL, states)))
+  brier_score(probs, truth, states)
 }
 
 #' The reliability chart (for the dashboard and the paper)
@@ -1273,6 +1281,14 @@ test_that("CONFIDENCE: Brier score of perfect and coin-flip predictions", {
   expect_equal(brier_score(coin, c("Normal", "Drowsy"), states), 0.5)
 })
 
+test_that("CONFIDENCE: the no-skill Brier score uses each state's overall share", {
+  states <- c("Normal", "Drowsy")
+  expect_equal(brier_no_skill(c("Normal", "Drowsy"), states), 0.5)
+  # shares 0.75 / 0.25: Normal rows (0.25^2 + 0.25^2), Drowsy row (0.75^2 + 0.75^2)
+  expect_equal(brier_no_skill(c("Normal", "Normal", "Normal", "Drowsy"), states),
+               (3 * (0.25^2 + 0.25^2) + (0.75^2 + 0.75^2)) / 4)
+})
+
 test_that("CONFIDENCE: honest probabilities sit on the diagonal", {
   set.seed(5)
   p <- runif(2400)                                     # e.g. 10 people x 24 trials, x 10
@@ -1285,6 +1301,8 @@ test_that("CONFIDENCE: honest probabilities sit on the diagonal", {
 ```
 
 The **results script** runs everything once and saves it, so the dashboard and paper only read the answers (they compute nothing themselves). A starting point to complete with H1 (Step 3) and the Analysis lead's H2:
+
+(This script is added together with `make_params_v1.R`, with Phase 3 Step 4.)
 
 ```r
 # r/blinkstats/inst/scripts/make_results.R
