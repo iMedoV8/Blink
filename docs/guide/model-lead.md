@@ -639,7 +639,7 @@ on the tested person; bootstrap coverage about 95% in simulation (slow, BLINK_SL
 
 **Branch:** `task/stats-setup-fit` · **Builds:** CALIBRATION · **About:** 2–3 days
 
-`fit_ear_mixture()` exists since Phase 1. Now wrap it for one person: eye-openness cut-off, normal head position from "look forward", and the **quality** rule of [statistics.md §3](../statistics.md#3-the-personal-set-up-calibration) (at least 100 valid frames, at least 10 closed, the two means clearly apart).
+`fit_ear_mixture()` exists since Phase 1. Now wrap it for one person: eye-openness cut-off, normal head position from "look forward", and the **quality** rule of [statistics.md §3](../statistics.md#3-the-personal-set-up-calibration) (at least 100 valid frames, at least 10 closed, the two means clearly apart, and a usable head position from "look forward").
 
 ```r
 # r/blinkstats/R/setup_fit.R
@@ -658,7 +658,9 @@ fit_setup <- function(setup_obs) {
                                                                "ear_open_sd")]
   enough_closed <- sum(ear < e$ear_threshold) >= 10
   apart <- (e$ear_open_mu - e$closed_mu) > 2 * max(e$ear_open_sd, e$closed_sd)
-  if (enough_closed && apart) out$quality <- "accepted"
+  head_ok <- all(is.finite(unlist(out[c("yaw_mu", "yaw_sd", "pitch_mu", "pitch_sd")]))) &&
+    out$yaw_sd > 0 && out$pitch_sd > 0
+  if (enough_closed && apart && head_ok) out$quality <- "accepted"
   out
 }
 
@@ -726,6 +728,13 @@ test_that("CALIBRATION: too few closed frames is insufficient", {
   expect_equal(fit_setup(fake_setup(n_closed = 3))$quality, "insufficient")
 })
 
+test_that("CALIBRATION: a set-up without usable look-forward frames is insufficient", {
+  s <- fake_setup()
+  s$yaw_deg[s$setup_step == "forward"] <- NA
+  fit <- fit_setup(s)
+  expect_equal(fit$quality, "insufficient")
+})
+
 test_that("CALIBRATION: a session uses its accepted set-up, otherwise the population values", {
   pop <- list(ear_threshold = 0.2, ear_open_mu = 0.3)
   cal <- data.frame(session_id = c("S1", "S2"), quality = c("accepted", "insufficient"),
@@ -769,10 +778,13 @@ test_that("CALIBRATION: calibrate.R exits 0, 2 and 1 as promised", {
 
 ```text
 Build fit_setup() (eye-openness mixture, head-pose mean and SD, quality rule of docs/statistics.md
-section 3), setup_values() (a session's accepted set-up, else population) and inst/scripts/calibrate.R (docs/design.md section 6) in r/blinkstats for CALIBRATION
+section 3, including usable head position from "look forward"), setup_values() (a session's
+accepted set-up, else population) and inst/scripts/calibrate.R (docs/design.md section 6) in
+r/blinkstats for CALIBRATION
 (TEST-CALIBRATION-1 to -3) as in Phase 3 Step 1 of docs/guide/model-lead.md. Tests: recovers
-known open/closed values within 10% with the cut-off between them; too few closed frames gives
-insufficient; the script exits 0, 2 and 1 as promised on a temporary database.
+known open/closed values within 10% with the cut-off between them. Too few closed frames or
+unusable look-forward frames give insufficient quality. The script exits 0, 2 and 1 as promised
+on a temporary database.
 ```
 
 - [ ] Step 1 merged

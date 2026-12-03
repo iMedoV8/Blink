@@ -59,9 +59,9 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-EXPERIMENT-1 | EXPERIMENT | The trial order file is balanced (each behaviour twice per lighting), starts each lighting block with a 2-minute Normal block, alternates the first light by participant number, and is reproducible from its seed ([D-021](decisions.md)) | `test-orders.R` | to build |
 | TEST-SIMULATOR-1 | SIMULATOR | Simulated sessions are reproducible and match the observations columns | `test-simulate.R` | exists |
 | TEST-SIMULATOR-2 | SIMULATOR | Drowsy frames have lower eye openness than Normal frames | `test-simulate.R` | exists |
-| TEST-CALIBRATION-1 | CALIBRATION | The mixture recovers known open/closed values within 10% and its cut-off lies between them | `test-setup.R` | to build |
-| TEST-CALIBRATION-2 | CALIBRATION | Too few closed-eye frames gives "insufficient" | `test-setup.R` | to build |
-| TEST-CALIBRATION-3 | CALIBRATION | The set-up script exits 0 / 2 / 1 as promised | `test-setup.R` | to build |
+| TEST-CALIBRATION-1 | CALIBRATION | The mixture recovers known open/closed values within 10% and its cut-off lies between them | `test-setup.R` | exists |
+| TEST-CALIBRATION-2 | CALIBRATION | Too few closed-eye frames gives "insufficient" | `test-setup.R` | exists |
+| TEST-CALIBRATION-3 | CALIBRATION | The set-up script exits 0 / 2 / 1 as promised | `test-setup.R` | exists |
 | TEST-CALIBRATION-4 | CALIBRATION | H1 uses one difference per person, drops people with 0 − 0 and reports how many, on hand-made numbers ([D-020](decisions.md)) | `test-hypotheses.R` | to build |
 | TEST-BLACK-BOX-1 | BLACK-BOX | The 20-second window around an event is selected correctly | `r/blinkstats/tests/testthat/test-analysis.R` | exists |
 | TEST-BLACK-BOX-2 | BLACK-BOX | The session report renders for a simulated session | `r/quarto` render check | to build |
