@@ -34,7 +34,7 @@ From the 30-second set-up (look forward, blink normally, close eyes):
 
 - **Eye-openness cut-off.** Eye openness (EAR) has two groups of values: open and closed. A **two-component Gaussian mixture** (`mclust::Mclust(ear, G = 2, modelNames = "V")`) finds each group's mean, spread and size. The cut-off is where the two weighted curves cross (found with `uniroot`). We also keep the open-eye mean and SD for the `ear_z` feature.
 - **Normal head position.** The mean and SD of yaw and pitch during "look forward".
-- **Quality.** *Accepted* if there are at least 100 valid frames, at least 10 of them in the closed group, and the two means are clearly apart (the gap is more than twice the larger SD). Otherwise *insufficient*, and the population values are used.
+- **Quality.** *Accepted* if there are at least 100 valid frames, at least 10 of them in the closed group, and the two means are clearly apart (the gap is more than twice the larger SD), and "look forward" gives a usable head position (yaw and pitch mean and SD, with SDs above 0). Otherwise *insufficient*, and the population values are used.
 - **Population values:** the same fit on everyone's pooled set-up data. They are the fallback, and the "fixed" comparison for H1.
 
 ## 4. The six-state model (STAT-MODELS)
