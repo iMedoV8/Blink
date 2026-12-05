@@ -374,7 +374,7 @@ Add to `python_app/vision.py` (started in Step 1) a `Vision` class that wraps th
 > 💡 **New idea: wrapping a library.** One small class talks to MediaPipe and gives the rest of the code simple results. If MediaPipe changes, only this class changes.
 
 ```python
-# add to python_app/vision.py
+# add to python_app/vision.py (move these imports to the top of the file)
 import cv2
 import mediapipe as mp
 import numpy as np
@@ -388,23 +388,28 @@ def to_mp_image(bgr: np.ndarray) -> mp.Image:
 class Vision:
     def __init__(self, face, hands=None, objects=None):
         """The trackers are given (injected), so tests pass fakes. The app uses Vision.create()."""
-        self.face = face          # MediaPipe FaceLandmarker
-        self.hands = hands        # MediaPipe HandLandmarker (Step 7)
-        self.objects = objects    # ObjectDetector (Step 8)
+        self.face = face  # MediaPipe FaceLandmarker
+        self.hands = hands  # MediaPipe HandLandmarker (Step 7)
+        self.objects = objects  # ObjectDetector (Step 8)
 
     @classmethod
     def create(cls, model_dir="python_app/models"):
-        """The real thing: loads the model files (slow; never called in tests)."""
+        """Load the local MediaPipe face model file."""
         from mediapipe.tasks import python as mp_python
         from mediapipe.tasks.python import vision as mp_vision
 
         def base(file):
             return mp_python.BaseOptions(model_asset_path=f"{model_dir}/{file}")
 
-        face = mp_vision.FaceLandmarker.create_from_options(mp_vision.FaceLandmarkerOptions(
-            base_options=base("face_landmarker.task"), running_mode=mp_vision.RunningMode.VIDEO,
-            num_faces=1, output_facial_transformation_matrixes=True))
-        return cls(face)          # Steps 7 and 8 add the hand tracker and YOLO here
+        face = mp_vision.FaceLandmarker.create_from_options(
+            mp_vision.FaceLandmarkerOptions(
+                base_options=base("face_landmarker.task"),
+                running_mode=mp_vision.RunningMode.VIDEO,
+                num_faces=1,
+                output_facial_transformation_matrixes=True,
+            )
+        )
+        return cls(face)  # Steps 7 and 8 add the hand tracker and YOLO here
 
     def face_points(self, mp_image, t_ms: int, width: int, height: int):
         """(478 x 2 points in pixels, 4 x 4 head matrix), or None when no face is found."""
@@ -416,7 +421,7 @@ class Vision:
 ```
 
 ```python
-# add to python_app/tests/test_vision.py
+# add to python_app/tests/test_vision.py (move these imports to the top of the file)
 from types import SimpleNamespace
 
 import numpy as np
@@ -722,7 +727,7 @@ cam.close()
 **Branch:** `task/vision-hands` · **Builds:** PHONE, EATING, DRINKING · **About:** 1–2 days
 
 Add the MediaPipe Hand Landmarker (21 points per hand, up to 2 hands). Then two distances:
-- `hand_mouth_d`: the smallest distance from any fingertip (points 4, 8, 12, 16, 20) to the centre of the mouth;
+- `hand_mouth_d`: the smallest distance from any hand point to the centre of the mouth;
 - `hand_ear_d`: the smallest distance from any hand point to either `EAR_SIDES` point.
 
 > 💡 **New idea: normalising a distance.** 100 pixels is close if you sit far away and far if you sit close. So every distance is divided by the distance between the outer eye corners. "1.0" then means "one eye-distance away", whoever and wherever you are.
@@ -730,9 +735,13 @@ Add the MediaPipe Hand Landmarker (21 points per hand, up to 2 hands). Then two 
 In `Vision.create()`, make the hand tracker next to the face tracker and pass it in:
 
 ```python
-        hands = mp_vision.HandLandmarker.create_from_options(mp_vision.HandLandmarkerOptions(
-            base_options=base("hand_landmarker.task"), running_mode=mp_vision.RunningMode.VIDEO,
-            num_hands=2))
+        hands = mp_vision.HandLandmarker.create_from_options(
+            mp_vision.HandLandmarkerOptions(
+                base_options=base("hand_landmarker.task"),
+                running_mode=mp_vision.RunningMode.VIDEO,
+                num_hands=2,
+            )
+        )
         return cls(face, hands)
 ```
 
@@ -745,15 +754,13 @@ Then:
         if self.hands is None:
             return []
         result = self.hands.detect_for_video(mp_image, t_ms)
-        return [np.array([(p.x * width, p.y * height) for p in hand])
-                for hand in result.hand_landmarks]
+        return [
+            np.array([(p.x * width, p.y * height) for p in hand]) for hand in result.hand_landmarks
+        ]
 ```
 
 ```python
-# add to python_app/measures.py
-FINGERTIPS = (4, 8, 12, 16, 20)      # thumb, index, middle, ring and little finger tips
-
-
+# add EAR_SIDES and EYE_OUTER to the landmarks import at the top, then add this function
 def hand_distances(face, hands) -> tuple[float | None, float | None]:
     """(hand_mouth_d, hand_ear_d) in eye-distances; (None, None) without a face or a hand."""
     if face is None or not hands:
@@ -762,38 +769,48 @@ def hand_distances(face, hands) -> tuple[float | None, float | None]:
     if eye_dist == 0:
         return None, None
     mouth = (face[MOUTH_INNER[0]] + face[MOUTH_INNER[1]]) / 2
-    mouth_d = min(dist(hand[i], mouth) for hand in hands for i in FINGERTIPS)
+    mouth_d = min(dist(p, mouth) for hand in hands for p in hand)
     ear_d = min(dist(p, face[side]) for hand in hands for p in hand for side in EAR_SIDES)
     return mouth_d / eye_dist, ear_d / eye_dist
 ```
 
 ```python
-# add to python_app/tests/test_measures.py
+# add to python_app/tests/test_measures.py (move these imports to the top of the file)
 from python_app.landmarks import EAR_SIDES, EYE_OUTER
 from python_app.measures import hand_distances
 
 
 def test_phone_hand_distances_are_in_eye_distances():
     face = blank_face()
-    face[EYE_OUTER[0]], face[EYE_OUTER[1]] = (0, 0), (10, 0)          # eyes 10 apart
-    face[MOUTH_INNER[0]], face[MOUTH_INNER[1]] = (5, 8), (5, 12)      # mouth centre (5, 10)
+    face[EYE_OUTER[0]], face[EYE_OUTER[1]] = (0, 0), (10, 0)  # eyes 10 apart
+    face[MOUTH_INNER[0]], face[MOUTH_INNER[1]] = (5, 8), (5, 12)  # mouth centre (5, 10)
     face[EAR_SIDES[0]], face[EAR_SIDES[1]] = (-2, 0), (12, 0)
-    hand = np.full((21, 2), (5.0, 14.0))                              # every hand point at (5, 14)
+    hand = np.full((21, 2), (5.0, 14.0))  # every hand point at (5, 14)
     mouth_d, ear_d = hand_distances(face, [hand])
-    assert mouth_d == approx(0.4)                                     # 4 pixels / 10
+    assert mouth_d == approx(0.4)  # 4 pixels / 10
     assert ear_d == approx(math.hypot(7, 14) / 10)
 
 
 def test_phone_no_hand_or_no_face_gives_none():
     assert hand_distances(blank_face(), []) == (None, None)
     assert hand_distances(None, [np.zeros((21, 2))]) == (None, None)
+
+
+def test_eating_hand_mouth_d_uses_the_closest_hand_point_not_only_fingertips():
+    face = blank_face()
+    face[EYE_OUTER[0]], face[EYE_OUTER[1]] = (0, 0), (10, 0)
+    face[MOUTH_INNER[0]], face[MOUTH_INNER[1]] = (5, 8), (5, 12)
+    hand = np.full((21, 2), (5.0, 40.0))  # 30 pixels from the mouth centre
+    hand[0] = (5, 11)  # wrist is 1 pixel from the mouth centre
+    mouth_d, _ = hand_distances(face, [hand])
+    assert mouth_d == approx(0.1)
 ```
 
-> ☕ **In Java terms.** `min(dist(hand[i], mouth) for hand in hands for i in FINGERTIPS)` is a stream with two nested loops:
+> ☕ **In Java terms.** `min(dist(p, mouth) for hand in hands for p in hand)` is a stream with two nested loops:
 >
 > ```java
 > double mouthD = hands.stream()
->     .flatMap(hand -> FINGERTIPS.stream().map(i -> hand[i]))
+>     .flatMap(Arrays::stream)
 >     .mapToDouble(p -> dist(p, mouth)).min().orElseThrow();
 > ```
 >
@@ -827,9 +844,9 @@ class ObjectDetector:
     """YOLO on every Nth frame; the last answer is reused in between (YOLO is slow)."""
 
     def __init__(self, model, every_n: int):
-        self.model, self.every_n = model, every_n      # every_n comes from params timing
+        self.model, self.every_n = model, every_n  # every_n comes from params timing
         self.count = 0
-        self.last = None                               # (class name, score) or None
+        self.last = None  # (class name, score) or None
 
     def detect(self, bgr_image) -> tuple[str, float] | None:
         if self.count % self.every_n == 0:
@@ -849,19 +866,40 @@ class ObjectDetector:
         return best
 ```
 
-In `Vision.create()`, add YOLO (it needs the params' `timing`, so `create` gets a `yolo_every_n` argument that `main.py` fills from the params file):
+Replace `Vision.create()` with the complete method below. `main.py` passes `timing.yolo_every_n_frames` from the params file as `yolo_every_n`.
 
 ```python
     @classmethod
     def create(cls, model_dir="python_app/models", yolo_every_n=1):
+        """Load the local MediaPipe and YOLO model files."""
+        from mediapipe.tasks import python as mp_python
+        from mediapipe.tasks.python import vision as mp_vision
         from ultralytics import YOLO
-        ...
+
+        def base(file):
+            return mp_python.BaseOptions(model_asset_path=f"{model_dir}/{file}")
+
+        face = mp_vision.FaceLandmarker.create_from_options(
+            mp_vision.FaceLandmarkerOptions(
+                base_options=base("face_landmarker.task"),
+                running_mode=mp_vision.RunningMode.VIDEO,
+                num_faces=1,
+                output_facial_transformation_matrixes=True,
+            )
+        )
+        hands = mp_vision.HandLandmarker.create_from_options(
+            mp_vision.HandLandmarkerOptions(
+                base_options=base("hand_landmarker.task"),
+                running_mode=mp_vision.RunningMode.VIDEO,
+                num_hands=2,
+            )
+        )
         objects = ObjectDetector(YOLO(f"{model_dir}/yolo11n.pt"), yolo_every_n)
         return cls(face, hands, objects)
 ```
 
 ```python
-# add to python_app/tests/test_vision.py
+# add to python_app/tests/test_vision.py (move this import to the top of the file)
 from python_app.vision import ObjectDetector
 
 
@@ -889,7 +927,7 @@ def test_phone_yolo_runs_on_every_nth_frame_and_reuses_the_answer():
     yolo = FakeYolo(classes=[39], scores=[0.6])
     detector = ObjectDetector(yolo, every_n=3)
     answers = [detector.detect(None) for _ in range(6)]
-    assert yolo.calls == 2                       # frames 0 and 3
+    assert yolo.calls == 2  # frames 0 and 3
     assert answers == [("bottle", 0.6)] * 6
 
 
@@ -937,21 +975,46 @@ from python_app.measures import ear, ear_avg, hand_distances, head_angles, mar
         obj = self.objects.detect(frame.image) if self.objects else None
         obj_class, obj_score = obj if obj else (None, None)
         if face is None:
-            return FrameFeatures(frame.t_ms, False, 0.0, None, None, None, None,
-                                 None, None, None, None, None, obj_class, obj_score)
+            return FrameFeatures(
+                t_ms=frame.t_ms,
+                face_visible=False,
+                visibility=0.0,
+                ear_l=None,
+                ear_r=None,
+                ear_avg=None,
+                mar=None,
+                yaw_deg=None,
+                pitch_deg=None,
+                roll_deg=None,
+                hand_mouth_d=None,
+                hand_ear_d=None,
+                obj_class=obj_class,
+                obj_score=obj_score,
+            )
         pts, matrix = face
         left, right = ear(pts, LEFT_EYE), ear(pts, RIGHT_EYE)
         yaw, pitch, roll = head_angles(matrix)
         mouth_d, ear_d = hand_distances(pts, hands)
-        return FrameFeatures(t_ms=frame.t_ms, face_visible=True, visibility=1.0,
-                             ear_l=left, ear_r=right, ear_avg=ear_avg(left, right), mar=mar(pts),
-                             yaw_deg=yaw, pitch_deg=pitch, roll_deg=roll,
-                             hand_mouth_d=mouth_d, hand_ear_d=ear_d,
-                             obj_class=obj_class, obj_score=obj_score)
+        return FrameFeatures(
+            t_ms=frame.t_ms,
+            face_visible=True,
+            visibility=1.0,
+            ear_l=left,
+            ear_r=right,
+            ear_avg=ear_avg(left, right),
+            mar=mar(pts),
+            yaw_deg=yaw,
+            pitch_deg=pitch,
+            roll_deg=roll,
+            hand_mouth_d=mouth_d,
+            hand_ear_d=ear_d,
+            obj_class=obj_class,
+            obj_score=obj_score,
+        )
 ```
 
 ```python
-# add to python_app/tests/test_vision.py
+# add to python_app/tests/test_vision.py (move these imports to the top of the file)
 from pytest import approx
 
 from python_app.camera import Frame
@@ -970,11 +1033,21 @@ def test_monitoring_no_face_gives_unknown_measurements_not_zeros():
 def test_monitoring_a_face_gives_its_eye_openness():
     pts = blank_face()
     p1, p2, p3, p4, p5, p6 = RIGHT_EYE
-    pts[p1], pts[p4] = (300, 200), (310, 200)                  # right eye 10 wide, 3 tall
+    pts[p1], pts[p4] = (300, 200), (310, 200)  # right eye 10 wide, 3 tall
     pts[p2], pts[p6], pts[p3], pts[p5] = (303, 198.5), (303, 201.5), (307, 198.5), (307, 201.5)
     f = Vision(FakeLandmarker(face_result(pts))).process(Frame(IMAGE, t_ms=100))
     assert f.face_visible and f.ear_r == approx(0.3)
-    assert f.ear_l is None                                     # the fake left eye has width 0
+    assert f.ear_l is None  # the fake left eye has width 0
+
+
+def test_monitoring_process_keeps_the_bottle_with_or_without_a_face():
+    objects = ObjectDetector(FakeYolo([39], [0.6]), every_n=1)
+    for result, face_visible in ((face_result(blank_face()), True), (NO_FACE, False)):
+        tracker = Vision(FakeLandmarker(result), objects=objects)
+        f = tracker.process(Frame(IMAGE, t_ms=100))
+        assert f.face_visible is face_visible
+        assert f.obj_class == "bottle"
+        assert f.obj_score == approx(0.6)
 ```
 
 When there is no face: `face_visible = False`, `visibility = 0`, and every face measurement is `None` (the object can still be seen).

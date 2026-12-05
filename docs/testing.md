@@ -24,7 +24,7 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-DROWSINESS-2 | DROWSINESS | A few seconds of closed eyes opens one Drowsy event; a 150 ms blink does not | `python_app/tests/test_events.py` | exists |
 | TEST-DISTRACTION-1 | DISTRACTION | Head angles come back from known rotations | `python_app/tests/test_measures.py` | exists |
 | TEST-DISTRACTION-2 | DISTRACTION | `yaw_z` and `pitch_z` are right for known personal values | `python_app/tests/test_window_features.py` | exists |
-| TEST-PHONE-1 | PHONE | Hand-to-ear distance on hand-made points | `python_app/tests/test_measures.py` | to build |
+| TEST-PHONE-1 | PHONE | Hand-to-ear distance on hand-made points | `python_app/tests/test_measures.py` | exists |
 | TEST-PHONE-2 | PHONE | `phone_score` is the highest phone score in the window; 0 if none | `python_app/tests/test_window_features.py` | exists |
 | TEST-EATING-1 | EATING | Hand-to-mouth distance and `food_score` on hand-made input | `python_app/tests/test_window_features.py` | exists |
 | TEST-DRINKING-1 | DRINKING | `cup_score` covers cup and bottle | `python_app/tests/test_window_features.py` | exists |

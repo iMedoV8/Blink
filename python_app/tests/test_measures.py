@@ -5,8 +5,15 @@ import numpy as np
 import pytest
 from pytest import approx
 
-from python_app.landmarks import MOUTH_CORNERS, MOUTH_INNER, RIGHT_EYE, blank_face
-from python_app.measures import ear, ear_avg, head_angles, mar
+from python_app.landmarks import (
+    EAR_SIDES,
+    EYE_OUTER,
+    MOUTH_CORNERS,
+    MOUTH_INNER,
+    RIGHT_EYE,
+    blank_face,
+)
+from python_app.measures import ear, ear_avg, hand_distances, head_angles, mar
 
 
 def eye_face(height: float):
@@ -78,3 +85,29 @@ def test_distraction_turning_to_the_drivers_left_gives_positive_yaw():
     transform[:3, :3] = [[diagonal, 0, diagonal], [0, 1, 0], [-diagonal, 0, diagonal]]
     assert (transform[:3, :3] @ np.array([0, 0, 1]))[0] > 0
     assert head_angles(transform)[0] > 0
+
+
+def test_phone_hand_distances_are_in_eye_distances():
+    face = blank_face()
+    face[EYE_OUTER[0]], face[EYE_OUTER[1]] = (0, 0), (10, 0)  # eyes 10 apart
+    face[MOUTH_INNER[0]], face[MOUTH_INNER[1]] = (5, 8), (5, 12)  # mouth centre (5, 10)
+    face[EAR_SIDES[0]], face[EAR_SIDES[1]] = (-2, 0), (12, 0)
+    hand = np.full((21, 2), (5.0, 14.0))  # every hand point at (5, 14)
+    mouth_d, ear_d = hand_distances(face, [hand])
+    assert mouth_d == approx(0.4)  # 4 pixels / 10
+    assert ear_d == approx(math.hypot(7, 14) / 10)
+
+
+def test_phone_no_hand_or_no_face_gives_none():
+    assert hand_distances(blank_face(), []) == (None, None)
+    assert hand_distances(None, [np.zeros((21, 2))]) == (None, None)
+
+
+def test_eating_hand_mouth_d_uses_the_closest_hand_point_not_only_fingertips():
+    face = blank_face()
+    face[EYE_OUTER[0]], face[EYE_OUTER[1]] = (0, 0), (10, 0)
+    face[MOUTH_INNER[0]], face[MOUTH_INNER[1]] = (5, 8), (5, 12)
+    hand = np.full((21, 2), (5.0, 40.0))  # 30 pixels from the mouth centre
+    hand[0] = (5, 11)  # wrist is 1 pixel from the mouth centre
+    mouth_d, _ = hand_distances(face, [hand])
+    assert mouth_d == approx(0.1)
