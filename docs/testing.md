@@ -19,7 +19,7 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | ID | Requirement | What it checks | Where | Status |
 |---|---|---|---|---|
 | TEST-MONITORING-1 | MONITORING | A lost camera gives `None` and sets the "lost" flag | `python_app/tests/test_camera.py` | exists |
-| TEST-MONITORING-2 | MONITORING | Smoke test: scripted measurements run through the whole live chain into a test database | `python_app/tests/test_smoke.py` | to build |
+| TEST-MONITORING-2 | MONITORING | Smoke test: scripted measurements run through the whole live chain into a test database | `python_app/tests/test_pipeline.py` | exists |
 | TEST-DROWSINESS-1 | DROWSINESS | EAR of a hand-made eye is 0.3; a closed eye is 0; a broken eye is `None` | `python_app/tests/test_measures.py` | exists |
 | TEST-DROWSINESS-2 | DROWSINESS | A few seconds of closed eyes opens one Drowsy event; a 150 ms blink does not | `python_app/tests/test_events.py` | exists |
 | TEST-DISTRACTION-1 | DISTRACTION | Head angles come back from known rotations | `python_app/tests/test_measures.py` | exists |

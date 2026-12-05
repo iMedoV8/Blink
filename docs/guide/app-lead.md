@@ -1036,21 +1036,28 @@ from datetime import datetime, timedelta
 from python_app.storage.db import update_event, write_rows
 
 LEVELS = ["OFF", "INFO", "WARNING", "CRITICAL"]
-P_COLUMNS = {"Normal": "p_normal", "Drowsy": "p_drowsy", "Distracted": "p_distracted",
-             "Using Phone": "p_phone", "Eating": "p_eating", "Drinking": "p_drinking"}
+P_COLUMNS = {
+    "Normal": "p_normal",
+    "Drowsy": "p_drowsy",
+    "Distracted": "p_distracted",
+    "Using Phone": "p_phone",
+    "Eating": "p_eating",
+    "Drinking": "p_drinking",
+}
 
 
 @dataclass
 class StepResult:
     """What the window shows after each frame."""
+
     t_ms: int
-    state: str                              # the primary state, or "Unknown"
-    probs: dict[str, float] | None          # None when there are no features
+    state: str  # the primary state, or "Unknown"
+    probs: dict[str, float] | None  # None when there are no features
     alert_level: str = "OFF"
     play_sound: bool = False
-    opened: list[str] = field(default_factory=list)    # events opened at this step
-    image: object = None                    # the camera picture (set by the worker)
-    fps: float = 0.0                        # set by the worker
+    opened: list[str] = field(default_factory=list)  # events opened at this step
+    image: object = None  # the camera picture (set by the worker)
+    fps: float = 0.0  # set by the worker
 
 
 class Pipeline:
@@ -1062,32 +1069,35 @@ class Pipeline:
         risky = [s for s in params["states"] if s != "Normal"]
         self.trackers = {s: EventTracker(**params["events"]) for s in risky}
         self.policy = AlertPolicy(params["alerts"])
-        self.open, self.live = {}, {}       # per open event: its row, and its live values
+        self.open, self.live = {}, {}  # per open event: its row, and its live values
         self.n_events, self.valid_ms, self.sound_on = 0, 0, True
-        self.setup_step = None              # "forward" / "blink" / "closed" during the set-up
+        self.setup_step = None  # "forward" / "blink" / "closed" during the set-up
         self.last = StepResult(0, "Unknown", None)
         self.last_step_ms = self.last_obs_ms = self.prev_t_ms = None
         self.rows = {"observations": [], "events": [], "trials": [], "kss": [], "challenge": []}
-        self.updates = []                   # (event_id, {column: value}) for closed events
-        self.lock = threading.Lock()        # the window's thread also queues rows (see queue())
+        self.updates = []  # (event_id, {column: value}) for closed events
+        self.lock = threading.Lock()  # the window's thread also queues rows (see queue())
 
     def step(self, f) -> StepResult:
         """One frame in. Returns what the window should show now."""
         if self.prev_t_ms is not None and f.visibility > 0:
-            self.valid_ms += f.t_ms - self.prev_t_ms        # time with a visible face
+            self.valid_ms += f.t_ms - self.prev_t_ms  # time with a visible face
         self.prev_t_ms = f.t_ms
         timing, out = self.p["timing"], self.last
-        save = (self.last_obs_ms is None
-                or f.t_ms - self.last_obs_ms >= 1000 / timing["observation_hz"])
+        save = (
+            self.last_obs_ms is None or f.t_ms - self.last_obs_ms >= 1000 / timing["observation_hz"]
+        )
         if save:
-            self.window.add(f)    # the model sees only the saved frames, exactly what R trains on
+            self.window.add(f)  # the model sees only the saved frames, exactly what R trains on
         if self.last_step_ms is None or f.t_ms - self.last_step_ms >= timing["step_ms"]:
             self.last_step_ms = f.t_ms
             out = self._model_step(f)
-            self.last = replace(out, play_sound=False, opened=[])   # say each thing once
+            self.last = replace(out, play_sound=False, opened=[])  # say each thing once
         if save:
             self.last_obs_ms = f.t_ms
             self._queue_observation(f)
+        if f.visibility == 0:
+            return replace(out, state="Unknown", probs=None)  # events and sound still pass
         return out
 
     def _model_step(self, f) -> StepResult:
@@ -1120,15 +1130,22 @@ Then what happens to an **event** while it is open, and at the end:
     def _open(self, state: str, start_ms: int) -> None:
         self.n_events += 1
         start = self.started_utc + timedelta(milliseconds=start_ms)
-        level = self.policy.level(state, start_ms, start_ms)          # INFO, or OFF in cooldown
+        level = self.policy.level(state, start_ms, start_ms)  # INFO, or OFF in cooldown
         self.open[state] = {
-            "event_id": f"{self.session_id}-E{self.n_events:04d}", "session_id": self.session_id,
-            "behavior": state, "start_t_ms": start_ms,
-            "start_utc": start.strftime("%Y-%m-%dT%H:%M:%SZ"), "peak_prob": 0.0, "ear_min": None,
-            "alert_level": level, "alert_acknowledged": 0, "sound_played": 0,
-            "params_version": self.p["params_version"]}
+            "event_id": f"{self.session_id}-E{self.n_events:04d}",
+            "session_id": self.session_id,
+            "behavior": state,
+            "start_t_ms": start_ms,
+            "start_utc": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "peak_prob": 0.0,
+            "ear_min": None,
+            "alert_level": level,
+            "alert_acknowledged": 0,
+            "sound_played": 0,
+            "params_version": self.p["params_version"],
+        }
         self.live[state] = {"yaw_z": 0.0, "pitch_z": 0.0, "level": level}
-        self.rows["events"].append(dict(self.open[state]))   # saved now; end_t_ms still NULL
+        self.rows["events"].append(dict(self.open[state]))  # saved now; end_t_ms still NULL
 
     def _follow(self, state: str, f, feats, probs) -> bool:
         """Update an open event. Returns True when the sound should play now."""
@@ -1137,11 +1154,12 @@ Then what happens to an **event** while it is open, and at the end:
             e["peak_prob"] = max(e["peak_prob"], probs[state])
         if f.ear_avg is not None:
             e["ear_min"] = f.ear_avg if e["ear_min"] is None else min(e["ear_min"], f.ear_avg)
-        if feats is not None:                                 # for the brief's Head_Pose column
+        if feats is not None:  # for the brief's Head_Pose column
             live["yaw_z"] = max(live["yaw_z"], feats["yaw_z"])
             live["pitch_z"] = min(live["pitch_z"], feats["pitch_z"])
-        live["level"] = self.policy.level(state, e["start_t_ms"], f.t_ms,
-                                          bool(e["alert_acknowledged"]))
+        live["level"] = self.policy.level(
+            state, e["start_t_ms"], f.t_ms, bool(e["alert_acknowledged"])
+        )
         e["alert_level"] = max(e["alert_level"], live["level"], key=LEVELS.index)  # highest
         if live["level"] == "CRITICAL" and self.sound_on and not e["sound_played"]:
             e["sound_played"] = 1
@@ -1151,14 +1169,29 @@ Then what happens to an **event** while it is open, and at the end:
     def _close(self, state: str, end_ms: int, incomplete=False) -> None:
         e, live = self.open.pop(state), self.live.pop(state)
         z = self.p["head_pose_z"]
-        pose = {(False, False): "Forward", (False, True): "Down", (True, False): "Side",
-                (True, True): "Down/Side"}[(live["yaw_z"] > z, live["pitch_z"] < -z)]
+        pose = {
+            (False, False): "Forward",
+            (False, True): "Down",
+            (True, False): "Side",
+            (True, True): "Down/Side",
+        }[(live["yaw_z"] > z, live["pitch_z"] < -z)]
         self.policy.closed(state, end_ms)
-        self.updates.append((e["event_id"], {
-            "end_t_ms": end_ms, "duration_ms": end_ms - e["start_t_ms"],
-            "peak_prob": e["peak_prob"], "ear_min": e["ear_min"], "head_pose": pose,
-            "alert_level": e["alert_level"], "alert_acknowledged": e["alert_acknowledged"],
-            "sound_played": e["sound_played"], "incomplete": int(incomplete)}))
+        self.updates.append(
+            (
+                e["event_id"],
+                {
+                    "end_t_ms": end_ms,
+                    "duration_ms": end_ms - e["start_t_ms"],
+                    "peak_prob": e["peak_prob"],
+                    "ear_min": e["ear_min"],
+                    "head_pose": pose,
+                    "alert_level": e["alert_level"],
+                    "alert_acknowledged": e["alert_acknowledged"],
+                    "sound_played": e["sound_played"],
+                    "incomplete": int(incomplete),
+                },
+            )
+        )
 
     def acknowledge(self) -> None:
         """The operator pressed Acknowledge: open warnings stop escalating."""
@@ -1179,11 +1212,17 @@ And **saving**: one observation row about 10 times a second, written in a batch 
 # add inside class Pipeline (python_app/detector.py)
     def _queue_observation(self, f) -> None:
         row = asdict(f)
-        del row["face_visible"]                  # not a column: visibility says the same
-        row.update(session_id=self.session_id, setup_step=self.setup_step,
-                   primary_state=self.last.state, alert_level=self.last.alert_level)
+        del row["face_visible"]  # not a column: visibility says the same
+        has_face = f.visibility != 0
+        row.update(
+            session_id=self.session_id,
+            setup_step=self.setup_step,
+            primary_state=self.last.state if has_face else "Unknown",
+            alert_level=self.last.alert_level,
+        )
+        probs = self.last.probs if has_face else None
         for state, column in P_COLUMNS.items():
-            row[column] = None if self.last.probs is None else self.last.probs.get(state)
+            row[column] = None if probs is None else probs.get(state)
         self.rows["observations"].append(row)
 
     def queue(self, table: str, row: dict) -> None:
@@ -1193,10 +1232,10 @@ And **saving**: one observation row about 10 times a second, written in a batch 
 
     def flush(self, conn) -> None:
         """Write everything queued since the last flush. The worker calls it once a second."""
-        with self.lock:                          # take what is queued now; new rows go to new lists
+        with self.lock:  # take what is queued now; new rows go to new lists
             batches, self.rows = self.rows, {table: [] for table in self.rows}
             updates, self.updates = self.updates, []
-        for table, rows in batches.items():      # events are inserted before they are updated
+        for table, rows in batches.items():  # events are inserted before they are updated
             write_rows(conn, table, rows)
         for event_id, fields in updates:
             update_event(conn, event_id, **fields)
@@ -1208,43 +1247,74 @@ And **saving**: one observation row about 10 times a second, written in a batch 
 
 ```python
 # python_app/tests/test_pipeline.py
+import sys
+from collections import deque
+from contextlib import closing
 from datetime import UTC, datetime
 
+import cv2
+import pytest
+from PySide6.QtWidgets import QApplication, QMessageBox
+
+from python_app import main
+from python_app.camera import Frame
 from python_app.detector import Pipeline
 from python_app.storage.db import connect, export_brief_csv, init_db, start_session
-from python_app.vision import FrameFeatures
+from python_app.vision import FrameFeatures, Vision
 
 PARAMS = {  # hand-made for the test: the share of closed-eye frames pushes Drowsy up
-    "params_version": "test", "calibrated": False, "states": ["Normal", "Drowsy"],
-    "population": {"ear_threshold": 0.2, "ear_open_mu": 0.3, "ear_open_sd": 0.05,
-                   "yaw_mu": 0, "yaw_sd": 5, "pitch_mu": 0, "pitch_sd": 5},
-    "features": {"names": ["closed_frac"], "center": [0], "scale": [1],
-                 "fill": {"hand_mouth_min": 3, "hand_ear_min": 3}},
+    "params_version": "test",
+    "calibrated": False,
+    "states": ["Normal", "Drowsy"],
+    "population": {
+        "ear_threshold": 0.2,
+        "ear_open_mu": 0.3,
+        "ear_open_sd": 0.05,
+        "yaw_mu": 0,
+        "yaw_sd": 5,
+        "pitch_mu": 0,
+        "pitch_sd": 5,
+    },
+    "features": {
+        "names": ["closed_frac"],
+        "center": [0],
+        "scale": [1],
+        "fill": {"hand_mouth_min": 3, "hand_ear_min": 3},
+    },
     "model": {"intercept": [0, -5], "coefficients": [[0], [10]]},
     "events": {"enter_prob": 0.6, "exit_prob": 0.4, "min_event_ms": 1000},
-    "alerts": {"warning_after_ms": 1500, "critical_after_ms": 4000,
-               "critical_states": ["Drowsy"], "cooldown_ms": 10000},
-    "timing": {"window_ms": 1000, "step_ms": 500, "observation_hz": 10,
-               "yolo_every_n_frames": 6, "visibility_floor": 0.5},
-    "head_pose_z": 2.58}
+    "alerts": {
+        "warning_after_ms": 1500,
+        "critical_after_ms": 4000,
+        "critical_states": ["Drowsy"],
+        "cooldown_ms": 10000,
+    },
+    "timing": {
+        "window_ms": 1000,
+        "step_ms": 500,
+        "observation_hz": 10,
+        "yolo_every_n_frames": 6,
+        "visibility_floor": 0.5,
+    },
+    "head_pose_z": 2.58,
+}
 
 
 def frame(t_ms, ear=None):
     """A scripted frame with the eyes at `ear`, or no face at all when ear is None."""
     if ear is None:
         return FrameFeatures(t_ms, False, 0.0, *[None] * 11)
-    return FrameFeatures(t_ms, True, 1.0, ear, ear, ear, 0.1, 0.0, 0.0, 0.0,
-                         None, None, None, None)
+    return FrameFeatures(t_ms, True, 1.0, ear, ear, ear, 0.1, 0.0, 0.0, 0.0, None, None, None, None)
 
 
 def script():
-    for t in range(0, 8000, 100):                  # 8 seconds at 10 frames per second
+    for t in range(0, 8000, 100):  # 8 seconds at 10 frames per second
         if t < 1000 or 4000 <= t < 6000:
-            yield frame(t, ear=0.3)                # eyes open
+            yield frame(t, ear=0.3)  # eyes open
         elif t < 4000:
-            yield frame(t, ear=0.1)                # eyes closed for 3 seconds
+            yield frame(t, ear=0.1)  # eyes closed for 3 seconds
         else:
-            yield frame(t)                         # no face for 2 seconds
+            yield frame(t)  # no face for 2 seconds
 
 
 def test_monitoring_smoke_closed_eyes_then_no_face(tmp_path):
@@ -1258,10 +1328,160 @@ def test_monitoring_smoke_closed_eyes_then_no_face(tmp_path):
     events = conn.execute("SELECT behavior, end_t_ms, incomplete FROM events").fetchall()
     assert len(events) == 1
     assert events[0][0] == "Drowsy" and events[0][1] is not None and events[0][2] == 0
-    n, nulls = conn.execute("SELECT COUNT(*), SUM(ear_avg IS NULL) FROM observations"
-                            " WHERE primary_state = 'Unknown' AND t_ms >= 6500").fetchone()
-    assert n > 0 and n == nulls                    # Unknown rows keep NULL, never 0
+    n, nulls = conn.execute(
+        "SELECT COUNT(*), SUM(ear_avg IS NULL) FROM observations"
+        " WHERE primary_state = 'Unknown' AND t_ms >= 6500"
+    ).fetchone()
+    assert n > 0 and n == nulls  # Unknown rows keep NULL, never 0
     assert export_brief_csv(conn, tmp_path / "brief.csv") == 1
+
+
+def test_classify_missing_face_is_unknown_between_model_steps(tmp_path):
+    pipe = Pipeline(PARAMS, "S0001", datetime(2027, 3, 1, 10, 0, tzinfo=UTC))
+    for t in range(0, 3500, 100):
+        pipe.step(frame(t, ear=0.1))
+    visible = pipe.step(frame(3500, ear=0.1))
+    assert visible.state == "Drowsy"
+    assert visible.probs is not None
+
+    hidden = pipe.step(frame(3600))
+    assert hidden.state == "Unknown"
+    assert hidden.probs is None
+    assert hidden.alert_level == visible.alert_level == "WARNING"
+    assert not hidden.play_sound and not hidden.opened
+
+    recovered = pipe.step(frame(3700, ear=0.1))
+    assert recovered.state == visible.state
+    assert recovered.probs == visible.probs
+
+    with closing(connect(init_db(tmp_path / "missing-face.sqlite"))) as conn:
+        start_session(conn, "S0001", "demo", params_version="test")
+        pipe.flush(conn)
+        row = conn.execute(
+            "SELECT primary_state, alert_level, p_normal, p_drowsy, p_distracted,"
+            " p_phone, p_eating, p_drinking FROM observations WHERE t_ms = 3600"
+        ).fetchone()
+    assert row == ("Unknown", "WARNING", None, None, None, None, None, None)
+
+
+def test_monitoring_worker_starts_session_and_writes_observations(tmp_path, monkeypatch):
+    class FakeCamera:
+        def __init__(self):
+            self.frames = deque(Frame(image=None, t_ms=t) for t in (0, 1000, 1100))
+            self.closed = False
+
+        def read(self):
+            return self.frames.popleft()
+
+        def close(self):
+            self.closed = True
+
+    class FakeVision:
+        def process(self, camera_frame):
+            return frame(camera_frame.t_ms, ear=0.3)
+
+    db_path = tmp_path / "worker.sqlite"
+    pipe = Pipeline(PARAMS, "S0001", datetime(2027, 3, 1, 10, 0, tzinfo=UTC))
+    camera = FakeCamera()
+    worker = main.Worker(
+        lambda: camera,
+        FakeVision,
+        pipe,
+        db_path,
+        {
+            "session_type": "study",
+            "participant": "P01",
+            "lighting": "dim",
+            "camera_angle": "side",
+            "params_version": "test",
+        },
+    )
+    monkeypatch.setattr(worker, "isInterruptionRequested", lambda: not camera.frames)
+    assert not db_path.exists()
+    worker.run()
+
+    with closing(connect(db_path)) as conn:
+        session = conn.execute(
+            "SELECT session_type, participant_code, lighting, camera_angle, params_version,"
+            " valid_seconds, ended_utc FROM sessions WHERE session_id = 'S0001'"
+        ).fetchone()
+        observations = conn.execute(
+            "SELECT t_ms, primary_state FROM observations WHERE session_id = 'S0001' ORDER BY t_ms"
+        ).fetchall()
+    assert session[:6] == ("study", "P01", "dim", "side", "test", 1.1)
+    assert session[6] is not None
+    assert observations == [(0, "Normal"), (1000, "Normal"), (1100, "Normal")]
+    assert camera.closed
+
+
+@pytest.mark.parametrize("failed_factory", ["vision", "camera"])
+def test_monitoring_worker_ends_session_when_startup_fails(tmp_path, failed_factory):
+    def unavailable():
+        raise RuntimeError("device unavailable")
+
+    def unexpected_camera():
+        pytest.fail("The camera must stay closed when vision startup fails")
+
+    db_path = tmp_path / "startup.sqlite"
+    pipe = Pipeline(PARAMS, "S0001", datetime(2027, 3, 1, 10, 0, tzinfo=UTC))
+    worker = main.Worker(
+        unavailable if failed_factory == "camera" else unexpected_camera,
+        unavailable if failed_factory == "vision" else object,
+        pipe,
+        db_path,
+        {
+            "session_type": "demo",
+            "participant": None,
+            "lighting": None,
+            "camera_angle": None,
+            "params_version": "test",
+        },
+    )
+    results = []
+    worker.result.connect(results.append)
+    worker.run()
+
+    with closing(connect(db_path)) as conn:
+        valid_seconds, ended_at = conn.execute(
+            "SELECT valid_seconds, ended_utc FROM sessions WHERE session_id = 'S0001'"
+        ).fetchone()
+    assert results == [None]
+    assert valid_seconds == 0
+    assert ended_at is not None
+
+
+def test_monitoring_main_without_params_shows_uncalibrated_and_detects_nothing(
+    tmp_path, monkeypatch
+):
+    dialogs = []
+
+    def unexpected_start(*args, **kwargs):
+        pytest.fail("Missing params must keep the worker, camera, and vision stopped")
+
+    def record_dialog(window, title, message):
+        dialogs.append((window, title, message))
+
+    app = QApplication.instance() or QApplication([])
+    db_path = tmp_path / "uncalibrated.sqlite"
+    monkeypatch.setattr(sys, "argv", ["blink"])
+    monkeypatch.setattr(main, "PARAMS_FILE", tmp_path / "missing.json")
+    monkeypatch.setattr(main, "DEFAULT_DB", db_path)
+    monkeypatch.setattr(main, "QApplication", lambda _args: app)
+    monkeypatch.setattr(QApplication, "exec", lambda self: 17)
+    monkeypatch.setattr(QMessageBox, "information", record_dialog)
+    monkeypatch.setattr(main, "Worker", unexpected_start)
+    monkeypatch.setattr(cv2, "VideoCapture", unexpected_start)
+    monkeypatch.setattr(Vision, "create", unexpected_start)
+
+    assert main.main() == 17
+    [(window, title, message)] = dialogs
+    assert title == "Blink"
+    assert message == main.DISCLAIMER
+    assert window.badge.text() == "UNCALIBRATED: no params file"
+    assert window.state_card.text() == "Unknown"
+    assert not window.bars
+    assert not db_path.exists()
+    window.close()
 ```
 
 Then the **worker thread** and `main.py`, which start everything:
@@ -1269,6 +1489,7 @@ Then the **worker thread** and `main.py`, which start everything:
 ```python
 # python_app/main.py
 """Blink Live. Run from the project folder: python -m python_app.main"""
+
 import argparse
 import sys
 from datetime import UTC, datetime
@@ -1278,43 +1499,78 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from python_app.camera import FpsCounter
 from python_app.detector import Pipeline, load_params
-from python_app.storage.db import (DEFAULT_DB, add_participant, connect, end_session, init_db,
-                                   start_session)
+from python_app.storage.db import (
+    DEFAULT_DB,
+    add_participant,
+    connect,
+    end_session,
+    init_db,
+    start_session,
+)
 from python_app.window import DISCLAIMER, BlinkWindow
 
-PARAMS_FILE = "models/params_v0.json"          # change to the newest version when it exists
+PARAMS_FILE = "models/params_v0.json"  # change to the newest version when it exists
 
 
 class Worker(QThread):
     """The second line of work: camera -> measurements -> model -> rows. Never touches widgets."""
 
-    result = Signal(object)                    # a StepResult, or None when the camera is lost
+    result = Signal(object)  # a StepResult, or None when the camera is lost
 
-    def __init__(self, camera, vision, pipeline, db_path):
+    def __init__(self, make_camera, make_vision, pipeline, db_path, session):
         super().__init__()
-        self.camera, self.vision, self.pipeline, self.db_path = camera, vision, pipeline, db_path
+        self.make_camera = make_camera
+        self.make_vision = make_vision
+        self.pipeline = pipeline
+        self.db_path = db_path
+        self.session = session
 
-    def run(self):                             # this method runs on the worker thread
-        conn = connect(self.db_path)           # opened here: a connection belongs to one thread
-        fps, last_flush, t_ms = FpsCounter(), 0, 0
-        while not self.isInterruptionRequested():
-            frame = self.camera.read()
-            if frame is None:
-                self.result.emit(None)         # the window shows "Camera lost"
-                self.msleep(100)
-                continue
-            t_ms = frame.t_ms
-            out = self.pipeline.step(self.vision.process(frame))
-            out.image, out.fps = frame.image, fps.tick(t_ms)
-            self.result.emit(out)
-            if t_ms - last_flush >= 1000:      # write a batch once a second
+    def run(self):  # this method runs on the worker thread
+        init_db(self.db_path)
+        conn = connect(self.db_path)  # opened here: a connection belongs to one thread
+        camera = None
+        try:
+            participant = self.session["participant"]
+            if participant:
+                add_participant(conn, participant)  # the session must name a saved code
+            start_session(
+                conn,
+                self.pipeline.session_id,
+                self.session["session_type"],
+                participant,
+                self.session["lighting"],
+                self.session["camera_angle"],
+                self.session["params_version"],
+            )
+            fps, last_flush, t_ms = FpsCounter(), 0, 0
+            try:
+                try:
+                    vision = self.make_vision()
+                    camera = self.make_camera()
+                except Exception:
+                    self.result.emit(None)
+                    return
+                while not self.isInterruptionRequested():
+                    frame = camera.read()
+                    if frame is None:
+                        self.result.emit(None)  # the window shows "Camera lost"
+                        self.msleep(100)
+                        continue
+                    t_ms = frame.t_ms
+                    out = self.pipeline.step(vision.process(frame))
+                    out.image, out.fps = frame.image, fps.tick(t_ms)
+                    self.result.emit(out)
+                    if t_ms - last_flush >= 1000:  # write a batch once a second
+                        self.pipeline.flush(conn)
+                        last_flush = t_ms
+            finally:
+                self.pipeline.stop(t_ms)
                 self.pipeline.flush(conn)
-                last_flush = t_ms
-        self.pipeline.stop(t_ms)
-        self.pipeline.flush(conn)
-        end_session(conn, self.pipeline.session_id, self.pipeline.valid_ms / 1000)
-        conn.close()
-        self.camera.close()
+                end_session(conn, self.pipeline.session_id, self.pipeline.valid_ms / 1000)
+        finally:
+            conn.close()
+            if camera is not None:
+                camera.close()
 
 
 def on_action(name: str, pipeline: Pipeline) -> None:
@@ -1327,42 +1583,47 @@ def on_action(name: str, pipeline: Pipeline) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Blink Live")
-    parser.add_argument("--session-type", default="demo",
-                        choices=["setup", "study", "challenge", "demo"])
-    parser.add_argument("--participant")       # P01, P02, ... never a name
-    parser.add_argument("--lighting")          # bright / dim
-    parser.add_argument("--camera", dest="camera_angle")    # center / side
+    parser.add_argument(
+        "--session-type", default="demo", choices=["setup", "study", "challenge", "demo"]
+    )
+    parser.add_argument("--participant")  # P01, P02, ... never a name
+    parser.add_argument("--lighting")  # bright / dim
+    parser.add_argument("--camera", dest="camera_angle")  # center / side
     args = parser.parse_args()
 
     app = QApplication(sys.argv)
     params, status = load_params(PARAMS_FILE)
     window = BlinkWindow(params["states"] if params else [], status)
     window.show()
-    QMessageBox.information(window, "Blink", DISCLAIMER)    # the start-up disclaimer (SAFETY)
+    QMessageBox.information(window, "Blink", DISCLAIMER)  # the start-up disclaimer (SAFETY)
     if params is None:
-        return app.exec()                      # UNCALIBRATED: show why, detect nothing
+        return app.exec()  # UNCALIBRATED: show why, detect nothing
 
     import cv2
 
     from python_app.camera import Camera
     from python_app.vision import Vision
 
-    init_db(DEFAULT_DB)
     started = datetime.now(UTC)
     session_id = f"S{started:%Y%m%d%H%M%S}"
-    conn = connect(DEFAULT_DB)
-    if args.participant:
-        add_participant(conn, args.participant)    # the session must name a saved code
-    start_session(conn, session_id, args.session_type, args.participant, args.lighting,
-                  args.camera_angle, params["params_version"])
-    conn.close()
     pipeline = Pipeline(params, session_id, started)
-    vision = Vision.create(yolo_every_n=params["timing"]["yolo_every_n_frames"])
-    worker = Worker(Camera(cv2.VideoCapture(0)), vision, pipeline, DEFAULT_DB)
+    worker = Worker(
+        make_camera=lambda: Camera(cv2.VideoCapture(0)),
+        make_vision=lambda: Vision.create(yolo_every_n=params["timing"]["yolo_every_n_frames"]),
+        pipeline=pipeline,
+        db_path=DEFAULT_DB,
+        session={
+            "session_type": args.session_type,
+            "participant": args.participant,
+            "lighting": args.lighting,
+            "camera_angle": args.camera_angle,
+            "params_version": params["params_version"],
+        },
+    )
     worker.result.connect(window.show_result)  # signal -> slot, delivered on the window's thread
     window.action.connect(lambda name: on_action(name, pipeline))
     app.aboutToQuit.connect(worker.requestInterruption)
-    app.aboutToQuit.connect(worker.wait)       # let the worker save its last rows
+    app.aboutToQuit.connect(worker.wait)  # let the worker save its last rows
     worker.start()
     return app.exec()
 
@@ -1370,6 +1631,8 @@ def main() -> int:
 if __name__ == "__main__":
     sys.exit(main())
 ```
+
+Loading the models, opening the camera and writing the session row happen inside `Worker.run()`, so the window never freezes (RULES.md §4); a frame without a face is shown and saved as `Unknown` at once.
 
 > ☕ **In Java terms.** `QThread.run()` is `Thread.run()`; `worker.start()` starts it, `requestInterruption()` / `isInterruptionRequested()` are `thread.interrupt()` / `Thread.interrupted()`, and `worker.wait()` is `thread.join()`. Emitting a signal from the worker to a window slot is like `SwingUtilities.invokeLater(...)`: Qt delivers it on the window's thread for you. A SQLite connection, like a JDBC `Connection`, must not be shared between threads, so the worker opens its own inside `run()`. `on_action` changes two small flags from the window's thread; that is safe enough here, but never share bigger objects between threads without a lock.
 
