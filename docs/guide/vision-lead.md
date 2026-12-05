@@ -248,6 +248,7 @@ observations table in python_app/storage/schema.sql. Requirements: MONITORING, C
 ```python
 # python_app/camera.py
 """Frames from a camera (or anything that behaves like one), each with a monotonic t_ms."""
+
 import time
 from collections import deque
 from dataclasses import dataclass
@@ -257,8 +258,8 @@ import numpy as np
 
 @dataclass
 class Frame:
-    image: np.ndarray   # the picture, height x width x 3 (BGR colours)
-    t_ms: int           # milliseconds since the camera started, monotonic
+    image: np.ndarray  # the picture, height x width x 3 (BGR colours)
+    t_ms: int  # milliseconds since the camera started, monotonic
 
 
 class Camera:
@@ -270,9 +271,9 @@ class Camera:
 
     def read(self) -> Frame | None:
         ok, image = self._source.read()
-        if not ok:                     # no picture: camera unplugged or busy
+        if not ok:  # no picture: camera unplugged or busy
             self.lost = True
-            return None                # None, never a black frame: missing is missing
+            return None  # None, never a black frame: missing is missing
         self.lost = False
         return Frame(image=image, t_ms=(time.monotonic_ns() - self._t0) // 1_000_000)
 
@@ -284,11 +285,11 @@ class FpsCounter:
     """Frames per second over the last second (shown in the status bar)."""
 
     def __init__(self):
-        self._times = deque()          # t_ms of recent frames, oldest first
+        self._times = deque()  # t_ms of recent frames, oldest first
 
     def tick(self, t_ms: int) -> float:
         self._times.append(t_ms)
-        while t_ms - self._times[0] >= 1000:      # keep only the last second
+        while t_ms - self._times[0] >= 1000:  # keep only the last second
             self._times.popleft()
         return float(len(self._times))
 ```
@@ -303,7 +304,7 @@ from python_app.camera import Camera, FpsCounter
 class FakeSource:
     """Behaves like cv2.VideoCapture: hands out the images we give it."""
 
-    def __init__(self, frames):        # a list of images, or None for "no picture"
+    def __init__(self, frames):  # a list of images, or None for "no picture"
         self.frames = list(frames)
 
     def read(self):
@@ -322,7 +323,7 @@ def test_monitoring_camera_loss_returns_none_and_sets_lost():
 
 def test_monitoring_fps_counts_the_frames_of_the_last_second():
     fps = FpsCounter()
-    for t in range(0, 2000, 100):      # 10 frames per second for 2 seconds
+    for t in range(0, 2000, 100):  # 10 frames per second for 2 seconds
         value = fps.tick(t)
     assert value == 10
 ```
@@ -497,11 +498,12 @@ cam.close()
 ```python
 # python_app/measures.py
 """Pure maths on face and hand points. No cut-offs here: those come from R."""
+
 import math
 
 import numpy as np
 
-from python_app.landmarks import EAR_SIDES, EYE_OUTER, MOUTH_CORNERS, MOUTH_INNER
+from python_app.landmarks import MOUTH_CORNERS, MOUTH_INNER
 
 
 def dist(a: np.ndarray, b: np.ndarray) -> float:
@@ -513,7 +515,7 @@ def ear(points: np.ndarray, eye: tuple[int, ...]) -> float | None:
     """Eye Aspect Ratio for one eye. `eye` holds the six point numbers p1..p6."""
     p1, p2, p3, p4, p5, p6 = (points[i] for i in eye)
     width = dist(p1, p4)
-    if width == 0:                     # a broken face: no answer rather than a wrong one
+    if width == 0:  # a broken face: no answer rather than a wrong one
         return None
     return (dist(p2, p6) + dist(p3, p5)) / (2 * width)
 
@@ -551,7 +553,7 @@ def test_drowsiness_ear_of_a_closed_eye_is_0():
 
 
 def test_drowsiness_ear_of_a_broken_eye_is_none():
-    assert ear(blank_face(), RIGHT_EYE) is None       # every point at (0, 0): width 0
+    assert ear(blank_face(), RIGHT_EYE) is None  # every point at (0, 0): width 0
 
 
 def test_drowsiness_ear_avg_uses_whatever_eyes_exist():
@@ -628,7 +630,9 @@ MOUTH_CORNERS from landmarks.py; None when the width is zero. Hand-computed test
 def head_angles(transform: np.ndarray) -> tuple[float, float, float]:
     """(yaw, pitch, roll) in degrees from MediaPipe's 4x4 facial transformation matrix."""
     r = transform[:3, :3]
-    pitch = math.degrees(math.atan2(r[2, 1], r[2, 2]))
+    # MediaPipe: x right, y up, z toward the camera; looking up is a negative turn about x,
+    # and design.md section 9 wants it positive.
+    pitch = -math.degrees(math.atan2(r[2, 1], r[2, 2]))
     yaw = math.degrees(math.atan2(-r[2, 0], math.hypot(r[2, 1], r[2, 2])))
     roll = math.degrees(math.atan2(r[1, 0], r[0, 0]))
     return yaw, pitch, roll
@@ -648,21 +652,37 @@ from python_app.measures import head_angles
 
 def rotation(yaw=0.0, pitch=0.0, roll=0.0) -> np.ndarray:
     """A 4x4 matrix for a known head turn in degrees (roll, then yaw, then pitch axes)."""
-    y, p, r = (math.radians(a) for a in (yaw, pitch, roll))
+    y, p, r = (math.radians(a) for a in (yaw, -pitch, roll))
     rx = np.array([[1, 0, 0], [0, math.cos(p), -math.sin(p)], [0, math.sin(p), math.cos(p)]])
     ry = np.array([[math.cos(y), 0, math.sin(y)], [0, 1, 0], [-math.sin(y), 0, math.cos(y)]])
     rz = np.array([[math.cos(r), -math.sin(r), 0], [math.sin(r), math.cos(r), 0], [0, 0, 1]])
     m = np.eye(4)
-    m[:3, :3] = rz @ ry @ rx          # @ multiplies matrices
+    m[:3, :3] = rz @ ry @ rx  # @ multiplies matrices
     return m
 
 
 @pytest.mark.parametrize("yaw, pitch, roll", [(30, 0, 0), (0, 20, 0), (0, 0, 10), (30, -15, 5)])
 def test_distraction_head_angles_recover_a_known_turn(yaw, pitch, roll):
     assert head_angles(rotation(yaw, pitch, roll)) == approx((yaw, pitch, roll), abs=1e-6)
+
+
+def test_distraction_looking_up_gives_positive_pitch():
+    diagonal = math.sqrt(0.5)
+    transform = np.eye(4)
+    transform[1:3, 1:3] = [[diagonal, diagonal], [-diagonal, diagonal]]
+    assert (transform[:3, :3] @ np.array([0, 0, 1]))[1] > 0
+    assert head_angles(transform)[1] > 0
+
+
+def test_distraction_turning_to_the_drivers_left_gives_positive_yaw():
+    diagonal = math.sqrt(0.5)
+    transform = np.eye(4)
+    transform[:3, :3] = [[diagonal, 0, diagonal], [0, 1, 0], [-diagonal, 0, diagonal]]
+    assert (transform[:3, :3] @ np.array([0, 0, 1]))[0] > 0
+    assert head_angles(transform)[0] > 0
 ```
 
-> ⚠️ **Check the signs** ([design.md §9](../design.md#9-units-and-conventions)): yaw positive when the driver turns to **their** left; pitch positive looking **up**. Print the angles live, turn your head, flip a sign if needed, and add a test that locks it in.
+> **Signs** ([design.md §9](../design.md#9-units-and-conventions)): yaw positive when the driver turns to **their** left; pitch positive looking **up**. MediaPipe's own pitch is the other way round, so `head_angles()` flips it, and two tests lock both signs in. Print the angles live, turn your head, flip a sign if needed, and add a test that locks it in.
 
 > ☕ **In Java terms.** `@pytest.mark.parametrize` is JUnit 5's `@ParameterizedTest` with `@CsvSource`: one test, run once per row. A NumPy array is a `double[][]`, but `a @ b` multiplies whole matrices and `m[:3, :3]` takes the top-left 3×3 block (rows 0–2, columns 0–2); in Java that needs loops or a library such as EJML or Apache Commons Math.
 
