@@ -10,6 +10,9 @@ __pycache__/
 *.pyc
 *.pt
 .pytest_cache/
+# downloaded model files (never committed) and throw-away experiments
+python_app/models/
+scratch/
 
 # R
 .Rhistory

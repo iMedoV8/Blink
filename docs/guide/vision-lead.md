@@ -126,6 +126,7 @@ print(f"{n / 10:.1f} frames per second")
 ```python
 # python_app/landmarks.py
 """MediaPipe face-mesh point numbers used by Blink, and a fake-face helper for tests."""
+
 import numpy as np
 
 # Eye points in the order p1..p6 of the EAR formula: p1 and p4 are the corners,
@@ -133,9 +134,9 @@ import numpy as np
 RIGHT_EYE = (33, 160, 158, 133, 153, 144)
 LEFT_EYE = (362, 385, 387, 263, 373, 380)
 MOUTH_CORNERS = (61, 291)
-MOUTH_INNER = (13, 14)          # upper and lower inner lip, centre
-EAR_SIDES = (234, 454)          # face edge near each ear (stands in for "the ear")
-EYE_OUTER = (33, 263)           # outer eye corners, for the eye-to-eye distance
+MOUTH_INNER = (13, 14)  # upper and lower inner lip, centre
+EAR_SIDES = (234, 454)  # face edge near each ear (stands in for "the ear")
+EYE_OUTER = (33, 263)  # outer eye corners, for the eye-to-eye distance
 N_POINTS = 478
 
 
@@ -160,20 +161,31 @@ def test_monitoring_blank_face_has_one_row_per_point():
 ```python
 # python_app/vision.py
 """Turns one camera frame into numbers. Wraps MediaPipe and YOLO so nothing else touches them."""
+
 from dataclasses import dataclass
 
 # YOLO class names Blink cares about, and the group each belongs to. The App and Model leads
 # use the same table to turn obj_class into phone_score, cup_score and food_score.
-OBJECT_GROUPS = {"cell phone": "phone", "cup": "cup", "bottle": "cup",
-                 "banana": "food", "apple": "food", "sandwich": "food", "orange": "food",
-                 "hot dog": "food", "pizza": "food", "donut": "food", "cake": "food"}
+OBJECT_GROUPS = {
+    "cell phone": "phone",
+    "cup": "cup",
+    "bottle": "cup",
+    "banana": "food",
+    "apple": "food",
+    "sandwich": "food",
+    "orange": "food",
+    "hot dog": "food",
+    "pizza": "food",
+    "donut": "food",
+    "cake": "food",
+}
 
 
-@dataclass(frozen=True)        # frozen: nobody can change a record after it is made
+@dataclass(frozen=True)  # frozen: nobody can change a record after it is made
 class FrameFeatures:
     t_ms: int
     face_visible: bool
-    visibility: float          # 1 when a face was found, 0 when not
+    visibility: float  # 1 when a face was found, 0 when not
     ear_l: float | None
     ear_r: float | None
     ear_avg: float | None
@@ -183,7 +195,7 @@ class FrameFeatures:
     roll_deg: float | None
     hand_mouth_d: float | None
     hand_ear_d: float | None
-    obj_class: str | None      # YOLO class name, e.g. "cell phone"
+    obj_class: str | None  # YOLO class name, e.g. "cell phone"
     obj_score: float | None
 ```
 
@@ -201,7 +213,7 @@ def test_monitoring_frame_features_match_the_observations_table():
     conn.executescript(SCHEMA.read_text())
     columns = {row[1] for row in conn.execute("PRAGMA table_info(observations)")}
     fields = {f.name for f in dataclasses.fields(FrameFeatures)} - {"face_visible"}
-    assert fields <= columns                                   # every field has a column
+    assert fields <= columns  # every field has a column
 ```
 
 > ☕ **In Java terms.** `@dataclass(frozen=True)` is a Java `record`: immutable, with a generated constructor, `equals` and `toString`. You can build it by position (`FrameFeatures(100, False, ...)`) or with **named arguments** (`FrameFeatures(t_ms=100, ...)`), which Java does not have and which make long constructors readable. `{...} - {"face_visible"}` and `<=` are set difference and "is a subset of" (`containsAll`). A dictionary `{"cup": "cup", ...}` is a `Map.of(...)`; `name in OBJECT_GROUPS` is `containsKey`.
