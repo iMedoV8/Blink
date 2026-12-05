@@ -21,16 +21,16 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-MONITORING-1 | MONITORING | A lost camera gives `None` and sets the "lost" flag | `python_app/tests/test_camera.py` | exists |
 | TEST-MONITORING-2 | MONITORING | Smoke test: scripted measurements run through the whole live chain into a test database | `python_app/tests/test_smoke.py` | to build |
 | TEST-DROWSINESS-1 | DROWSINESS | EAR of a hand-made eye is 0.3; a closed eye is 0; a broken eye is `None` | `python_app/tests/test_measures.py` | exists |
-| TEST-DROWSINESS-2 | DROWSINESS | A few seconds of closed eyes opens one Drowsy event; a 150 ms blink does not | `python_app/tests/test_detector.py` | to build |
+| TEST-DROWSINESS-2 | DROWSINESS | A few seconds of closed eyes opens one Drowsy event; a 150 ms blink does not | `python_app/tests/test_events.py` | exists |
 | TEST-DISTRACTION-1 | DISTRACTION | Head angles come back from known rotations | `python_app/tests/test_measures.py` | exists |
-| TEST-DISTRACTION-2 | DISTRACTION | `yaw_z` and `pitch_z` are right for known personal values | `python_app/tests/test_detector.py` | to build |
+| TEST-DISTRACTION-2 | DISTRACTION | `yaw_z` and `pitch_z` are right for known personal values | `python_app/tests/test_window_features.py` | exists |
 | TEST-PHONE-1 | PHONE | Hand-to-ear distance on hand-made points | `python_app/tests/test_measures.py` | to build |
-| TEST-PHONE-2 | PHONE | `phone_score` is the highest phone score in the window; 0 if none | `python_app/tests/test_detector.py` | to build |
-| TEST-EATING-1 | EATING | Hand-to-mouth distance and `food_score` on hand-made input | `python_app/tests/test_detector.py` | to build |
-| TEST-DRINKING-1 | DRINKING | `cup_score` covers cup and bottle | `python_app/tests/test_detector.py` | to build |
-| TEST-CLASSIFY-1 | CLASSIFY | Softmax gives probabilities that add up to 1 and match a hand computation | `python_app/tests/test_detector.py` | to build |
-| TEST-CLASSIFY-2 | CLASSIFY | Too few visible frames gives `Unknown`, never `Normal` | `python_app/tests/test_detector.py` | to build |
-| TEST-CLASSIFY-3 | CLASSIFY | A probability wobbling around one cut-off does not create extra events (two cut-offs) | `python_app/tests/test_detector.py` | to build |
+| TEST-PHONE-2 | PHONE | `phone_score` is the highest phone score in the window; 0 if none | `python_app/tests/test_window_features.py` | exists |
+| TEST-EATING-1 | EATING | Hand-to-mouth distance and `food_score` on hand-made input | `python_app/tests/test_window_features.py` | exists |
+| TEST-DRINKING-1 | DRINKING | `cup_score` covers cup and bottle | `python_app/tests/test_window_features.py` | exists |
+| TEST-CLASSIFY-1 | CLASSIFY | Softmax gives probabilities that add up to 1 and match a hand computation | `python_app/tests/test_probabilities.py` | exists |
+| TEST-CLASSIFY-2 | CLASSIFY | Too few visible frames gives `Unknown`, never `Normal` | `python_app/tests/test_window_features.py` | exists |
+| TEST-CLASSIFY-3 | CLASSIFY | A probability wobbling around one cut-off does not create extra events (two cut-offs) | `python_app/tests/test_events.py` | exists |
 | TEST-SCREEN-WARNING-1 | SCREEN-WARNING | INFO → WARNING → CRITICAL at the right times; cooldown; acknowledge | `python_app/tests/test_detector.py` | to build |
 | TEST-SOUND-ALERT-1 | SOUND-ALERT | The sound is asked for only at CRITICAL and never when muted | `python_app/tests/test_detector.py` | to build |
 | TEST-EVENT-LOG-1 | EVENT-LOG | The export has the brief's seven columns | `python_app/tests/test_schema.py` | exists |
@@ -51,8 +51,8 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-CONDITIONS-1 | CONDITIONS | Accuracy per lighting level runs on simulated data with a known difference | `test-accuracy.R` | to build |
 | TEST-SAFETY-1 | SAFETY | The window shows the disclaimer at start-up; the app opens no network connection | `python_app/tests/test_window.py` | to build |
 | TEST-STAT-MODELS-1 | STAT-MODELS | Probabilities from the exported numbers equal `predict(type = "probs")` within 1e-9 | `test-model.R` | exists |
-| TEST-STAT-MODELS-2 | STAT-MODELS | A missing, too large, broken or incomplete params file gives `UNCALIBRATED` | `python_app/tests/test_detector.py` | to build |
-| TEST-STAT-MODELS-3 | STAT-MODELS | R and Python compute the same ten features on the same fixture | both | to build |
+| TEST-STAT-MODELS-2 | STAT-MODELS | A missing, too large, broken or incomplete params file gives `UNCALIBRATED` | `python_app/tests/test_params.py` | exists |
+| TEST-STAT-MODELS-3 | STAT-MODELS | R and Python compute the same ten features on the same fixture | `test_window_features.py` and `test-model.R` | exists |
 | TEST-CONFIDENCE-1 | CONFIDENCE | Perfectly calibrated simulated scores give a reliability chart on the diagonal and the expected Brier score | `test-confidence.R` | exists |
 | TEST-FATIGUE-STUDY-1 | FATIGUE-STUDY | Sleepiness ratings outside 1–9 are refused; ratings are saved at the right minutes | `python_app/tests/test_study.py` | to build |
 | TEST-FATIGUE-STUDY-2 | FATIGUE-STUDY | `h2_fatigue()` finds a known within-person correlation in simulated data | `test-fatigue.R` | to build |

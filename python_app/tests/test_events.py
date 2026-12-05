@@ -18,6 +18,11 @@ def test_drowsiness_a_short_blink_opens_nothing():
     assert "opened" not in run([0.1, 0.9, 0.1, 0.1])[1]
 
 
+def test_drowsiness_a_150_ms_blink_opens_nothing():
+    probs = [0.1] * 4 + [0.9] * 3 + [0.1] * 4  # 3 samples 50 ms apart: high for 150 ms
+    assert "opened" not in run(probs, step_ms=50)[1]
+
+
 def test_classify_wobbling_between_the_cut_offs_makes_no_extra_events():
     _, changes = run([0.9, 0.9, 0.9, 0.5, 0.65, 0.45, 0.55, 0.3])
     assert changes.count("opened") == 1 and changes.count("closed") == 1

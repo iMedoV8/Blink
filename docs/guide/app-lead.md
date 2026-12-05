@@ -359,7 +359,7 @@ class WindowFeatures:
 
     def __init__(self, params: dict, personal: dict | None = None):
         self.timing, self.fill = params["timing"], params["features"]["fill"]
-        self.me = personal or params["population"]   # this person's set-up values, else population
+        self.me = personal or params["population"]  # this person's set-up values, else population
         self.frames = deque()
 
     def add(self, f) -> None:
@@ -380,9 +380,11 @@ class WindowFeatures:
         mouth = [f.hand_mouth_d for f in frames if f.hand_mouth_d is not None]
         ear_side = [f.hand_ear_d for f in frames if f.hand_ear_d is not None]
 
-        def best(group):                     # highest YOLO score for this group; 0 if none seen
-            return max((f.obj_score for f in frames if OBJECT_GROUPS.get(f.obj_class) == group),
-                       default=0.0)
+        def best(group):  # highest YOLO score for this group; 0 if none seen
+            return max(
+                (f.obj_score for f in frames if OBJECT_GROUPS.get(f.obj_class) == group),
+                default=0.0,
+            )
 
         ear_z = None if ear_mean is None else (ear_mean - me["ear_open_mu"]) / me["ear_open_sd"]
         pitch_z = None if pitch_mean is None else (pitch_mean - me["pitch_mu"]) / me["pitch_sd"]
@@ -394,7 +396,9 @@ class WindowFeatures:
             "mar_max": max(mars, default=None),
             "hand_mouth_min": min(mouth, default=self.fill["hand_mouth_min"]),
             "hand_ear_min": min(ear_side, default=self.fill["hand_ear_min"]),
-            "phone_score": best("phone"), "cup_score": best("cup"), "food_score": best("food"),
+            "phone_score": best("phone"),
+            "cup_score": best("cup"),
+            "food_score": best("food"),
         }
         return None if any(v is None for v in feats.values()) else feats
 ```
@@ -446,10 +450,17 @@ def record(**values) -> FrameFeatures:
     return FrameFeatures(**{**dict.fromkeys(FIELDS), **values})
 
 
-def window_from_case() -> WindowFeatures:
-    params = {"timing": {"window_ms": 1000, "visibility_floor": CASE["visibility_floor"]},
-              "features": {"fill": CASE["fill"]}, "population": CASE["setup"]}
-    return WindowFeatures(params)
+def visible_record(t_ms, **values) -> FrameFeatures:
+    return record(**{**CASE["frames"][0], "t_ms": t_ms, **values})
+
+
+def window_from_case(personal: dict | None = None) -> WindowFeatures:
+    params = {
+        "timing": {"window_ms": 1000, "visibility_floor": CASE["visibility_floor"]},
+        "features": {"fill": CASE["fill"]},
+        "population": CASE["setup"],
+    }
+    return WindowFeatures(params, personal=personal)
 
 
 def test_drowsiness_closed_frac_counts_only_valid_frames():
@@ -471,8 +482,86 @@ def test_stat_models_python_features_match_the_shared_fixture():
 def test_classify_mostly_hidden_face_gives_no_features():
     wf = window_from_case()
     for t in range(0, 1000, 100):
-        wf.add(record(t_ms=t, visibility=1 if t < 400 else 0, ear_avg=0.3 if t < 400 else None))
-    assert wf.compute() is None                        # 4 of 10 frames visible: Unknown
+        wf.add(visible_record(t) if t < 400 else record(t_ms=t, visibility=0))
+    assert wf.compute() is None  # 4 of 10 frames visible: Unknown
+
+
+def test_phone_score_is_the_highest_phone_score_and_0_without_a_phone():
+    wf = window_from_case()
+    wf.add(visible_record(0, obj_class="cup", obj_score=0.9))
+    assert wf.compute()["phone_score"] == 0
+
+    wf.add(visible_record(100, obj_class="cell phone", obj_score=0.7))
+    wf.add(visible_record(200, obj_class="cell phone", obj_score=0.4))
+    assert wf.compute()["phone_score"] == approx(0.7)
+
+
+def test_drinking_cup_score_covers_cup_and_bottle():
+    wf = window_from_case()
+    wf.add(visible_record(0, obj_class="cup", obj_score=0.4))
+    assert wf.compute()["cup_score"] == approx(0.4)
+
+    wf.add(visible_record(100, obj_class="bottle", obj_score=0.8))
+    wf.add(visible_record(200, obj_class="cup", obj_score=0.5))
+    assert wf.compute()["cup_score"] == approx(0.8)
+
+
+def test_eating_hand_mouth_min_uses_the_fill_value_without_a_hand_and_food_score():
+    wf = window_from_case()
+    wf.add(visible_record(0, obj_class="bottle", obj_score=0.9))
+    assert wf.compute()["hand_mouth_min"] == approx(3.0)
+    assert wf.compute()["food_score"] == 0
+
+    wf.add(visible_record(100, hand_mouth_d=0.4, obj_class="apple", obj_score=0.6))
+    wf.add(visible_record(200, hand_mouth_d=0.8, obj_class="sandwich", obj_score=0.3))
+    features = wf.compute()
+    assert features["hand_mouth_min"] == approx(0.4)
+    assert features["food_score"] == approx(0.6)
+
+
+def test_distraction_yaw_z_and_pitch_z_for_known_personal_values():
+    personal = {**CASE["setup"], "yaw_mu": 10, "yaw_sd": 2, "pitch_mu": 6, "pitch_sd": 2}
+    wf = window_from_case(personal=personal)
+    wf.add(visible_record(0, yaw_deg=14, pitch_deg=-2))
+    wf.add(visible_record(100, yaw_deg=2, pitch_deg=6))
+    features = wf.compute()
+    assert features["yaw_z"] == approx(3)  # Mean of the absolute z-scores 2 and 4.
+    assert features["pitch_z"] == approx(-2)  # Mean of the signed z-scores -4 and 0.
+
+
+def test_classify_window_keeps_only_the_last_window_ms():
+    wf = window_from_case()
+    wf.add(visible_record(0, obj_class="cell phone", obj_score=0.9))
+    wf.add(visible_record(100, obj_class="cell phone", obj_score=0.8))
+    wf.add(visible_record(101, obj_class="cell phone", obj_score=0.6))
+    wf.add(visible_record(1100))
+    assert wf.compute()["phone_score"] == approx(0.6)  # Only 101 and 1100 are in the window.
+
+
+def test_drowsiness_ear_z_uses_the_mean_of_valid_eye_measurements():
+    wf = window_from_case()
+    wf.add(visible_record(0, ear_avg=0.3))
+    wf.add(visible_record(100, ear_avg=None))
+    wf.add(visible_record(200, ear_avg=0.2))
+    assert wf.compute()["ear_z"] == approx(-1)  # (0.25 - 0.30) / 0.05
+
+
+def test_eating_mar_max_is_the_largest_mouth_opening():
+    wf = window_from_case()
+    wf.add(visible_record(0, mar=0.2))
+    wf.add(visible_record(100, mar=0.5))
+    wf.add(visible_record(200, mar=0.3))
+    assert wf.compute()["mar_max"] == approx(0.5)
+
+
+def test_phone_hand_ear_min_uses_the_closest_hand_or_the_fill_value():
+    wf = window_from_case()
+    wf.add(visible_record(0))
+    assert wf.compute()["hand_ear_min"] == approx(3.0)
+
+    wf.add(visible_record(100, hand_ear_d=0.3))
+    wf.add(visible_record(200, hand_ear_d=0.7))
+    assert wf.compute()["hand_ear_min"] == approx(0.3)
 ```
 
 > ☕ **In Java terms.** `deque` is `ArrayDeque`, used here as a sliding window. A list comprehension `[f.ear_avg for f in visible]` is `visible.stream().map(FrameFeatures::earAvg).toList()`. `max(values, default=0.0)` is `stream.max().orElse(0.0)`. `personal or params["population"]` is `Optional.ofNullable(personal).orElse(population)`. `def best(group):` inside a method is a **local function** that can read the method's variables, like a lambda stored in a variable. `{**a, **b}` merges two dictionaries (the second wins), like `new HashMap<>(a)` then `putAll(b)`.
@@ -643,6 +732,11 @@ def test_drowsiness_three_seconds_high_opens_one_event_with_the_right_start():
 
 def test_drowsiness_a_short_blink_opens_nothing():
     assert "opened" not in run([0.1, 0.9, 0.1, 0.1])[1]
+
+
+def test_drowsiness_a_150_ms_blink_opens_nothing():
+    probs = [0.1] * 4 + [0.9] * 3 + [0.1] * 4  # 3 samples 50 ms apart: high for 150 ms
+    assert "opened" not in run(probs, step_ms=50)[1]
 
 
 def test_classify_wobbling_between_the_cut_offs_makes_no_extra_events():
