@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import json
 import math
+from collections import deque
 from pathlib import Path
 
 import numpy as np
+
+from python_app.vision import OBJECT_GROUPS
 
 REQUIRED = [
     "params_version",
@@ -133,3 +136,73 @@ class AlertPolicy:
     def closed(self, state: str, t_ms: int) -> None:
         """Record when an event closed so cooldown can apply."""
         self.last_closed[state] = t_ms
+
+
+def mean_or_none(values) -> float | None:
+    valid = [v for v in values if v is not None]
+    return sum(valid) / len(valid) if valid else None
+
+
+def closed_frac(ears: list[float | None], threshold: float) -> float | None:
+    """Share of valid frames with the eyes below this person's cut-off."""
+    valid = [e for e in ears if e is not None]
+    if not valid:
+        return None
+    return sum(e < threshold for e in valid) / len(valid)
+
+
+def mean_abs_z(values: list[float | None], mu: float, sd: float) -> float | None:
+    """Average distance from the person's normal, in their own spreads (for yaw_z)."""
+    valid = [v for v in values if v is not None]
+    if not valid:
+        return None
+    return sum(abs(v - mu) / sd for v in valid) / len(valid)
+
+
+class WindowFeatures:
+    """Keeps the last timing.window_ms of FrameFeatures and turns them into the model features."""
+
+    def __init__(self, params: dict, personal: dict | None = None):
+        self.timing, self.fill = params["timing"], params["features"]["fill"]
+        self.me = personal or params["population"]  # this person's set-up values, else population
+        self.frames = deque()
+
+    def add(self, f) -> None:
+        self.frames.append(f)
+        while f.t_ms - self.frames[0].t_ms >= self.timing["window_ms"]:
+            self.frames.popleft()
+
+    def compute(self) -> dict | None:
+        """The ten features, or None when too little of the window shows a face (Unknown)."""
+        frames = list(self.frames)
+        visible = [f for f in frames if f.visibility > 0]
+        if not frames or len(visible) / len(frames) < self.timing["visibility_floor"]:
+            return None
+        me = self.me
+        ear_mean = mean_or_none([f.ear_avg for f in visible])
+        pitch_mean = mean_or_none([f.pitch_deg for f in visible])
+        mars = [f.mar for f in visible if f.mar is not None]
+        mouth = [f.hand_mouth_d for f in frames if f.hand_mouth_d is not None]
+        ear_side = [f.hand_ear_d for f in frames if f.hand_ear_d is not None]
+
+        def best(group):  # highest YOLO score for this group; 0 if none seen
+            return max(
+                (f.obj_score for f in frames if OBJECT_GROUPS.get(f.obj_class) == group),
+                default=0.0,
+            )
+
+        ear_z = None if ear_mean is None else (ear_mean - me["ear_open_mu"]) / me["ear_open_sd"]
+        pitch_z = None if pitch_mean is None else (pitch_mean - me["pitch_mu"]) / me["pitch_sd"]
+        feats = {
+            "ear_z": ear_z,
+            "closed_frac": closed_frac([f.ear_avg for f in visible], me["ear_threshold"]),
+            "yaw_z": mean_abs_z([f.yaw_deg for f in visible], me["yaw_mu"], me["yaw_sd"]),
+            "pitch_z": pitch_z,
+            "mar_max": max(mars, default=None),
+            "hand_mouth_min": min(mouth, default=self.fill["hand_mouth_min"]),
+            "hand_ear_min": min(ear_side, default=self.fill["hand_ear_min"]),
+            "phone_score": best("phone"),
+            "cup_score": best("cup"),
+            "food_score": best("food"),
+        }
+        return None if any(v is None for v in feats.values()) else feats
