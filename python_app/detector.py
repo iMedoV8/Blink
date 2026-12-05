@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import json
 import math
+import threading
 from collections import deque
+from dataclasses import asdict, dataclass, field, replace
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import numpy as np
 
+from python_app.storage.db import update_event, write_rows
 from python_app.vision import OBJECT_GROUPS
 
 REQUIRED = [
@@ -206,3 +210,199 @@ class WindowFeatures:
             "food_score": best("food"),
         }
         return None if any(v is None for v in feats.values()) else feats
+
+
+LEVELS = ["OFF", "INFO", "WARNING", "CRITICAL"]
+P_COLUMNS = {
+    "Normal": "p_normal",
+    "Drowsy": "p_drowsy",
+    "Distracted": "p_distracted",
+    "Using Phone": "p_phone",
+    "Eating": "p_eating",
+    "Drinking": "p_drinking",
+}
+
+
+@dataclass
+class StepResult:
+    """What the window shows after each frame."""
+
+    t_ms: int
+    state: str  # the primary state, or "Unknown"
+    probs: dict[str, float] | None  # None when there are no features
+    alert_level: str = "OFF"
+    play_sound: bool = False
+    opened: list[str] = field(default_factory=list)  # events opened at this step
+    image: object = None  # the camera picture (set by the worker)
+    fps: float = 0.0  # set by the worker
+
+
+class Pipeline:
+    """FrameFeatures in -> probabilities, events and warnings out; rows queued for the database."""
+
+    def __init__(self, params: dict, session_id: str, started_utc: datetime, personal=None):
+        self.p, self.session_id, self.started_utc = params, session_id, started_utc
+        self.window = WindowFeatures(params, personal)
+        risky = [s for s in params["states"] if s != "Normal"]
+        self.trackers = {s: EventTracker(**params["events"]) for s in risky}
+        self.policy = AlertPolicy(params["alerts"])
+        self.open, self.live = {}, {}  # per open event: its row, and its live values
+        self.n_events, self.valid_ms, self.sound_on = 0, 0, True
+        self.setup_step = None  # "forward" / "blink" / "closed" during the set-up
+        self.last = StepResult(0, "Unknown", None)
+        self.last_step_ms = self.last_obs_ms = self.prev_t_ms = None
+        self.rows = {"observations": [], "events": [], "trials": [], "kss": [], "challenge": []}
+        self.updates = []  # (event_id, {column: value}) for closed events
+        self.lock = threading.Lock()  # the window's thread also queues rows (see queue())
+
+    def step(self, f) -> StepResult:
+        """One frame in. Returns what the window should show now."""
+        if self.prev_t_ms is not None and f.visibility > 0:
+            self.valid_ms += f.t_ms - self.prev_t_ms  # time with a visible face
+        self.prev_t_ms = f.t_ms
+        timing, out = self.p["timing"], self.last
+        save = (
+            self.last_obs_ms is None or f.t_ms - self.last_obs_ms >= 1000 / timing["observation_hz"]
+        )
+        if save:
+            self.window.add(f)  # the model sees only the saved frames, exactly what R trains on
+        if self.last_step_ms is None or f.t_ms - self.last_step_ms >= timing["step_ms"]:
+            self.last_step_ms = f.t_ms
+            out = self._model_step(f)
+            self.last = replace(out, play_sound=False, opened=[])  # say each thing once
+        if save:
+            self.last_obs_ms = f.t_ms
+            self._queue_observation(f)
+        if f.visibility == 0:
+            return replace(out, state="Unknown", probs=None)  # events and sound still pass
+        return out
+
+    def _model_step(self, f) -> StepResult:
+        feats, probs = self.window.compute(), None
+        if feats is not None:
+            fp, m = self.p["features"], self.p["model"]
+            x = [feats[name] for name in fp["names"]]
+            values = probabilities(x, fp["center"], fp["scale"], m["intercept"], m["coefficients"])
+            probs = dict(zip(self.p["states"], values.tolist(), strict=True))
+        state = primary_state(None if probs is None else list(probs.values()), self.p["states"])
+        sound, opened = False, []
+        for s, tracker in self.trackers.items():
+            change = tracker.update(f.t_ms, None if probs is None else probs[s])
+            if change == "opened":
+                self._open(s, tracker.open_since)
+                opened.append(s)
+            if s in self.open:
+                sound = self._follow(s, f, feats, probs) or sound
+            if change == "closed":
+                self._close(s, f.t_ms)
+        levels = [live["level"] for live in self.live.values()]
+        level = max(levels, key=LEVELS.index, default="OFF")
+        return StepResult(f.t_ms, state, probs, level, sound, opened)
+
+    def _open(self, state: str, start_ms: int) -> None:
+        self.n_events += 1
+        start = self.started_utc + timedelta(milliseconds=start_ms)
+        level = self.policy.level(state, start_ms, start_ms)  # INFO, or OFF in cooldown
+        self.open[state] = {
+            "event_id": f"{self.session_id}-E{self.n_events:04d}",
+            "session_id": self.session_id,
+            "behavior": state,
+            "start_t_ms": start_ms,
+            "start_utc": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "peak_prob": 0.0,
+            "ear_min": None,
+            "alert_level": level,
+            "alert_acknowledged": 0,
+            "sound_played": 0,
+            "params_version": self.p["params_version"],
+        }
+        self.live[state] = {"yaw_z": 0.0, "pitch_z": 0.0, "level": level}
+        self.rows["events"].append(dict(self.open[state]))  # saved now; end_t_ms still NULL
+
+    def _follow(self, state: str, f, feats, probs) -> bool:
+        """Update an open event. Returns True when the sound should play now."""
+        e, live = self.open[state], self.live[state]
+        if probs is not None:
+            e["peak_prob"] = max(e["peak_prob"], probs[state])
+        if f.ear_avg is not None:
+            e["ear_min"] = f.ear_avg if e["ear_min"] is None else min(e["ear_min"], f.ear_avg)
+        if feats is not None:  # for the brief's Head_Pose column
+            live["yaw_z"] = max(live["yaw_z"], feats["yaw_z"])
+            live["pitch_z"] = min(live["pitch_z"], feats["pitch_z"])
+        live["level"] = self.policy.level(
+            state, e["start_t_ms"], f.t_ms, bool(e["alert_acknowledged"])
+        )
+        e["alert_level"] = max(e["alert_level"], live["level"], key=LEVELS.index)  # highest
+        if live["level"] == "CRITICAL" and self.sound_on and not e["sound_played"]:
+            e["sound_played"] = 1
+            return True
+        return False
+
+    def _close(self, state: str, end_ms: int, incomplete=False) -> None:
+        e, live = self.open.pop(state), self.live.pop(state)
+        z = self.p["head_pose_z"]
+        pose = {
+            (False, False): "Forward",
+            (False, True): "Down",
+            (True, False): "Side",
+            (True, True): "Down/Side",
+        }[(live["yaw_z"] > z, live["pitch_z"] < -z)]
+        self.policy.closed(state, end_ms)
+        self.updates.append(
+            (
+                e["event_id"],
+                {
+                    "end_t_ms": end_ms,
+                    "duration_ms": end_ms - e["start_t_ms"],
+                    "peak_prob": e["peak_prob"],
+                    "ear_min": e["ear_min"],
+                    "head_pose": pose,
+                    "alert_level": e["alert_level"],
+                    "alert_acknowledged": e["alert_acknowledged"],
+                    "sound_played": e["sound_played"],
+                    "incomplete": int(incomplete),
+                },
+            )
+        )
+
+    def acknowledge(self) -> None:
+        """The operator pressed Acknowledge: open warnings stop escalating."""
+        for e in self.open.values():
+            e["alert_acknowledged"] = 1
+
+    def stop(self, t_ms: int) -> None:
+        """The session ended: open events are closed and marked incomplete."""
+        for s in list(self.open):
+            self._close(s, t_ms, incomplete=True)
+        for tracker in self.trackers.values():
+            tracker.stop()
+
+    def _queue_observation(self, f) -> None:
+        row = asdict(f)
+        del row["face_visible"]  # not a column: visibility says the same
+        has_face = f.visibility != 0
+        row.update(
+            session_id=self.session_id,
+            setup_step=self.setup_step,
+            primary_state=self.last.state if has_face else "Unknown",
+            alert_level=self.last.alert_level,
+        )
+        probs = self.last.probs if has_face else None
+        for state, column in P_COLUMNS.items():
+            row[column] = None if probs is None else probs.get(state)
+        self.rows["observations"].append(row)
+
+    def queue(self, table: str, row: dict) -> None:
+        """Queue one row from the window's thread (a sleepiness rating, a Challenge try)."""
+        with self.lock:
+            self.rows[table].append(row)
+
+    def flush(self, conn) -> None:
+        """Write everything queued since the last flush. The worker calls it once a second."""
+        with self.lock:  # take what is queued now; new rows go to new lists
+            batches, self.rows = self.rows, {table: [] for table in self.rows}
+            updates, self.updates = self.updates, []
+        for table, rows in batches.items():  # events are inserted before they are updated
+            write_rows(conn, table, rows)
+        for event_id, fields in updates:
+            update_event(conn, event_id, **fields)
