@@ -126,13 +126,13 @@ A planned check that the model works on people filmed by someone else, on real t
 
 - **Data:** UTA-RLDD videos labelled alert or drowsy by the people filmed (low vigilance is dropped), measured by the same Python code at `timing.observation_hz`, with the population values (no set-up). The videos and the rows measured from them stay outside the repository.
 - **Prediction:** the final model (trained on all our volunteers plus DMD) predicts every window; **one prediction per video**: the share of valid windows whose most probable state is Drowsy.
-- **Result:** how well that share separates drowsy from alert videos (area under the ROC curve, with an interval that resamples people), and the Drowsy recall at the share our own study's cut-offs give. Unit: the video, intervals by person.
+- **Result:** how well that share separates drowsy from alert videos (area under the ROC curve, with an interval that resamples people), and the Drowsy recall: the share of drowsy videos in which the deployed event rule (the enter, exit and minimum-duration settings of params_v1.json) opens at least one Drowsy event, reported next to the same share on alert videos. Unit: the video, intervals by person.
 - **If DMD access is refused:** UTA-RLDD's people are split once, at random with a fixed seed, before the tag (`r/blinkstats/inst/scripts/split_outside.R`): 40 people join the training data (§4), the other 20 are the outside test. Nobody is in both.
 - The result is reported whatever it is. Since the camera, room and labels differ from ours, a low score is a finding, not a failure to hide.
 
 ## 12. Limits we will state
 
-Acted behaviours are not real driving; volunteers are students; a small sample; one camera; eating and drinking are hard to see. DMD is filmed from a car camera, not a laptop webcam, so it may help or hurt the model on our volunteers. In H2, sleepiness and eye closure may both simply rise with time. With only about 10 people, the percentile cluster bootstrap covers a little less than 95% (our check measured 89.5% over 200 simulated studies of 10 people); we report the coverage measured by our own check, and treat the intervals as slightly too narrow. The model card in the paper says what Blink must **not** be used for: real driving, safety decisions, judging people.
+Acted behaviours are not real driving; volunteers are students; a small sample; one camera; eating and drinking are hard to see. DMD is filmed from a car camera, not a laptop webcam, so it may help or hurt the model on our volunteers. In H2, sleepiness and eye closure may both simply rise with time. With only about 10 people, the percentile cluster bootstrap covers a little less than 95% (our check measured 89.5% over 200 simulated studies of 10 people, and 90.5% for the outside-test AUC over 200 simulated sets of 20 people); we report the coverage measured by our own check, and treat the intervals as slightly too narrow. The model card in the paper says what Blink must **not** be used for: real driving, safety decisions, judging people.
 
 ## References
 
