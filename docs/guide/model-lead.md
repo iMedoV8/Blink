@@ -905,6 +905,7 @@ The main model trains on our volunteers **plus DMD**, and UTA-RLDD is the planne
 2. **Keep everything outside the repository.** Download to a folder outside the project (for example `~/blink-outside/`). The rows measured from the videos stay there too: never in `data/`, never committed.
 3. **Measure with the same Python code** (D-002: Python measures). A batch script `python_app/outside_measure.py` reads a video file, runs the Vision lead's `Vision` on each frame **sampled at `timing.observation_hz`** (10 per second), and writes one CSV row per frame with the `FrameFeatures` fields plus `participant_code` (`DMD-01`, `UTA-01`…) and `video_id`. DMD: only the RGB face-camera clips of the classes below. It needs a test on a short generated video (never a real one in the repository).
 4. **Map the labels in R** (`r/blinkstats/R/outside.R`, `read_outside(path, source)`): DMD safe driving → Normal, texting or phone call → Using Phone, drinking → Drinking, its drowsiness labels (eyes closed, yawning) → Drowsy; every other class is dropped. UTA-RLDD alert → Normal, drowsy → Drowsy; low vigilance is dropped. **Check this against the real label lists after downloading**; if a class does not exist or means something else, stop and tell the team. Test the mapping on hand-made rows.
+   The CSV has one `label` column with the source's own class name; `read_outside()` maps it (see specs/016-model-outside-data/spec.md for the table).
 5. **The fallback split, only if DMD is refused:** `r/blinkstats/inst/scripts/split_outside.R` splits UTA-RLDD's people at random, with a fixed seed, into 40 for training and 20 for the outside test, and writes the list to `models/outside_split.csv` (codes only, no video). Run it once, before the tag, and never again.
 6. **Outside people have no set-up**, so their windows always use the population values (refit in each fold, Phase 6).
 
@@ -1028,6 +1029,9 @@ Then the fold helpers. `build(train, test)` is a function **you** pass in: it ge
 lopo_refit <- function(people, build, states, feature_names, trainer = train_model) {
   do.call(rbind, lapply(people, function(p) {
     fold <- build(setdiff(people, p), p)
+    if (any(is_outside(fold$test$participant_code))) {
+      stop("outside people may only be training data", call. = FALSE)
+    }
     model <- trainer(fold$train, states, feature_names)
     cbind(fold$test[c("participant_code", "session_id", "t_end_ms", "state")],
           predict_probs(model, fold$test))

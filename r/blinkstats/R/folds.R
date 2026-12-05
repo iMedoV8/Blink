@@ -7,6 +7,9 @@
 lopo_refit <- function(people, build, states, feature_names, trainer = train_model) {
   do.call(rbind, lapply(people, function(p) {
     fold <- build(setdiff(people, p), p)
+    if (any(is_outside(fold$test$participant_code))) {
+      stop("outside people may only be training data", call. = FALSE)
+    }
     model <- trainer(fold$train, states, feature_names)
     cbind(fold$test[c("participant_code", "session_id", "t_end_ms", "state")],
           predict_probs(model, fold$test))
