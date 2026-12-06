@@ -73,7 +73,10 @@ The phases and the week-by-week plan are in `docs/PROJECT_PLAN.md` §11 and `doc
 - `make docs`: the Word documentation pack (needs pandoc and Node.js)
 - `python python_app/storage/db.py`: create `data/blink.sqlite`
 
-Not built yet: the live app, the dashboard, `quarto render`, `make perf`.
+- `python -m python_app.main --session-type demo`: Blink Live (camera, live model, study keys C, T, X, K)
+- `make perf PY=.venv/bin/python`: the speed benchmark (frames per second, p50/p95 per frame, the SPEED-ALERT bound)
+
+Not built yet: the dashboard (on the Analysis lead's open branches), `quarto render`.
 
 ## When you finish
 
