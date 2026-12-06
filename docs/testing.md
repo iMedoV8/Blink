@@ -32,6 +32,7 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-CLASSIFY-2 | CLASSIFY | Too few visible frames gives `Unknown`, never `Normal` | `python_app/tests/test_window_features.py` | exists |
 | TEST-CLASSIFY-3 | CLASSIFY | A probability wobbling around one cut-off does not create extra events (two cut-offs) | `python_app/tests/test_events.py` | exists |
 | TEST-SCREEN-WARNING-1 | SCREEN-WARNING | INFO → WARNING → CRITICAL at the right times; cooldown; acknowledge | `python_app/tests/test_detector.py` | to build |
+| TEST-SCREEN-WARNING-2 | SCREEN-WARNING | An INFO result displays the first banner with the state and, when provided, the configured escalation time | `python_app/tests/test_window.py` | exists |
 | TEST-SOUND-ALERT-1 | SOUND-ALERT | The sound is asked for only at CRITICAL and never when muted | `python_app/tests/test_detector.py` | to build |
 | TEST-EVENT-LOG-1 | EVENT-LOG | The export has the brief's seven columns | `python_app/tests/test_schema.py` | exists |
 | TEST-EVENT-LOG-2 | EVENT-LOG | An event with a warning exports `ON`, without one `OFF` | `python_app/tests/test_schema.py` | exists |
@@ -66,8 +67,8 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-BLACK-BOX-1 | BLACK-BOX | The 20-second window around an event is selected correctly | `r/blinkstats/tests/testthat/test-analysis.R` | exists |
 | TEST-BLACK-BOX-2 | BLACK-BOX | The session report renders for a simulated session | `r/quarto` render check | to build |
 | TEST-CHALLENGE-1 | CHALLENGE | The exact interval and the Beta curve (from the flat Beta(1, 1) prior) match hand-computed values | `test-challenge.R` | to build |
-| TEST-SPEED-1 | SPEED-FPS | The benchmark's summary is right on a fake pipeline with known delays | `python_app/tests/test_bench.py` | to build |
-| TEST-SPEED-2 | SPEED-ALERT | The time from crossing the cut-off to the warning signal is measured | `python_app/tests/test_bench.py` | to build |
+| TEST-SPEED-1 | SPEED-FPS | The benchmark's summary is right on a fake pipeline with known delays | `python_app/tests/test_bench.py` | exists |
+| TEST-SPEED-2 | SPEED-ALERT | The time from crossing the cut-off to the warning signal is measured | `python_app/tests/test_bench.py` | exists |
 
 ## 3. Acceptance checks (before the demo)
 
@@ -83,5 +84,7 @@ On the demo laptop, with `make perf` (built by the Vision lead):
 |---|---|---|
 | SPEED-FPS | 15 frames per second or more | `[to measure]` |
 | SPEED-ALERT | Warning within 1 second of the cut-off being crossed | `[to measure]` |
+
+SPEED-ALERT counts from the moment the event rule is met (probability at or above `enter_prob` for the required duration `min_event_ms`) to the first (INFO) banner. `make perf` prints the bound `step_ms + 1000 / observation_hz + p95 frame time + one 60 Hz screen refresh`. Team: confirm this reading.
 
 A change that makes these worse must say so in its pull request with numbers before and after.

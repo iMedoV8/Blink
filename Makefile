@@ -30,4 +30,4 @@ security:
 	gitleaks git --no-banner --redact .
 
 perf:
-	@echo "Not set up yet: the speed benchmark for SPEED-FPS and SPEED-ALERT (docs/guide/vision-lead.md)." && exit 1
+	$(PY) -m python_app.bench --seconds 30

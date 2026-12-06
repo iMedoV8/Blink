@@ -885,14 +885,25 @@ KEYS = {"C": "setup", "T": "trials", "K": "kss", "X": "exclude", "M": "mute",
 class BlinkWindow(QMainWindow):
     action = Signal(str)            # the operator pressed a key or button, e.g. "acknowledge"
 
-    def __init__(self, states: list[str], status: str):
+    def __init__(self, states: list[str], status: str, *, alerts: dict | None = None):
         super().__init__()
         self.setWindowTitle("Blink Live")
         self.status = status
+        self.warning_after_ms = alerts.get("warning_after_ms") if alerts is not None else None
         self.video = QLabel("camera starting")
         self.state_card = QLabel("Unknown")
         self.badge = QLabel(status)                  # "UNCALIBRATED: ..." or "CALIBRATED (v1)"
         self.banner = QLabel("")
+        self.banner.setObjectName("banner")
+        self.banner.setProperty("severity", "OFF")
+        self.banner.setStyleSheet("""
+            QLabel#banner[severity="INFO"] {
+                background-color: #111927;
+                color: #9AA8BC;
+                min-height: 72px;
+                padding: 0 28px;
+            }
+        """)
         self.events = QListWidget()
         self.ack_button = QPushButton("Acknowledge")
         self.ack_button.clicked.connect(lambda: self.action.emit("acknowledge"))
@@ -925,13 +936,21 @@ class BlinkWindow(QMainWindow):
         """Slot: runs on the window's thread each time the worker emits a result."""
         if r is None:
             self.state_card.setText("Camera lost")
+            self._set_banner("OFF", "")
             return
         self.state_card.setText(r.state)
         for s, bar in self.bars.items():
             p = None if r.probs is None else r.probs.get(s)
             bar.setValue(0 if p is None else round(100 * p))
-        warning = r.alert_level in ("WARNING", "CRITICAL")
-        self.banner.setText(f"{r.alert_level}: {r.state}" if warning else "")
+        if r.alert_level == "INFO":
+            text = f"{r.state} · Info"
+            if self.warning_after_ms is not None:
+                text += f" · becomes a warning after {self.warning_after_ms / 1000:g} s"
+            self._set_banner("INFO", text)
+        elif r.alert_level in ("WARNING", "CRITICAL"):
+            self._set_banner(r.alert_level, f"{r.alert_level}: {r.state}")
+        else:
+            self._set_banner("OFF", "")
         for behaviour in r.opened:
             self.events.insertItem(0, f"{r.t_ms / 1000:8.1f} s   {behaviour}")
         if r.play_sound:
@@ -945,6 +964,12 @@ class BlinkWindow(QMainWindow):
         rgb = bgr[:, :, ::-1].copy()                 # BGR -> RGB
         image = QImage(rgb.data, w, h, 3 * w, QImage.Format.Format_RGB888)
         self.video.setPixmap(QPixmap.fromImage(image))
+
+    def _set_banner(self, severity: str, text: str) -> None:
+        self.banner.setText(text)
+        self.banner.setProperty("severity", severity)
+        self.banner.style().unpolish(self.banner)
+        self.banner.style().polish(self.banner)
 ```
 
 Tests need no real screen: a `conftest.py` (pytest reads it before the tests) tells Qt to draw off-screen.
@@ -1593,7 +1618,9 @@ def main() -> int:
 
     app = QApplication(sys.argv)
     params, status = load_params(PARAMS_FILE)
-    window = BlinkWindow(params["states"] if params else [], status)
+    window = BlinkWindow(
+        params["states"] if params else [], status, alerts=params["alerts"] if params else None
+    )
     window.show()
     QMessageBox.information(window, "Blink", DISCLAIMER)  # the start-up disclaimer (SAFETY)
     if params is None:
