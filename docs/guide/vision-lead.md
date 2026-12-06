@@ -13,7 +13,7 @@ You turn **camera images into numbers**. You measure; you never decide. Every fr
 | Phase | Steps | Weeks | Done |
 |---|---|---|---|
 | 0 Set-up and speed spike | 1–2 | 1 | [ ] |
-| 1 Measurements | 1–9 | 2–4 | [ ] |
+| 1 Measurements | 1–9 | 2–4 | [x] |
 | 3 Speed, conditions and the study screens | 1–6 | 5–6 | [ ] |
 | 5 Study | 1 | 7–9 | [ ] |
 | 7 Demo | 1 | 10–12 | [ ] |
@@ -235,7 +235,7 @@ observations table in python_app/storage/schema.sql. Requirements: MONITORING, C
 
 🤝 **Hand-off:** tell the App lead `FrameFeatures` and `OBJECT_GROUPS` are on `main`. If either of you wants to change a field later, tell the other first.
 
-- [ ] Step 1 merged
+- [x] Step 1 merged
 
 ### Phase 1 · Step 2 — The camera
 
@@ -363,7 +363,7 @@ for _ in range(20):
 cam.close()
 ```
 
-- [ ] Step 2 merged
+- [x] Step 2 merged
 
 ### Phase 1 · Step 3 — Find the face points
 
@@ -490,7 +490,7 @@ for _ in range(50):
 cam.close()
 ```
 
-- [ ] Step 3 merged
+- [x] Step 3 merged
 
 ### Phase 1 · Step 4 — How open are the eyes (EAR)
 
@@ -580,7 +580,7 @@ and ear_avg with two, one and no valid eyes. No thresholds.
 
 ✅ **Done when** tests pass; live, `ear_avg` drops sharply when you close your eyes.
 
-- [ ] Step 4 merged
+- [x] Step 4 merged
 
 ### Phase 1 · Step 5 — Mouth opening (MAR)
 
@@ -622,7 +622,7 @@ Add mar(points) to python_app/measures.py for EATING and DROWSINESS, using MOUTH
 MOUTH_CORNERS from landmarks.py; None when the width is zero. Hand-computed tests.
 ```
 
-- [ ] Step 5 merged
+- [x] Step 5 merged
 
 ### Phase 1 · Step 6 — Which way is the head turned
 
@@ -720,7 +720,7 @@ for _ in range(100):
 cam.close()
 ```
 
-- [ ] Step 6 merged
+- [x] Step 6 merged
 
 ### Phase 1 · Step 7 — Hands near the mouth or the ear
 
@@ -826,7 +826,7 @@ distance; None when the face or hands are missing. Hand-computed tests with fake
 
 ✅ **Done when** tests pass; live, `hand_mouth_d` falls below about 1 when you touch your lips.
 
-- [ ] Step 7 merged
+- [x] Step 7 merged
 
 ### Phase 1 · Step 8 — Objects with YOLO
 
@@ -950,7 +950,7 @@ object's class name and raw score or None. No score threshold. Tests use a fake 
 
 ✅ **Done when** tests pass; live, holding a phone gives `cell phone` within a second, and the video does not slow down noticeably.
 
-- [ ] Step 8 merged
+- [x] Step 8 merged
 
 ### Phase 1 · Step 9 — Fill the `FrameFeatures` hand-off
 
@@ -1080,7 +1080,7 @@ cam.close()
 
 🤝 **Hand-off:** tell the App lead; they connect it to the detector (App lead P1 Step 8).
 
-- [ ] Step 9 merged
+- [x] Step 9 merged
 
 ---
 
@@ -1603,7 +1603,7 @@ and the timeout, load_personal(), and the worker change that runs it after the s
 saved. Tests use a fake subprocess for each case and a temporary database.
 ```
 
-- [ ] Step 4 merged
+- [x] Step 4 merged
 
 ### Phase 3 · Step 5 — The acted-trial prompts
 
@@ -1830,7 +1830,7 @@ X setting excluded = 1 on the current trial (also during its rest). Tests with g
 small order file.
 ```
 
-- [ ] Step 5 merged
+- [x] Step 5 merged
 
 ### Phase 3 · Step 6 — Sleepiness ratings
 
@@ -1955,7 +1955,7 @@ class KssDialog(QDialog):
 
 > ☕ **In Java terms.** `kss_row` is the hand-written version of Bean Validation's `@Min(1) @Max(9) int score`; `raise ValueError(...)` is `throw new IllegalArgumentException(...)`. Python can chain comparisons: `1 <= score <= 9` means `1 <= score && score <= 9`. `QTimer` is a Swing `Timer`: it calls the function on the window's thread.
 
-- [ ] Step 6 merged (TEST-FATIGUE-STUDY-1)
+- [x] Step 6 merged (TEST-FATIGUE-STUDY-1)
 
 ---
 

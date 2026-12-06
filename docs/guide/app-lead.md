@@ -11,7 +11,7 @@ You build **Blink Live**, the app the driver sees: the database writer, the **de
 | Phase | Steps | Weeks | Done |
 |---|---|---|---|
 | 0 Set-up | 1 | 1 | [ ] |
-| 1 Live app v1 | 1–8 | 1–5 | [ ] |
+| 1 Live app v1 | 1–8 | 1–5 | [x] |
 | 5 Freeze and study | 1 | 7–9 | [ ] |
 | 7 Challenge and demo | 1–2 | 10–11 | [ ] |
 
@@ -579,7 +579,7 @@ timing.visibility_floor. Hand-computed tests; one test against the shared fixtur
 
 ✅ **Done when** every feature has a passing hand-computed test and the shared fixture matches.
 
-- [ ] Step 3 merged
+- [x] Step 3 merged
 
 ### Phase 1 · Step 4 — Six probabilities (softmax)
 
@@ -1683,7 +1683,7 @@ python -c "from python_app.storage.db import connect, export_brief_csv; print(ex
 
 🤝 The team can now plan the pilot sessions, and the Vision lead can start the study screens.
 
-- [ ] Step 8 merged — **Phase 1 complete**
+- [x] Step 8 merged — **Phase 1 complete**
 
 ---
 

@@ -12,8 +12,8 @@ You build **the statistical brain of Blink**: the model that decides Normal, Dro
 |---|---|---|---|
 | 0 Set-up | 1–2 | 1 | [ ] |
 | 1 The first params file | 1 | 2 | [ ] |
-| 2 A simulated database and fair accuracy | 1–2 | 3–4 | [ ] |
-| 3 Set-up fit, trial orders, sample size | 1–3 | 5–6 | [ ] |
+| 2 A simulated database and fair accuracy | 1–2 | 3–4 | [x] |
+| 3 Set-up fit, trial orders, sample size | 1–3 | 5–6 | [x] |
 | 4 Freeze the analysis plan | 1 | 7 | [ ] |
 | 6 The final model and fair results | 1–3 | 8–11 | [ ] |
 
@@ -480,7 +480,7 @@ write_sim_db(simulate_study(10, seed = 1), "data/sim.sqlite")
 
 🤝 Tell the Analysis lead about `data/sim.sqlite`: their analyses and dashboard run on it.
 
-- [ ] Step 1 merged
+- [x] Step 1 merged
 
 ### Phase 2 · Step 2 — Accuracy, leave-one-person-out, and the cluster bootstrap
 
@@ -629,7 +629,7 @@ per docs/statistics.md section 5. Tests: metrics on a hand-made confusion matrix
 on the tested person; bootstrap coverage about 95% in simulation (slow, BLINK_SLOW_TESTS=1).
 ```
 
-- [ ] Step 2 merged
+- [x] Step 2 merged
 
 ---
 
@@ -787,7 +787,7 @@ unusable look-forward frames give insufficient quality. The script exits 0, 2 an
 on a temporary database.
 ```
 
-- [ ] Step 1 merged
+- [x] Step 1 merged
 
 ### Phase 3 · Step 2 — Trial order files
 
@@ -854,7 +854,7 @@ test_that("EXPERIMENT: a Normal block opens each light; behaviours twice per lig
 
 > ☕ **In Java terms.** `sample(x)` shuffles, like `Collections.shuffle(list, new Random(seed))`. `%%` is Java's `%`. `rep(states, each = 2)` repeats each element twice.
 
-- [ ] Step 2 merged (TEST-EXPERIMENT-1)
+- [x] Step 2 merged (TEST-EXPERIMENT-1)
 
 ### Phase 3 · Step 3 — How precise will we be? (sample size)
 
@@ -891,7 +891,7 @@ test_that("SIMULATOR: more people give a narrower interval", {
 
 Run `ci_width_by_n()` and write the table into [statistics.md §9](../statistics.md#9-simulator-and-sample-size-simulator) (it replaces `[TO FILL ...]`). When Phase 2 Step 2 works on simulated studies, you can replace the inner `width()` with the real pipeline.
 
-- [ ] Step 3 merged; table in statistics.md
+- [x] Step 3 merged; table in statistics.md
 
 ### Phase 3 · Step 4 — Outside data: DMD for training, UTA-RLDD as the outside test
 
@@ -1240,7 +1240,7 @@ cat(sprintf("Used %d study and %d %s training people.\n", n_study, n_outside, ou
 
 ✅ The app loads it and shows "CALIBRATED (v1)". 🤝 Tell the App lead to change `PARAMS_FILE` in `main.py`.
 
-- [ ] Step 1 merged (TEST-ACCURACY-4)
+- [x] Step 1 merged (TEST-ACCURACY-4)
 
 ### Phase 6 · Step 2 — Accuracy and the confidence check
 
@@ -1416,7 +1416,7 @@ cat(sprintf("Used %d study people.\n", n_people))
 
 `study`, `obs`, `pop` and `pred` (with its `lighting` column) are defined here because the Analysis lead adds the H2 and conditions code to the end of this script, and it uses them. `data/` is git-ignored (the whole folder), so results never enter Git; the paper and dashboard rebuild from them.
 
-- [ ] Step 2 merged (TEST-CONFIDENCE-1)
+- [x] Step 2 merged (TEST-CONFIDENCE-1)
 
 ### Phase 6 · Step 3 — H1: personal versus population set-up
 
@@ -1506,6 +1506,6 @@ Write in the paper: the number of people, how many had 0 − 0, the Wilcoxon p-v
 
 > ☕ **In Java terms.** `merge(a, b, by = "participant_code")` is an SQL `JOIN ... USING (participant_code)`; `suffixes` names the two copies of each column, like `AS false_personal` and `AS false_population`.
 
-- [ ] Step 3 merged (TEST-CALIBRATION-4)
+- [x] Step 3 merged (TEST-CALIBRATION-4)
 
 Sources: [R Packages (2e)](https://r-pkgs.org/), [mclust](https://cran.r-project.org/package=mclust), [nnet](https://cran.r-project.org/package=nnet), [jsonlite](https://cran.r-project.org/package=jsonlite), [DBI](https://dbi.r-dbi.org/), [Field & Welsh 2007](https://doi.org/10.1111/j.1467-9868.2007.00593.x).
