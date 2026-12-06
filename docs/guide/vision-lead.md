@@ -1245,70 +1245,136 @@ Key **C**: the window guides the person (look forward, blink normally, close you
 
 ```python
 # python_app/study.py
-"""Study tools: the personal set-up, the trial prompts, sleepiness ratings, Challenge tries."""
+"""Personal set-up, acted-trial prompts and sleepiness ratings."""
+
+import csv
 import json
 import subprocess
 
-SETUP_PROMPTS = {"forward": "Look straight ahead at the road", "blink": "Blink normally",
-                 "closed": "Close your eyes"}
-PERSONAL_KEYS = ["ear_threshold", "ear_open_mu", "ear_open_sd", "yaw_mu", "yaw_sd",
-                 "pitch_mu", "pitch_sd"]
+from python_app.detector import Prompt
+
+SETUP_PROMPTS = {
+    "forward": "Look straight ahead at the road",
+    "blink": "Blink normally",
+    "closed": "Close your eyes",
+}
+PERSONAL_KEYS = [
+    "ear_threshold",
+    "ear_open_mu",
+    "ear_open_sd",
+    "yaw_mu",
+    "yaw_sd",
+    "pitch_mu",
+    "pitch_sd",
+]
+CALIBRATION_TIMEOUT_S = 30  # safety limit for the R process
 
 
 def setup_step_at(params: dict, elapsed_ms: int) -> tuple[str, str, int] | None:
-    """(step, prompt, ms left) at elapsed_ms since the set-up began; None when it is over."""
-    for step, ms in params["timing"]["setup_ms"].items():
-        if elapsed_ms < ms:
-            return step, SETUP_PROMPTS[step], ms - elapsed_ms
-        elapsed_ms -= ms
+    """(Step, instruction, ms left) since set-up began, or None when it is over."""
+    for step, instruction in SETUP_PROMPTS.items():
+        duration_ms = params["timing"]["setup_ms"][step]
+        if elapsed_ms < duration_ms:
+            return step, instruction, duration_ms - elapsed_ms
+        elapsed_ms -= duration_ms
     return None
 
 
+def timed_prompt(context: str, text: str, left_ms: int, duration_ms: int) -> Prompt:
+    """Show whole seconds rounded up and the share of the step that has elapsed."""
+    seconds_left = -(-left_ms // 1000)
+    return Prompt(context, text, f"{seconds_left} s", (duration_ms - left_ms) / duration_ms)
+
+
 def run_calibration(db_path, session_id: str, run=subprocess.run) -> tuple[str, int | None]:
-    """Ask R to fit this person's set-up. Returns (what happened, calibration_id or None)."""
-    command = ["Rscript", "r/blinkstats/inst/scripts/calibrate.R",
-               "--db", str(db_path), "--session", session_id]
+    """Ask R to fit this person's set-up. Return the outcome and accepted calibration ID."""
+    command = [
+        "Rscript",
+        "r/blinkstats/inst/scripts/calibrate.R",
+        "--db",
+        str(db_path),
+        "--session",
+        session_id,
+    ]
     try:
-        done = run(command, capture_output=True, text=True, timeout=30)  # noqa: S603 (fixed command)
-    except subprocess.TimeoutExpired:            # 30 s: a safety limit, not a decision
+        done = run(  # noqa: S603 (fixed command, separate arguments)
+            command, capture_output=True, text=True, timeout=CALIBRATION_TIMEOUT_S
+        )
+    except subprocess.TimeoutExpired:
         return "error: R took too long; using population values", None
     except FileNotFoundError:
         return "error: Rscript not found; using population values", None
+    except OSError as error:
+        return f"error: {error}; using population values", None
     if done.returncode == 0:
-        answer = json.loads(done.stdout.strip().splitlines()[-1])   # {"calibration_id": 12, ...}
-        return "accepted", answer["calibration_id"]
+        lines = done.stdout.strip().splitlines()
+        try:
+            calibration_id = json.loads(lines[-1])["calibration_id"]
+        except (IndexError, KeyError, TypeError, ValueError):
+            calibration_id = None
+        if type(calibration_id) is int and calibration_id > 0:
+            return "accepted", calibration_id
+        return "error: R did not return a calibration ID; using population values", None
     if done.returncode == 2:
         return "insufficient: using population values", None
-    return f"error: {done.stderr.strip()[-200:]}; using population values", None
+    detail = done.stderr.strip()[-200:] or f"R exited with code {done.returncode}"
+    return f"error: {detail}; using population values", None
 
 
 def load_personal(conn, calibration_id: int) -> dict:
-    """This person's set-up values, in the shape WindowFeatures expects."""
+    """Read accepted set-up values in the shape WindowFeatures expects."""
     sql = f"SELECT {', '.join(PERSONAL_KEYS)} FROM calibrations WHERE calibration_id = ?"  # noqa: S608
-    return dict(zip(PERSONAL_KEYS, conn.execute(sql, (calibration_id,)).fetchone(), strict=True))
+    row = conn.execute(sql + " AND quality = 'accepted'", (calibration_id,)).fetchone()
+    if row is None or None in row:
+        raise ValueError("Accepted calibration values are unavailable")
+    return dict(zip(PERSONAL_KEYS, row, strict=True))
 ```
 
 ```python
-# python_app/tests/test_study.py
+# python_app/tests/test_study.py (excerpt)
 import subprocess
+from contextlib import closing
 from types import SimpleNamespace
 
+import pytest
+
 from python_app.storage.db import connect, init_db
-from python_app.study import load_personal, run_calibration, setup_step_at
+from python_app.study import (
+    TrialRunner,
+    kss_row,
+    load_personal,
+    read_order,
+    run_calibration,
+    setup_step_at,
+)
 
 PARAMS = {"timing": {"setup_ms": {"forward": 10_000, "blink": 10_000, "closed": 3000}}}
+SESSION_ID = "S0007"
+ORDER_HEADER = "order_index,instructed,lighting,duration_ms,rest_ms,note\n"
 
 
 def fake_r(returncode, stdout="", stderr=""):
-    """Stands in for subprocess.run: no R is started."""
-    return lambda *args, **kwargs: SimpleNamespace(returncode=returncode, stdout=stdout,
-                                                   stderr=stderr)
+    """Stand in for subprocess.run without starting R."""
+
+    def run(command, *, capture_output, text, timeout):
+        assert command == [
+            "Rscript",
+            "r/blinkstats/inst/scripts/calibrate.R",
+            "--db",
+            "db",
+            "--session",
+            "S1",
+        ]
+        assert capture_output and text and timeout == 30
+        return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
+
+    return run
 
 
 def test_calibration_set_up_steps_follow_the_params_durations():
     assert setup_step_at(PARAMS, 0)[0] == "forward"
     assert setup_step_at(PARAMS, 15_000)[:1] == ("blink",)
-    assert setup_step_at(PARAMS, 21_000)[2] == 2000              # 2 s of eyes closed left
+    assert setup_step_at(PARAMS, 21_000)[2] == 2000
     assert setup_step_at(PARAMS, 23_000) is None
 
 
@@ -1322,29 +1388,121 @@ def test_calibration_exit_codes_0_2_1_and_timeout():
         raise subprocess.TimeoutExpired("Rscript", 30)
 
     assert run_calibration("db", "S1", run=too_slow) == (
-        "error: R took too long; using population values", None)
+        "error: R took too long; using population values",
+        None,
+    )
+
+
+def test_calibration_missing_r_and_bad_output_use_population_values():
+    def missing_r(*args, **kwargs):
+        raise FileNotFoundError("Rscript")
+
+    for run in (missing_r, fake_r(0, stdout="not JSON"), fake_r(0, stdout="{}")):
+        outcome, calibration_id = run_calibration("db", "S1", run=run)
+        assert outcome.startswith("error:")
+        assert "using population values" in outcome
+        assert calibration_id is None
+
+
+def insert_personal(conn):
+    return conn.execute(
+        "INSERT INTO calibrations (created_utc, ear_threshold, ear_open_mu, ear_open_sd,"
+        " yaw_mu, yaw_sd, pitch_mu, pitch_sd, quality)"
+        " VALUES ('2027-03-01T10:00:00Z', 0.2, 0.3, 0.03, 1, 4, -3, 3, 'accepted')"
+    ).lastrowid
 
 
 def test_calibration_personal_values_are_read_back(tmp_path):
-    conn = connect(init_db(tmp_path / "t.sqlite"))
-    conn.execute("INSERT INTO calibrations (created_utc, ear_threshold, ear_open_mu, ear_open_sd,"
-                 " yaw_mu, yaw_sd, pitch_mu, pitch_sd, quality)"
-                 " VALUES ('2027-03-01T10:00:00Z', 0.2, 0.3, 0.03, 1, 4, -3, 3, 'accepted')")
-    me = load_personal(conn, 1)
+    with closing(connect(init_db(tmp_path / "t.sqlite"))) as conn:
+        me = load_personal(conn, insert_personal(conn))
     assert me["ear_threshold"] == 0.2 and me["pitch_sd"] == 3
 ```
 
-In the worker, run the calibration **after** the set-up rows are saved, then switch the pipeline to the new values (add a `calibrate_now = False` attribute and a `setup_done = Signal(str)` to `Worker`; the window sets `calibrate_now` when the set-up countdown ends):
+In the worker, run the calibration **after** the set-up rows are saved, then switch the pipeline to the new values (the window queues **C**, the worker owns the countdown, and `setup_done` sends the outcome back to the window):
 
 ```python
-            if self.calibrate_now:                       # inside the while loop of Worker.run
-                self.calibrate_now = False
-                self.pipeline.setup_step = None
-                self.pipeline.flush(conn)                # every set-up row is in the database
-                outcome, cal_id = run_calibration(self.db_path, self.pipeline.session_id)
-                if cal_id is not None:
-                    self.pipeline.window.me = load_personal(conn, cal_id)
-                self.setup_done.emit(outcome)            # the window shows what happened
+# python_app/main.py, inside Worker
+    def on_action(self, name: str) -> None:
+        """Receive a window action without changing the worker's study state."""
+        if name == "acknowledge":
+            self.pipeline.acknowledge()
+        elif name == "mute":
+            self.pipeline.sound_on = not self.pipeline.sound_on
+        elif name in ("setup", "trials", "exclude"):
+            self.actions.put(name)
+
+    def _drain_actions(self, t_ms: int) -> None:
+        while True:
+            try:
+                action = self.actions.get_nowait()
+            except Empty:
+                return
+            if action == "setup":
+                trials_running = self.trials is not None and self.trials.start_ms is not None
+                if self.setup_started is None and not trials_running:
+                    self.setup_started = t_ms
+                    self.setup_confirmation = None
+                    self.pipeline.window.me = self.pipeline.p["population"]
+                    self.pipeline.last_step_ms = None
+            elif action == "trials" and self.setup_started is None and self.trials is None:
+                self._start_trials()
+            elif action == "exclude" and self.trials is not None:
+                self.trials.exclude_current()
+
+    def _setup_prompt(self, t_ms: int, conn) -> Prompt | None:
+        step_now = study.setup_step_at(self.pipeline.p, t_ms - self.setup_started)
+        n_steps = len(study.SETUP_PROMPTS)
+        if step_now is not None:
+            step, instruction, left = step_now
+            self.pipeline.setup_step = step
+            number = list(study.SETUP_PROMPTS).index(step) + 1
+            context = f"Personal set-up · step {number} of {n_steps}"
+            if participant := self.session["participant"]:
+                context += f" · {participant}"
+            duration = self.pipeline.p["timing"]["setup_ms"][step]
+            return study.timed_prompt(context, instruction, left, duration)
+
+        self.setup_started = self.pipeline.setup_step = None
+        self.pipeline.flush(conn)  # R reads the committed observations through its own connection
+        limit = study.CALIBRATION_TIMEOUT_S
+        fitting = Prompt(
+            f"Personal set-up · {n_steps} of {n_steps} done · waiting for R (at most {limit} s)",
+            "Fitting your personal values",
+            f"≤ {limit} s",
+            0.0,
+        )
+        self.result.emit(replace(self.pipeline.last, t_ms=t_ms, prompt=fitting))
+        outcome, calibration_id = self.run_calibration(self.db_path, self.pipeline.session_id)
+        if calibration_id is not None:
+            try:
+                personal = study.load_personal(conn, calibration_id)
+            except ValueError as error:
+                outcome = f"error: {error}; using population values"
+            else:
+                self.pipeline.window.me = personal
+                self.setup_confirmation = Prompt(
+                    f"Eye-open threshold {personal['ear_threshold']:.2f} · "
+                    f"open EAR {personal['ear_open_mu']:.2f} (SD {personal['ear_open_sd']:.2f}) · "
+                    f"yaw {personal['yaw_mu']:g}° (SD {personal['yaw_sd']:g}) · "
+                    f"pitch {personal['pitch_mu']:g}° (SD {personal['pitch_sd']:g})",
+                    "Personal set-up accepted",
+                    "done",
+                    1.0,
+                )
+        self.pipeline.last_step_ms = None  # re-evaluate the next frame with the chosen values
+        self.setup_done.emit(outcome)
+        return self.setup_confirmation
+
+# Inside the frame loop in Worker.run()
+                    t_ms = frame.t_ms
+                    self._drain_actions(t_ms)
+                    prompt = self._study_prompt(t_ms, conn)
+                    out = self.pipeline.step(vision.process(frame))
+                    self.result.emit(
+                        replace(
+                            out, t_ms=t_ms, image=frame.image, fps=fps.tick(t_ms), prompt=prompt
+                        )
+                    )
 ```
 
 Exit code 0 = accepted (use the new values), 2 = insufficient (keep population values), 1 or a timeout = error (show it; keep population values).
@@ -1370,117 +1528,213 @@ saved. Tests use a fake subprocess for each case and a temporary database.
 Key **T**: read this participant's trial order from the CSV made in R (`data/orders/P07.csv`: `order_index, instructed, lighting, duration_ms, rest_ms, note`), show each prompt big with a countdown, and save a `trials` row per trial. Each lighting block starts with a 2-minute **Normal block** (`instructed = Normal`, `note = normal block`, [D-021](../decisions.md)): it is saved like a trial, with its note, so R can count it as Normal time but leave it out of the accuracy. Key **X** flags the current trial as not acted properly (`excluded = 1`). The procedure is in [study.md §2](../study.md#2-the-session-about-39-minutes-seated-no-driving).
 
 ```python
-# add to python_app/study.py
-import csv
-
-TRIAL_PROMPTS = {"Normal": "Look at the road", "Drowsy": "Act tired: let your eyes close slowly",
-                 "Distracted": "Look at the side marker", "Using Phone": "Use the phone",
-                 "Eating": "Take a bite of the snack", "Drinking": "Take a sip from the bottle"}
+# add to python_app/study.py (imports stay at the top)
+TRIAL_PROMPTS = {
+    "Normal": "Look at the road",
+    "Drowsy": "Act tired: let your eyes close slowly",
+    "Distracted": "Look at the side marker",
+    "Using Phone": "Use the phone",
+    "Eating": "Take a bite of the snack",
+    "Drinking": "Take a sip from the bottle",
+}
 
 
 def read_order(path) -> list[dict]:
-    """This participant's trials, in order, from the CSV written by R (make_orders.R)."""
+    """Read this participant's trial order from the CSV written by make_orders.R."""
     with open(path, newline="", encoding="utf-8") as f:
-        return [{"order_index": int(r["order_index"]), "instructed": r["instructed"],
-                 "lighting": r["lighting"], "duration_ms": int(r["duration_ms"]),
-                 "rest_ms": int(r["rest_ms"]), "note": r.get("note") or None}
-                for r in csv.DictReader(f)]
+        order = [
+            {
+                "order_index": int(row["order_index"]),
+                "instructed": row["instructed"],
+                "lighting": row["lighting"],
+                "duration_ms": int(row["duration_ms"]),
+                "rest_ms": int(row["rest_ms"]),
+                "note": row.get("note") or None,
+            }
+            for row in csv.DictReader(f)
+        ]
+    if len({row["order_index"] for row in order}) != len(order) or any(
+        row["instructed"] not in TRIAL_PROMPTS or row["duration_ms"] <= 0 or row["rest_ms"] < 0
+        for row in order
+    ):
+        raise ValueError("Trial orders need unique indices, known behaviours and valid durations")
+    return order
 
 
 class TrialRunner:
-    """Walks through the trials: a prompt, then a rest. Give it the time; it does the rest."""
+    """Walk through the trial order, saving each row after its rest."""
 
     def __init__(self, session_id: str, order: list[dict]):
-        self.session_id, self.order = session_id, order
-        self.index, self.start_ms, self.excluded = 0, None, False
-        self.rows = []                       # finished trials, for the trials table
+        self.session_id = session_id
+        self.order = order
+        self.index = 0
+        self.acted_index = 0
+        self.acted_total = sum(trial.get("note") != "normal block" for trial in order)
+        self.start_ms: int | None = None
+        self.excluded = False
+        self.rows: list[dict] = []
 
-    def prompt(self, t_ms: int) -> str | None:
-        """What to show now ("Now: ...", "Rest"), or None when every trial is done."""
+    def prompt(self, t_ms: int) -> Prompt | None:
+        """Show the current instruction or rest, or None when all trials are done."""
         if self.index >= len(self.order):
             return None
         trial = self.order[self.index]
         if self.start_ms is None:
-            self.start_ms = t_ms             # this trial starts now
+            self.start_ms = t_ms
         elapsed = t_ms - self.start_ms
-        if elapsed < trial["duration_ms"]:
-            seconds_left = -(-(trial["duration_ms"] - elapsed) // 1000)     # rounded up
-            return f"Now: {TRIAL_PROMPTS[trial['instructed']]} ({seconds_left} s)"
-        if elapsed < trial["duration_ms"] + trial["rest_ms"]:
-            return "Rest"                    # X still flags the trial just shown
-        self._finish(trial)                  # saved only now, so X during the rest counts
-        self.index, self.start_ms, self.excluded = self.index + 1, None, False
+        duration, rest = trial["duration_ms"], trial["rest_ms"]
+        normal_block = trial.get("note") == "normal block"
+        label = (
+            "Normal block"
+            if normal_block
+            else f"Acted trial {self.acted_index + 1} of {self.acted_total}"
+        )
+        context = f"{label} · {trial['lighting']} light"
+        context += " · flagged with X · excluded" if self.excluded else " · X flags this trial"
+        if elapsed < duration:
+            return timed_prompt(
+                context, TRIAL_PROMPTS[trial["instructed"]], duration - elapsed, duration
+            )
+        if elapsed < duration + rest:
+            return timed_prompt(context, "Rest", duration + rest - elapsed, rest)
+        self._finish(trial, self.start_ms)
+        self.index += 1
+        if not normal_block:
+            self.acted_index += 1
+        self.start_ms, self.excluded = None, False
         return self.prompt(t_ms)
 
     def exclude_current(self) -> None:
-        """Key X: the current trial (or the one whose rest is running) was not acted properly."""
-        self.excluded = True
+        """Key X flags the current trial, including while its rest is running."""
+        if self.start_ms is not None:
+            self.excluded = True
 
-    def _finish(self, trial: dict) -> None:
-        self.rows.append({
-            "trial_id": f"{self.session_id}-T{trial['order_index']:02d}",
-            "session_id": self.session_id, "instructed": trial["instructed"],
-            "lighting": trial["lighting"], "start_t_ms": self.start_ms,
-            "end_t_ms": self.start_ms + trial["duration_ms"],
-            "order_index": trial["order_index"], "excluded": int(self.excluded),
-            "note": trial.get("note")})           # "normal block" for the 2-minute Normal blocks
+    def _finish(self, trial: dict, start_ms: int) -> None:
+        self.rows.append(
+            {
+                "trial_id": f"{self.session_id}-T{trial['order_index']:02d}",
+                "session_id": self.session_id,
+                "instructed": trial["instructed"],
+                "lighting": trial["lighting"],
+                "start_t_ms": start_ms,
+                "end_t_ms": start_ms + trial["duration_ms"],
+                "order_index": trial["order_index"],
+                "excluded": int(self.excluded),
+                "note": trial.get("note"),
+            }
+        )
 ```
 
 ```python
 # add to python_app/tests/test_study.py
-from python_app.study import TrialRunner, read_order
-
-
 def test_experiment_order_file_is_read_with_numbers(tmp_path):
     path = tmp_path / "P07.csv"
-    path.write_text("order_index,instructed,lighting,duration_ms,rest_ms,note\n"
-                    "1,Normal,bright,120000,5000,normal block\n2,Drinking,bright,10000,5000,\n")
+    path.write_text(
+        ORDER_HEADER + "1,Normal,bright,120000,5000,normal block\n2,Drinking,bright,10000,5000,\n"
+    )
     order = read_order(path)
     assert order[0]["note"] == "normal block"
-    assert order[1] == {"order_index": 2, "instructed": "Drinking", "lighting": "bright",
-                        "duration_ms": 10000, "rest_ms": 5000, "note": None}
+    assert order[1] == {
+        "order_index": 2,
+        "instructed": "Drinking",
+        "lighting": "bright",
+        "duration_ms": 10000,
+        "rest_ms": 5000,
+        "note": None,
+    }
 
 
 def test_experiment_trials_run_in_order_and_x_flags_the_current_one():
-    order = [{"order_index": 1, "instructed": "Drinking", "lighting": "bright",
-              "duration_ms": 1000, "rest_ms": 500},
-             {"order_index": 2, "instructed": "Eating", "lighting": "bright",
-              "duration_ms": 1000, "rest_ms": 500}]
-    runner = TrialRunner("S0007", order)
-    assert runner.prompt(0) == "Now: Take a sip from the bottle (1 s)"
-    assert runner.prompt(1200) == "Rest"
-    assert runner.prompt(1600).startswith("Now: Take a bite")      # trial 2 starts at 1600
+    order = [
+        {
+            "order_index": 1,
+            "instructed": "Drinking",
+            "lighting": "bright",
+            "duration_ms": 1000,
+            "rest_ms": 500,
+        },
+        {
+            "order_index": 2,
+            "instructed": "Eating",
+            "lighting": "bright",
+            "duration_ms": 1000,
+            "rest_ms": 500,
+        },
+    ]
+    runner = TrialRunner(SESSION_ID, order)
+    first = runner.prompt(0)
+    assert first.text == "Take a sip from the bottle" and first.timer == "1 s"
+    assert runner.prompt(1200).text == "Rest"
+    assert runner.prompt(1600).text == "Take a bite of the snack"
     runner.exclude_current()
-    assert runner.prompt(3000) == "Rest"
-    assert runner.prompt(4000) is None                              # all done
+    rest = runner.prompt(3000)
+    assert rest.text == "Rest" and "excluded" in rest.context
+    assert runner.prompt(4000) is None
     assert [(r["start_t_ms"], r["end_t_ms"], r["excluded"]) for r in runner.rows] == [
-        (0, 1000, 0), (1600, 2600, 1)]
+        (0, 1000, 0),
+        (1600, 2600, 1),
+    ]
 
 
 def test_experiment_x_during_the_rest_flags_the_trial_just_shown():
-    order = [{"order_index": 1, "instructed": "Normal", "lighting": "dim",
-              "duration_ms": 1000, "rest_ms": 500}]
-    runner = TrialRunner("S0007", order)
+    order = [
+        {
+            "order_index": 1,
+            "instructed": "Normal",
+            "lighting": "dim",
+            "duration_ms": 1000,
+            "rest_ms": 500,
+        },
+    ]
+    runner = TrialRunner(SESSION_ID, order)
     runner.prompt(0)
-    assert runner.prompt(1200) == "Rest"
-    runner.exclude_current()                     # the operator saw it was not acted properly
+    rest = runner.prompt(1200)
+    assert rest.text == "Rest" and rest.timer == "1 s" and rest.progress == 0.4
+    assert runner.rows == []
+    runner.exclude_current()
     assert runner.prompt(1600) is None
     assert runner.rows[0]["excluded"] == 1
 ```
 
 A trial's row is saved when its rest ends, so the operator can still press **X** during the rest. Let the last rest finish before ending the trials.
 
-The worker calls `runner.prompt(frame.t_ms)` every frame, puts the text in the result for the window, and moves finished rows to the pipeline so they are saved with the next batch:
+The worker calls `runner.prompt(frame.t_ms)` every frame, puts the prompt in the result for the window, and moves finished rows to the pipeline so they are saved with the next batch:
 
 ```python
-                text = None
-                if self.trials:
-                    text = self.trials.prompt(frame.t_ms)
-                    self.pipeline.rows["trials"].extend(self.trials.rows[self.saved:])
-                    self.saved = len(self.trials.rows)
+# python_app/main.py, inside Worker
+    def _start_trials(self) -> None:
+        participant = self.session["participant"]
+        self.setup_confirmation = None
+        if not participant:
+            self.notice.emit("Acted trials need a participant code.")
+            return
+        path = ORDER_DIR / f"{participant}.csv"
+        try:
+            order = study.read_order(path)
+        except FileNotFoundError:
+            self.notice.emit(f"No order file for {participant}.")
+            return
+        except (OSError, KeyError, ValueError) as error:
+            self.notice.emit(f"Could not read the trial order for {participant}: {error}")
+            return
+        if order:
+            self.trials = study.TrialRunner(self.pipeline.session_id, order)
+        else:
+            self.notice.emit(f"The order file for {participant} is empty.")
+
+    def _study_prompt(self, t_ms: int, conn) -> Prompt | None:
+        if self.setup_started is not None:
+            return self._setup_prompt(t_ms, conn)
+        if self.trials is not None:
+            prompt = self.trials.prompt(t_ms)
+            self.pipeline.rows["trials"].extend(self.trials.rows[self.saved_trials :])
+            self.saved_trials = len(self.trials.rows)
+            if prompt is not None:
+                return prompt
+        return self.setup_confirmation
 ```
 
-> ☕ **In Java terms.** `csv.DictReader` gives each CSV row as a `Map<String, String>` (like OpenCSV or Jackson's CSV mapper), so every value arrives as text: convert with `int(...)`. `-(-a // b)` rounds a division **up** (Python's `//` rounds down, also for negatives, unlike Java's `/`). `self.rows[self.saved:]` is `rows.subList(saved, rows.size())`.
+> ☕ **In Java terms.** `csv.DictReader` gives each CSV row as a `Map<String, String>` (like OpenCSV or Jackson's CSV mapper), so every value arrives as text: convert with `int(...)`. `-(-a // b)` rounds a division **up** (Python's `//` rounds down, also for negatives, unlike Java's `/`). `self.trials.rows[self.saved_trials :]` is `rows.subList(saved, rows.size())`.
 
 **Task description:**
 
@@ -1503,40 +1757,116 @@ small order file.
 ```python
 # add to python_app/study.py
 def kss_row(session_id: str, t_ms: int, score) -> dict:
-    """One sleepiness rating. Refuses anything that is not a whole number from 1 to 9."""
-    if not isinstance(score, int) or not 1 <= score <= 9:
+    """Build a sleepiness rating from a whole-number score on the KSS scale."""
+    if type(score) is not int or not 1 <= score <= 9:
         raise ValueError("KSS must be a whole number from 1 to 9")
     return {"session_id": session_id, "t_min": t_ms / 60_000, "score": score}
 ```
 
 ```python
 # add to python_app/tests/test_study.py
-import pytest
-
-from python_app.study import kss_row
-
-
 def test_fatigue_study_kss_row_and_refusals():
-    assert kss_row("S0007", 300_000, 6) == {"session_id": "S0007", "t_min": 5.0, "score": 6}
-    for bad in (0, 10, 5.5, "7"):
+    assert kss_row(SESSION_ID, 300_000, 6) == {"session_id": SESSION_ID, "t_min": 5.0, "score": 6}
+    for bad in (0, 10, 5.5, "7", True):
         with pytest.raises(ValueError):
-            kss_row("S0007", 0, bad)
+            kss_row(SESSION_ID, 0, bad)
 ```
 
-Key **K** opens the entry; the dialog itself only allows 1–9. A reminder appears every `timing.kss_every_ms`:
+Key **K** opens the entry; the dialog itself only allows 1–9. The KSS panel follows DESIGN.md (nine boxes), not a plain number dialog. A reminder appears every `timing.kss_every_ms`:
 
 ```python
-from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QInputDialog
+# python_app/window.py
+class KssDialog(QDialog):
+    """A modal Karolinska Sleepiness Scale that accepts a click or a digit."""
 
-score, ok = QInputDialog.getInt(window, "Sleepiness", "KSS (1 = very alert, 9 = fighting sleep)",
-                                1, 1, 9)        # start value, lowest, highest
-if ok:                       # queue() is safe from the window's thread (App lead P1 Step 8)
-    pipeline.queue("kss", kss_row(session_id, last_t_ms, score))
+    def __init__(self, parent: QWidget):
+        super().__init__(parent, Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
+        self.setObjectName("kssDialog")
+        self.setWindowTitle("Karolinska Sleepiness Scale")
+        self.score = None
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(10)
+        title = QLabel(self.windowTitle())
+        title.setFont(study_font(self, 15, bold=True))
+        layout.addWidget(title)
 
-reminder = QTimer(window)
-reminder.timeout.connect(lambda: window.banner.setText("Ask: how sleepy, 1 to 9? Then press K"))
-reminder.start(params["timing"]["kss_every_ms"])
+        boxes = QHBoxLayout()
+        boxes.setSpacing(6)
+        for score in range(1, 10):
+            button = QPushButton(str(score))
+            button.setFixedSize(52, 52)
+            button.setFont(study_font(self, 24, mono=True))
+            button.setAutoDefault(False)
+            button.clicked.connect(lambda checked=False, score=score: self.pick(score))
+            boxes.addWidget(button)
+        layout.addLayout(boxes)
+
+        ends = QHBoxLayout()
+        left, right = QLabel("1 extremely alert"), QLabel("9 fighting sleep")
+        for label in (left, right):
+            label.setObjectName("kssEnd")
+            label.setFont(study_font(self, 12))
+        ends.addWidget(left)
+        ends.addStretch()
+        ends.addWidget(right)
+        layout.addLayout(ends)
+
+    def pick(self, score: int) -> None:
+        self.score = score
+        self.accept()
+
+    def keyPressEvent(self, event) -> None:
+        if Qt.Key.Key_1 <= event.key() <= Qt.Key.Key_9:
+            self.pick(event.key() - Qt.Key.Key_0)
+        else:
+            super().keyPressEvent(event)
+
+# Inside BlinkWindow
+    kss_rated = Signal(int)
+
+    def _refresh_prompt(self) -> None:
+        prompt = self.frame_prompt or self.study_notice
+        if self.kss_reminder and self.frame_prompt is not None and not self.kss_dialog.isVisible():
+            prompt = replace(
+                self.frame_prompt, context=f"{KSS_QUESTION} (K) · {self.frame_prompt.context}"
+            )
+        elif self.kss_reminder:
+            prompt = Prompt("Ask out loud, then enter the answer (K)", KSS_QUESTION, "K", 0.0)
+        self.prompt_band.show_prompt(prompt)
+
+    @Slot()
+    def show_kss_reminder(self) -> None:
+        self.kss_reminder = True
+        self._refresh_prompt()
+
+    @Slot()
+    def open_kss(self) -> None:
+        self.kss_dialog.open()
+        self.show_kss_reminder()
+        self.kss_dialog.move(
+            self.prompt_band.mapToGlobal(
+                QPoint(
+                    (self.prompt_band.width() - self.kss_dialog.width()) // 2,
+                    self.prompt_band.height() + 24,
+                )
+            )
+        )
+
+    @Slot()
+    def _save_kss_rating(self) -> None:
+        self.kss_reminder = False
+        self.kss_rated.emit(self.kss_dialog.score)
+        self._refresh_prompt()
+
+# In main()
+    window.kss_rated.connect(
+        lambda score: pipeline.queue("kss", study.kss_row(session_id, window.last_t_ms, score))
+    )
+    if args.session_type == "study":
+        reminder = QTimer(window)
+        reminder.timeout.connect(window.show_kss_reminder)
+        reminder.start(params["timing"]["kss_every_ms"])
 ```
 
 > ☕ **In Java terms.** `kss_row` is the hand-written version of Bean Validation's `@Min(1) @Max(9) int score`; `raise ValueError(...)` is `throw new IllegalArgumentException(...)`. Python can chain comparisons: `1 <= score <= 9` means `1 <= score && score <= 9`. `QTimer` is a Swing `Timer`: it calls the function on the window's thread.

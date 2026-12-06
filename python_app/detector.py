@@ -224,6 +224,16 @@ P_COLUMNS = {
 
 
 @dataclass
+class Prompt:
+    """The instruction and timing shown in the study band."""
+
+    context: str
+    text: str
+    timer: str
+    progress: float
+
+
+@dataclass
 class StepResult:
     """What the window shows after each frame."""
 
@@ -235,6 +245,7 @@ class StepResult:
     opened: list[str] = field(default_factory=list)  # events opened at this step
     image: object = None  # the camera picture (set by the worker)
     fps: float = 0.0  # set by the worker
+    prompt: Prompt | None = None
 
 
 class Pipeline:
