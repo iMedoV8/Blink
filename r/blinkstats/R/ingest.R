@@ -74,3 +74,73 @@ write_sim_db <- function(sim, path, schema = "python_app/storage/schema.sql") {
   DBI::dbAppendTable(con, "events", ev)
   invisible(path)
 }
+
+#' Write a simulated study with the actual set-up and trial order to a Blink database
+#' @export
+write_sim_study_db <- function(path, n_people = 6, seed = 1,
+                               settings = yaml::read_yaml("r/blinkstats/inst/config/settings.yml"),
+                               trial_scale = 1) {
+  stopifnot(length(trial_scale) == 1L, is.finite(trial_scale), trial_scale > 0)
+  params <- sim_params()
+  params$hz <- settings$timing$observation_hz
+  closed_params <- params
+  closed_params$drowsy_closure_prob <- 1
+  frames <- function(ms) round(ms * trial_scale * params$hz / 1000)
+  to_ms <- function(n) as.integer(round(n * 1000 / params$hz))
+  setup_steps <- c("forward", "blink", "closed")
+  setup_n <- frames(unlist(settings$timing$setup_ms[setup_steps]))
+  setup <- rep(setup_steps, setup_n)
+  setup_states <- rep(c("Normal", "Normal", "Drowsy"), setup_n)
+  closed <- setup == "closed"
+  ear_columns <- c("ear_l", "ear_r", "ear_avg")
+  started <- "2027-01-01T09:00:00Z"
+  people <- seq_len(n_people)
+  orders <- lapply(people, make_order, settings = settings, seed = seed)
+  set.seed(seed)
+
+  con <- create_blink_db(path)
+  on.exit(DBI::dbDisconnect(con))
+  DBI::dbWithTransaction(con, {
+    for (k in people) {
+      code <- sprintf("P%02d", k)
+      session <- paste0("S-", code)
+      order <- orders[[k]]
+      trial_n <- frames(order$duration_ms)
+      rest_n <- frames(order$rest_ms)
+      rest_n[length(rest_n)] <- 0L
+      start <- sum(setup_n) + c(0, head(cumsum(trial_n + rest_n), -1))
+      end <- start + trial_n
+      trials_and_rests <- rep(as.vector(rbind(order$instructed, "Normal")),
+                             as.vector(rbind(trial_n, rest_n)))
+      obs <- simulate_session(participant = code, session_id = session, params = params,
+                              states = c(setup_states, trials_and_rests))$observations
+      # Use the simulator's closed-eye emissions for every frame of the closed step.
+      if (any(closed)) {
+        closed_obs <- simulate_session(params = closed_params,
+                                       states = rep("Drowsy", sum(closed)))$observations
+        obs[which(closed), ear_columns] <- closed_obs[ear_columns]
+      }
+      obs$setup_step <- c(setup, rep(NA_character_, length(trials_and_rests)))
+      fit <- fit_setup(obs[!is.na(obs$setup_step), ])
+      obs$primary_state <- obs$true_state
+      obs$true_state <- NULL
+      obs$alert_level <- "OFF"
+
+      DBI::dbAppendTable(con, "participants", data.frame(participant_code = code, consent = 1L))
+      # Sessions store one lighting value, so use the first block; trials carry both lights.
+      DBI::dbAppendTable(con, "sessions", data.frame(
+        session_id = session, participant_code = code, session_type = "study",
+        lighting = order$lighting[1], started_utc = started,
+        valid_seconds = sum(obs$visibility > 0) / params$hz, params_version = "simulated"))
+      DBI::dbAppendTable(con, "observations", obs)
+      DBI::dbAppendTable(con, "calibrations", data.frame(
+        participant_code = code, session_id = session, created_utc = started, fit))
+      DBI::dbAppendTable(con, "trials", data.frame(
+        trial_id = sprintf("%s-T%02d", session, order$order_index), session_id = session,
+        instructed = order$instructed, lighting = order$lighting, note = order$note,
+        start_t_ms = to_ms(start), end_t_ms = to_ms(end), order_index = order$order_index,
+        excluded = 0L))
+    }
+  })
+  invisible(path)
+}

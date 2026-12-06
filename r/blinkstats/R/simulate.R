@@ -35,33 +35,42 @@ sim_params <- function() {
 #' @param participant participant code
 #' @param params list from sim_params()
 #' @param seed optional RNG seed
+#' @param states optional state per observation, including Unknown for missing faces;
+#'   its length sets the session duration when supplied
 #' @return list(observations, events, truth, participant_effects)
 #' @export
 simulate_session <- function(duration_s = 600, participant = "SIM01", session_id = "SIM-S01",
-                             params = sim_params(), seed = NULL) {
+                             params = sim_params(), seed = NULL, states = NULL) {
   if (!is.null(seed)) set.seed(seed)
   p <- params
-  n <- as.integer(duration_s * p$hz)
+  n <- if (is.null(states)) as.integer(duration_s * p$hz) else length(states)
   dt <- 1 / p$hz
 
   # --- 1. latent behavior sequence (semi-Markov) ---
-  state <- character(n)
-  i <- 1L
-  while (i <= n) {
-    frac <- (i - 1) / n
-    rates <- p$exit_rate
-    rates["Drowsy"] <- rates["Drowsy"] * (1 + p$fatigue_slope * frac)
-    total <- sum(rates)
-    normal_len <- max(1L, as.integer(ceiling(rexp(1, total) * p$hz)))
-    end <- min(n, i + normal_len - 1L)
-    state[i:end] <- "Normal"
-    i <- end + 1L
-    if (i > n) break
-    nxt <- sample(names(rates), 1, prob = rates)
-    ep_len <- max(1L, as.integer(round(.rgamma_mean(1, p$dur_mean[[nxt]], p$dur_shape) * p$hz)))
-    end <- min(n, i + ep_len - 1L)
-    state[i:end] <- nxt
-    i <- end + 1L
+  if (is.null(states)) {
+    state <- character(n)
+    i <- 1L
+    while (i <= n) {
+      frac <- (i - 1) / n
+      rates <- p$exit_rate
+      rates["Drowsy"] <- rates["Drowsy"] * (1 + p$fatigue_slope * frac)
+      total <- sum(rates)
+      normal_len <- max(1L, as.integer(ceiling(rexp(1, total) * p$hz)))
+      end <- min(n, i + normal_len - 1L)
+      state[i:end] <- "Normal"
+      i <- end + 1L
+      if (i > n) break
+      nxt <- sample(names(rates), 1, prob = rates)
+      ep_len <- max(1L, as.integer(round(.rgamma_mean(1, p$dur_mean[[nxt]], p$dur_shape) * p$hz)))
+      end <- min(n, i + ep_len - 1L)
+      state[i:end] <- nxt
+      i <- end + 1L
+    }
+  } else {
+    if (!is.character(states) || n == 0L || any(!states %in% c(BEHAVIORS, "Unknown"))) {
+      stop("states must be a non-empty character vector of Blink states", call. = FALSE)
+    }
+    state <- states
   }
 
   # --- 2. emissions ---
@@ -102,7 +111,7 @@ simulate_session <- function(duration_s = 600, participant = "SIM01", session_id
   obj_score <- ifelse(is.na(obj_class), NA_real_, runif(n, 0.4, 0.95))
 
   # --- 3. missing face frames ---
-  miss <- runif(n) < p$missing_prob
+  miss <- if (is.null(states)) runif(n) < p$missing_prob else state == "Unknown"
   ear_l[miss] <- NA; ear_r[miss] <- NA; ear[miss] <- NA; mar[miss] <- NA
   yaw[miss] <- NA; pitch[miss] <- NA
   observed_state <- ifelse(miss, "Unknown", state)
