@@ -1143,25 +1143,36 @@ test_that("ACCURACY: event scores use only the scored sessions' Normal time", {
 })
 ```
 
-Then the script. It is a starting point: run it on the **pilot** data first and adapt it.
-
-(This script is added with Phase 3 Step 4: it needs `read_outside()` and `outside_windows()`.)
+Before the study, try both scripts on a simulated study: `BLINK_SLOW_TESTS=1 Rscript r/blinkstats/tests/run_tests.R` (test-scripts.R).
 
 ```r
 # r/blinkstats/inst/scripts/make_params_v1.R
 # After the study: Rscript r/blinkstats/inst/scripts/make_params_v1.R
 pkgload::load_all("r/blinkstats", quiet = TRUE)
+args <- script_args(list(db = "data/blink.sqlite", outside = "~/blink-outside/dmd_rows.csv",
+                         `outside-source` = "DMD", `out-dir` = "data",
+                         `params-out` = "models/params_v1.json"))
 settings <- yaml::read_yaml("r/blinkstats/inst/config/settings.yml")
-d <- load_blink("data/blink.sqlite")
+d <- load_blink(args$db)
 study <- d$sessions[d$sessions$session_type == "study", ]
 obs <- d$observations[d$observations$session_id %in% study$session_id, ]
 trials <- d$trials[d$trials$session_id %in% study$session_id, ]
 code_of <- function(session) study$participant_code[match(session, study$session_id)]
 obs$participant_code <- code_of(obs$session_id)
 trials$participant_code <- code_of(trials$session_id)
-outside <- read_outside("~/blink-outside/dmd_rows.csv", "DMD")   # Phase 3 Step 4; never in Git
+outside_source <- args$`outside-source`
+outside <- read_outside(args$outside, outside_source)
+cat(outside_source, "outside label counts (before filtering):\n")
+print(attr(outside, "label_counts"))
+if (outside_source == "UTA") {
+  split_path <- "models/outside_split.csv"
+  if (!file.exists(split_path)) stop("UTA training requires ", split_path, call. = FALSE)
+  partition <- utils::read.csv(split_path, colClasses = "character")
+  if (anyDuplicated(partition$participant_code)) stop("duplicate people in ", split_path, call. = FALSE)
+  outside <- outside[outside$participant_code %in% partition$participant_code[partition$role == "train"], ]
+}
 
-#' Population and fill values, fitted on `fit_people` only
+# Population and fill values, fitted on fit_people only.
 fitted_values <- function(fit_people) {
   fit <- obs[obs$participant_code %in% fit_people, ]
   setup_rows <- fit[!is.na(fit$setup_step), ]
@@ -1170,58 +1181,61 @@ fitted_values <- function(fit_people) {
                    hand_ear_min = unname(stats::quantile(fit$hand_ear_d, 0.95, na.rm = TRUE))))
 }
 
-#' Labelled windows for `people`, using values fitted on `fit_people`. personal = FALSE gives
-#' everyone the population values (the H1 comparison). Outside rows always use population values.
-make_windows <- function(people, fit_people, personal = TRUE, with_outside = FALSE) {
-  v <- fitted_values(fit_people)
+# Labelled study windows. The population arm and the outside rows use the pooled set-up.
+make_windows <- function(people, values, personal) {
   mine <- obs[obs$participant_code %in% people & is.na(obs$setup_step), ]
   w <- do.call(rbind, lapply(split(mine, mine$session_id), function(s) {
-    values <- if (personal) setup_values(d$calibrations, s$session_id[1], v$pop) else v$pop
-    window_features(s, values, v$fill, settings$timing)
+    me <- if (personal) setup_values(d$calibrations, s$session_id[1], values$pop) else values$pop
+    window_features(s, me, values$fill, settings$timing)
   }))
   w <- label_windows(w, trials)
   w$participant_code <- code_of(w$session_id)
-  if (with_outside) w <- rbind(w, outside_windows(outside, v$pop, v$fill, settings$timing))
   w
 }
 
-build_for <- function(personal) function(train, test) list(
-  train = make_windows(train, train, personal, with_outside = TRUE),
-  test = make_windows(test, train, personal))
+build_for <- function(personal) function(train, test) {
+  v <- fitted_values(train)
+  list(train = rbind(make_windows(train, v, personal),
+                     outside_windows(outside, v$pop, v$fill, settings$timing)),
+       test = make_windows(test, v, personal))
+}
 
 people <- unique(study$participant_code)
 grid <- expand.grid(enter_prob = c(0.5, 0.6, 0.7), exit_prob = c(0.3, 0.4),
                     min_event_ms = c(500, 1000, 1500))
 grid <- grid[grid$exit_prob < grid$enter_prob, ]
+dir.create(args$`out-dir`, recursive = TRUE, showWarnings = FALSE)
 
-# Fair results, for both H1 versions (each refit in full). This loops ~12 x 11 times: slow, run once.
+# Fair results, for both H1 versions, with a separate nested event choice in each outer fold.
 for (version in c("personal", "population")) {
   build <- build_for(personal = version == "personal")
   lopo <- lopo_refit(people, build, BLINK_STATES, FEATURE_NAMES)
   fold_events <- nested_events(people, build, trials, BLINK_STATES, FEATURE_NAMES, grid)
   saveRDS(list(lopo = lopo, fold_events = fold_events),
-          sprintf("data/lopo_%s.rds", version))                   # read by make_results.R
+          file.path(args$`out-dir`, sprintf("lopo_%s.rds", version)))
 }
 
-# The deployed model: everyone + outside rows; settings chosen on everyone's LOPO predictions
+# The deployed model uses everyone plus the outside training rows.
 v <- fitted_values(people)
-pop <- v$pop
-fill <- v$fill
-windows <- make_windows(people, people, personal = TRUE, with_outside = TRUE)
-lopo <- readRDS("data/lopo_personal.rds")$lopo
+outside_train <- outside_windows(outside, v$pop, v$fill, settings$timing)
+if (is.null(outside_train)) stop("no usable outside training windows", call. = FALSE)
+windows <- rbind(make_windows(people, v, personal = TRUE), outside_train)
+lopo <- readRDS(file.path(args$`out-dir`, "lopo_personal.rds"))$lopo
 best <- choose_events(lopo, trials, BLINK_STATES, grid)
 model <- train_model(windows, BLINK_STATES, FEATURE_NAMES)
+n_study <- length(unique(windows$participant_code[windows$participant_code %in% people]))
+n_outside <- length(unique(outside_train$participant_code))
 params <- c(list(
   params_version = "v1", created_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
-  trained_on = sprintf("study sessions, %d participants, plus DMD",
-                       length(unique(windows$participant_code[!grepl("^DMD", windows$participant_code)]))),
-  calibrated = TRUE, states = BLINK_STATES, population = pop,
+  trained_on = sprintf("study sessions, %d participants, plus %s", n_study, outside_source),
+  calibrated = TRUE, states = BLINK_STATES, population = v$pop,
   features = list(names = FEATURE_NAMES, center = unname(model$center),
-                  scale = unname(model$scale), fill = fill),
-  model = model_numbers(model),
-  events = as.list(best)),
+                  scale = unname(model$scale), fill = v$fill),
+  model = model_numbers(model), events = best),
   settings[c("alerts", "timing", "head_pose_z")])
-export_params(params, "models/params_v1.json")
+dir.create(dirname(args$`params-out`), recursive = TRUE, showWarnings = FALSE)
+export_params(params, args$`params-out`)
+cat(sprintf("Used %d study and %d %s training people.\n", n_study, n_outside, outside_source))
 ```
 
 ✅ The app loads it and shows "CALIBRATED (v1)". 🤝 Tell the App lead to change `PARAMS_FILE` in `main.py`.
@@ -1304,37 +1318,100 @@ test_that("CONFIDENCE: honest probabilities sit on the diagonal", {
 })
 ```
 
-The **results script** runs everything once and saves it, so the dashboard and paper only read the answers (they compute nothing themselves). A starting point to complete with H1 (Step 3) and the Analysis lead's H2:
-
-(This script is added together with `make_params_v1.R`, with Phase 3 Step 4.)
+The **results script** runs everything once and saves it, so the dashboard and paper only read the answers (they compute nothing themselves). It includes H1 (Step 3) and the UTA-RLDD outside test. The Analysis lead adds H2 and the conditions analysis.
 
 ```r
 # r/blinkstats/inst/scripts/make_results.R
 # After params_v1: Rscript r/blinkstats/inst/scripts/make_results.R
 pkgload::load_all("r/blinkstats", quiet = TRUE)
-settings <- yaml::read_yaml("r/blinkstats/inst/config/settings.yml")
-pop <- jsonlite::fromJSON("models/params_v1.json")$population   # the same values the app uses
-d <- load_blink("data/blink.sqlite")
+args <- script_args(list(db = "data/blink.sqlite", params = "models/params_v1.json",
+                         uta = "~/blink-outside/uta_rows.csv", `out-dir` = "data"))
+params <- jsonlite::fromJSON(args$params)
+pop <- params$population
+d <- load_blink(args$db)
 study <- d$sessions[d$sessions$session_type == "study", ]
 obs <- d$observations[d$observations$session_id %in% study$session_id, ]
-trials <- d$trials[d$trials$session_id %in% study$session_id & d$trials$excluded == 0 &
-                     is.na(d$trials$note), ]             # the 24 acted trials, not the Normal blocks
-lopo <- readRDS("data/lopo_personal.rds")$lopo           # saved by make_params_v1.R
+all_trials <- d$trials[d$trials$session_id %in% study$session_id, ]
+all_trials$participant_code <- study$participant_code[match(all_trials$session_id, study$session_id)]
+trials <- all_trials[all_trials$excluded == 0 & is.na(all_trials$note), ]
+runs <- lapply(c(personal = "personal", population = "population"), function(version) {
+  readRDS(file.path(args$`out-dir`, sprintf("lopo_%s.rds", version)))
+})
 
-pred <- trial_predictions(lopo, trials, BLINK_STATES, settings$timing$step_ms)
+pred <- trial_predictions(runs$personal$lopo, trials, BLINK_STATES, params$timing$step_ms)
 pred$participant_code <- study$participant_code[match(pred$session_id, study$session_id)]
 pred$lighting <- trials$lighting[match(pred$trial_id, trials$trial_id)]
 acc <- accuracy_table(pred, BLINK_STATES)
 acc_ci <- cluster_boot_ci(pred, function(x) mean(x$instructed == x$predicted))
 
-known <- pred[pred$predicted != "Unknown", ]             # an Unknown trial has no probability
+known <- pred[pred$predicted != "Unknown", ]
 rel <- reliability_table(apply(as.matrix(known[BLINK_STATES]), 1, max),
                          known$predicted == known$instructed, known$participant_code)
+
+# H1 keeps the Normal blocks as exposure, with event settings from the relevant outer fold.
+scores <- lapply(runs, function(r) per_person_scores(r$lopo, all_trials, r$fold_events, BLINK_STATES))
+if (all(scores$personal$false_per_normal_hour == scores$population$false_per_normal_hour)) {
+  # The signed-rank test has no observations when every paired difference is zero.
+  differences <- data.frame(participant_code = scores$personal$participant_code, false_diff = 0,
+                            recall_diff = scores$personal$recall - scores$population$recall)
+  h1 <- list(per_person = differences, n_people = nrow(differences), n_zero = nrow(differences),
+             test = NULL, p_exact = NA, mean_false_diff = 0,
+             false_diff_ci = cluster_boot_ci(differences, function(x) mean(x$false_diff)),
+             recall_diff_ci = cluster_boot_ci(differences, function(x) mean(x$recall_diff)))
+} else {
+  h1 <- h1_per_person(scores$personal, scores$population)
+}
+
+# Outside test (statistics.md section 11), using exactly the exported model and event settings.
+outside <- NULL
+outside_reason <- "not measured yet"
+if (file.exists(args$uta)) {
+  rows <- read_outside(args$uta, "UTA")
+  cat("UTA outside label counts (before filtering):\n")
+  print(attr(rows, "label_counts"))
+  split_path <- "models/outside_split.csv"
+  if (file.exists(split_path)) {
+    partition <- utils::read.csv(split_path, colClasses = "character")
+    if (anyDuplicated(partition$participant_code)) stop("duplicate people in ", split_path, call. = FALSE)
+    rows <- rows[rows$participant_code %in% partition$participant_code[partition$role == "test"], ]
+  } else if (endsWith(params$trained_on, ", plus UTA")) {
+    stop("UTA-trained params require ", split_path, call. = FALSE)
+  }
+  windows <- outside_windows(rows, pop, params$features$fill, params$timing)
+  keys <- c("participant_code", "session_id", "t_end_ms", "state")
+  window_probs <- data.frame(participant_code = character(), session_id = character(),
+                             t_end_ms = numeric(), state = character())
+  if (!is.null(windows)) window_probs <- windows[keys]
+  # Keep videos with no valid windows in the counts, with no score or event.
+  missing <- rows[!duplicated(rows$video_id) & !rows$video_id %in% window_probs$session_id, ]
+  window_probs <- rbind(window_probs, data.frame(participant_code = missing$participant_code,
+                                                session_id = missing$video_id, state = missing$state,
+                                                t_end_ms = missing$t_ms))
+  probs <- matrix(NA_real_, nrow(window_probs), length(params$states),
+                  dimnames = list(NULL, params$states))
+  if (!is.null(windows)) {
+    probs[seq_len(nrow(windows)), ] <- t(apply(as.matrix(windows[params$features$names]), 1, function(x) {
+      softmax_probs(x, params$features$center, params$features$scale,
+                    params$model$intercept, params$model$coefficients)
+    }))
+  }
+  outside <- outside_test(cbind(window_probs, as.data.frame(probs)), params$events)
+  outside_reason <- NULL
+  cat(sprintf("Used %d UTA outside test people.\n", outside$n_people))
+} else {
+  cat("UTA outside test: not measured yet (0 people).\n")
+}
+
+n_people <- length(unique(pred$participant_code))
 saveRDS(list(accuracy = acc, accuracy_ci = acc_ci, reliability = rel,
              brier = brier_score(known, known$instructed, BLINK_STATES),
-             n_trials = nrow(pred), n_unknown = nrow(pred) - nrow(known),
-             n_people = length(unique(pred$participant_code))),
-        "data/results.rds")
+             brier_no_skill = brier_no_skill(known$instructed, BLINK_STATES),
+             n_trials = nrow(pred), n_unknown = nrow(pred) - nrow(known), n_people = n_people,
+             h1 = h1, outside = outside, outside_reason = outside_reason),
+        file.path(args$`out-dir`, "results.rds"))
+cat(sprintf("Used %d study people.\n", n_people))
+
+# --- Analysis lead: H2 and the conditions analysis are added below (they use study, obs, pop, pred). ---
 ```
 
 `study`, `obs`, `pop` and `pred` (with its `lighting` column) are defined here because the Analysis lead adds the H2 and conditions code to the end of this script, and it uses them. `data/` is git-ignored (the whole folder), so results never enter Git; the paper and dashboard rebuild from them.
@@ -1411,7 +1488,7 @@ test_that("CALIBRATION: H1 reports an exact p-value when there are no ties", {
 })
 ```
 
-Run it on the study (add to `make_results.R`; `trials` there needs `participant_code` and must keep the Normal blocks, so read it again without the `is.na(note)` filter):
+This H1 analysis is now part of `make_results.R`. It adds `participant_code` to the study trials and keeps the Normal blocks for the false-alarm exposure. If all paired differences are zero, the script reports their count and leaves the p-value unset. With the default paths, the calculation is:
 
 ```r
 all_trials <- d$trials[d$trials$session_id %in% study$session_id, ]
