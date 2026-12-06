@@ -1095,9 +1095,12 @@ cam.close()
 ```python
 # python_app/bench.py
 """Speed check for SPEED-FPS and SPEED-ALERT. Run: python -m python_app.bench --seconds 30"""
+
 import argparse
 import csv
+import math
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -1109,31 +1112,62 @@ def summarise(frame_ms: list[float], seconds: float) -> dict:
     return {"fps": len(frame_ms) / seconds, "p50_ms": float(p50), "p95_ms": float(p95)}
 
 
+def run(camera, step, seconds: float, clock=time.perf_counter) -> list[float]:
+    """Time the processing of each captured frame, in milliseconds."""
+    times = []
+    start = clock()
+    while clock() - start < seconds:
+        frame = camera.read()
+        if frame is None:
+            continue
+        frame_start = clock()
+        step(frame)
+        times.append((clock() - frame_start) * 1000)
+    return times
+
+
+def alert_bound_ms(timing: dict, p95_ms: float, refresh_ms: float = 1000 / 60) -> float:
+    """Estimate the latency from meeting the event rule to the first INFO banner."""
+    return timing["step_ms"] + 1000 / timing["observation_hz"] + p95_ms + refresh_ms
+
+
 def main() -> None:
-    import cv2
-
-    from python_app.camera import Camera
-    from python_app.detector import load_params
-    from python_app.vision import Vision
-
     parser = argparse.ArgumentParser()
     parser.add_argument("--seconds", type=float, default=30)
     args = parser.parse_args()
-    params, status = load_params("models/params_v0.json")
-    every_n = params["timing"]["yolo_every_n_frames"] if params else 1
-    vision, cam = Vision.create(yolo_every_n=every_n), Camera(cv2.VideoCapture(0))
-    times, start = [], time.perf_counter()
-    while time.perf_counter() - start < args.seconds:
-        frame = cam.read()
-        if frame is None:
-            continue
-        t0 = time.perf_counter()
-        vision.process(frame)            # add pipeline.step(...) here once App P1 Step 8 exists
-        times.append((time.perf_counter() - t0) * 1000)
-    cam.close()
-    print(summarise(times, args.seconds))
+    if not math.isfinite(args.seconds) or args.seconds <= 0:
+        parser.error("--seconds must be finite and positive")
+
+    import cv2
+
+    from python_app.camera import Camera
+    from python_app.detector import Pipeline, load_params
+    from python_app.main import PARAMS_FILE
+    from python_app.vision import Vision
+
+    params, status = load_params(PARAMS_FILE)
+    if params is None:
+        raise SystemExit(status)
+
+    timing = params["timing"]
+    vision = Vision.create(yolo_every_n=timing["yolo_every_n_frames"])
+    pipeline = Pipeline(params, session_id="BENCH", started_utc=datetime.now(UTC))
+    camera = Camera(cv2.VideoCapture(0))
+    try:
+        times = run(camera, lambda frame: pipeline.step(vision.process(frame)), args.seconds)
+    finally:
+        camera.close()
+    if not times:
+        raise SystemExit("No camera frames captured.")
+
+    summary = summarise(times, args.seconds)
+    bound = alert_bound_ms(timing, summary["p95_ms"])
+    print(
+        f"fps={summary['fps']:.1f} p50_ms={summary['p50_ms']:.1f} "
+        f"p95_ms={summary['p95_ms']:.1f} alert_bound_ms={bound:.1f}"
+    )
     Path("data").mkdir(exist_ok=True)
-    with open("data/bench.csv", "w", newline="") as f:          # git-ignored folder
+    with open("data/bench.csv", "w", newline="") as f:  # git-ignored folder
         csv.writer(f).writerows([[round(t, 2)] for t in times])
 
 
@@ -1143,16 +1177,63 @@ if __name__ == "__main__":
 
 ```python
 # python_app/tests/test_bench.py
-from pytest import approx
+import numpy as np
+from pytest import approx, mark
 
-from python_app.bench import summarise
+from python_app.bench import alert_bound_ms, run, summarise
+from python_app.camera import Frame
 
 
 def test_speed_summary_of_known_frame_times():
-    s = summarise([float(t) for t in range(1, 101)], seconds=10)   # 100 frames in 10 s
+    s = summarise([float(t) for t in range(1, 101)], seconds=10)  # 100 frames in 10 s
     assert s["fps"] == 10
     assert s["p50_ms"] == approx(50.5)
     assert s["p95_ms"] == approx(95.05)
+
+
+@mark.parametrize("miss_first_frame", [False, True])
+def test_speed_loop_on_a_fake_camera_and_clock_gives_known_numbers(miss_first_frame):
+    frame = Frame(image=np.zeros((1, 1, 3), dtype=np.uint8), t_ms=0)
+
+    class FakeCamera:
+        def __init__(self):
+            self.miss_next_frame = miss_first_frame
+
+        def read(self):
+            if self.miss_next_frame:
+                self.miss_next_frame = False
+                return None
+            return frame
+
+    class FakeClock:
+        def __init__(self):
+            self.now_ms = 0
+
+        def __call__(self):
+            now = self.now_ms
+            self.now_ms += 1
+            return now / 1000
+
+    clock = FakeClock()
+    delays_ms = iter([5, 10, 15])
+
+    def step(read_frame):
+        assert read_frame is frame
+        clock.now_ms += next(delays_ms)
+
+    times = run(FakeCamera(), step, seconds=0.04, clock=clock)
+
+    assert times == approx([6, 11, 16])  # Includes the clock's 1 ms increment.
+    summary = summarise(times, seconds=0.04)
+    assert summary["fps"] == 75
+    assert summary["p50_ms"] == approx(11)
+    assert summary["p95_ms"] == approx(15.5)
+
+
+def test_speed_alert_bound_adds_step_frame_gap_p95_and_refresh():
+    timing = {"step_ms": 500, "observation_hz": 10}
+    bound = alert_bound_ms(timing, p95_ms=30, refresh_ms=1000 / 60)
+    assert bound == approx(646.67, abs=0.01)
 ```
 
 In the `Makefile`, replace the two lines of the `perf` target with:
@@ -1162,7 +1243,9 @@ perf:
 	$(PY) -m python_app.bench --seconds 30
 ```
 
-(The line under `perf:` must start with a **tab**, not spaces.) **SPEED-ALERT** is the time from the frame where an event opens to the warning on screen; once the window exists, the p95 processing time plus one screen refresh is that number.
+Start the recipe line with a **tab**.
+
+**SPEED-ALERT, how it is measured** — count from the moment the event rule is met (probability at or above `enter_prob` for `min_event_ms`) to the first (INFO) banner. The configured `warning_after_ms` governs the later escalation to WARNING. The benchmark estimates the bound by adding the model step (`timing.step_ms`), the gap between saved frames (`1000 / timing.observation_hz`), the measured p95 frame time and one 60 Hz screen refresh.
 
 > ☕ **In Java terms.** `time.perf_counter()` is `System.nanoTime()` (in seconds). `argparse` is Python's `String[] args` parser (like picocli). `if __name__ == "__main__": main()` means "run `main()` only when this file is started directly, not when a test imports it", the Python version of `public static void main`. JMH is the serious Java benchmark tool; ours is simpler on purpose. The imports inside `main()` keep the test from loading MediaPipe and YOLO.
 
@@ -1170,9 +1253,10 @@ perf:
 
 ```text
 Build python_app/bench.py for SPEED-FPS and SPEED-ALERT (TEST-SPEED-1, -2) as in Phase 3 Step 1
-of docs/guide/vision-lead.md: run the live pipeline on the camera for a duration given on the
-command line, print FPS and the 50th/95th percentile times per frame, and save the raw times to
-data/bench.csv. Make the Makefile perf target run it. The test checks summarise() on known times.
+of docs/guide/vision-lead.md. Time Vision.process() and Pipeline.step() together on the camera
+for the duration given on the command line. Print FPS, p50 and p95 frame times, and the alert
+bound. Save frame times to data/bench.csv. Make the Makefile perf target run it. Test the
+summary, the loop with a fake camera and clock, and the alert bound against known values.
 ```
 
 ✅ **Done when** `make perf PY=.venv/bin/python` prints the numbers on the demo laptop and you record them in [testing.md §4](../testing.md#4-speed-checks).

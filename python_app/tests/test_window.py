@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 from PySide6.QtWidgets import QApplication
 
+from python_app.detector import StepResult
 from python_app.window import DISCLAIMER, BlinkWindow
 
 app = QApplication.instance() or QApplication([])
@@ -28,6 +29,20 @@ def test_screen_warning_window_shows_state_bars_banner_and_event():
     assert w.bars["Drowsy"].value() == 80
     assert w.banner.text() == "WARNING: Drowsy"
     assert w.events.count() == 1
+
+
+def test_screen_warning_window_shows_the_first_info_banner():
+    w = BlinkWindow(["Normal", "Using Phone"], "CALIBRATED")
+    w.show_result(StepResult(t_ms=1000, state="Using Phone", probs=None, alert_level="INFO"))
+    assert w.banner.property("severity") == "INFO"
+    assert w.banner.text() == "Using Phone · Info"
+
+
+def test_screen_warning_info_banner_uses_the_configured_escalation_time():
+    w = BlinkWindow(["Normal", "Using Phone"], "CALIBRATED", alerts={"warning_after_ms": 1750})
+    w.show_result(StepResult(t_ms=1000, state="Using Phone", probs=None, alert_level="INFO"))
+    assert w.banner.property("severity") == "INFO"
+    assert w.banner.text() == "Using Phone · Info · becomes a warning after 1.75 s"
 
 
 def test_screen_warning_unknown_and_camera_loss():

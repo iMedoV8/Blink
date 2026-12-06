@@ -224,7 +224,9 @@ def main() -> int:
 
     app = QApplication(sys.argv)
     params, status = load_params(PARAMS_FILE)
-    window = BlinkWindow(params["states"] if params else [], status)
+    window = BlinkWindow(
+        params["states"] if params else [], status, alerts=params["alerts"] if params else None
+    )
     window.show()
     QMessageBox.information(window, "Blink", DISCLAIMER)  # the start-up disclaimer (SAFETY)
     if params is None:

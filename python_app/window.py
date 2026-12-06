@@ -85,6 +85,12 @@ QLabel#banner {
     font-size: 18px;
     font-weight: 700;
 }
+QLabel#banner[severity="INFO"] {
+    background-color: #111927;
+    color: #9AA8BC;
+    min-height: 72px;
+    padding: 0 28px;
+}
 QLabel#banner[severity="WARNING"] {
     background-color: #E8A33D;
     color: #111111;
@@ -295,11 +301,12 @@ class BlinkWindow(QMainWindow):
     action = Signal(str)
     kss_rated = Signal(int)
 
-    def __init__(self, states: list[str], status: str):
+    def __init__(self, states: list[str], status: str, *, alerts: dict | None = None):
         super().__init__()
         self.setWindowTitle("Blink Live")
         self.status = status
         self.last_t_ms = 0
+        self.warning_after_ms = alerts.get("warning_after_ms") if alerts is not None else None
         self.setStyleSheet(DARK_STYLESHEET)
         self.frame_prompt: Prompt | None = None
         self.study_notice: Prompt | None = None
@@ -395,10 +402,15 @@ class BlinkWindow(QMainWindow):
             bar.setValue(0 if p is None else round(100 * p))
             color = BEHAVIOUR_COLORS.get(s, "#7A8AA1") if s == r.state else "#7A8AA1"
             bar.setStyleSheet(f"QProgressBar::chunk {{ background-color: {color}; }}")
-        warning = r.alert_level in ("WARNING", "CRITICAL")
-        self._set_banner(
-            r.alert_level if warning else "OFF", f"{r.alert_level}: {r.state}" if warning else ""
-        )
+        if r.alert_level == "INFO":
+            text = f"{r.state} · Info"
+            if self.warning_after_ms is not None:
+                text += f" · becomes a warning after {self.warning_after_ms / 1000:g} s"
+            self._set_banner("INFO", text)
+        elif r.alert_level in ("WARNING", "CRITICAL"):
+            self._set_banner(r.alert_level, f"{r.alert_level}: {r.state}")
+        else:
+            self._set_banner("OFF", "")
         for behaviour in r.opened:
             self.events.insertItem(0, f"{r.t_ms / 1000:8.1f} s   {behaviour}")
         if r.play_sound:
