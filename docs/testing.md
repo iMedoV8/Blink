@@ -54,7 +54,7 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-STAT-MODELS-2 | STAT-MODELS | A missing, too large, broken or incomplete params file gives `UNCALIBRATED` | `python_app/tests/test_params.py` | exists |
 | TEST-STAT-MODELS-3 | STAT-MODELS | R and Python compute the same ten features on the same fixture | `test_window_features.py` and `test-model.R` | exists |
 | TEST-CONFIDENCE-1 | CONFIDENCE | Perfectly calibrated simulated scores give a reliability chart on the diagonal and the expected Brier score | `test-confidence.R` | exists |
-| TEST-FATIGUE-STUDY-1 | FATIGUE-STUDY | Sleepiness ratings outside 1–9 are refused; ratings are saved at the right minutes | `python_app/tests/test_study.py` | to build |
+| TEST-FATIGUE-STUDY-1 | FATIGUE-STUDY | Sleepiness ratings outside 1–9 are refused; ratings are saved at the right minutes | `python_app/tests/test_study.py` | exists |
 | TEST-FATIGUE-STUDY-2 | FATIGUE-STUDY | `h2_fatigue()` finds a known within-person correlation in simulated data | `test-fatigue.R` | to build |
 | TEST-EXPERIMENT-1 | EXPERIMENT | The trial order file is balanced (each behaviour twice per lighting), starts each lighting block with a 2-minute Normal block, alternates the first light by participant number, and is reproducible from its seed ([D-021](decisions.md)) | `test-orders.R` | exists |
 | TEST-SIMULATOR-1 | SIMULATOR | Simulated sessions are reproducible and match the observations columns | `test-simulate.R` | exists |
