@@ -72,7 +72,7 @@ if (!is.null(brief$shares)) {
 
 ```{r}
 if (nrow(ev) && sum(study$valid_seconds, na.rm = TRUE) > 0) {
-  knitr::kable(rates_by_behaviour(ev, study), digits = 2,
+  knitr::kable(rates_by_behaviour(ev, study), digits = 2, row.names = FALSE,
                caption = "Events per valid hour with exact Poisson intervals.")
 } else {
   cat("No finished events are available for episode summaries.")
@@ -83,7 +83,7 @@ if (nrow(ev) && sum(study$valid_seconds, na.rm = TRUE) > 0) {
 #| results: asis
 if (nrow(ev)) {
   x <- episode_summary(ev[ev$behavior %in% c("Drowsy", "Distracted"), , drop = FALSE])
-  if (!is.null(x)) print(knitr::kable(x, digits = 2, caption = "Drowsiness and distraction by session (seconds)."))
+  if (!is.null(x)) print(knitr::kable(x, digits = 2, row.names = FALSE, caption = "Drowsiness and distraction by session (seconds)."))
 }
 ```
 
@@ -96,6 +96,10 @@ if (!is.null(brief$risky_minutes)) plot_risky_minutes(brief$risky_minutes)
 #| fig-cap: "Distribution of peak event probabilities by behaviour."
 if (nrow(brief$confidence)) plot_event_confidence(brief$confidence)
 ```
+
+### Session event rates by starting light
+
+Each rate uses the full session. The comparison groups sessions by whether their first block was bright or dim.
 
 ```{r}
 #| results: asis
@@ -120,7 +124,14 @@ knitr::kable(unclass(res$accuracy$confusion), row.names = TRUE,
 ```
 
 ```{r}
-knitr::kable(res$accuracy$by_state, digits = 3, caption = "Per-behaviour precision, recall, and F1.")
+a <- res$accuracy$by_state
+interval_text <- function(estimate, lo, hi) {
+  ifelse(is.na(estimate), "—", paste0(pct(estimate), " [", pct(lo), ", ", pct(hi), "]"))
+}
+knitr::kable(data.frame(Behaviour = a$state,
+                       "Precision [95% CI]" = interval_text(a$precision, a$precision_lower, a$precision_upper),
+                       "Recall [95% CI]" = interval_text(a$recall, a$recall_lower, a$recall_upper),
+                       F1 = num(a$f1), check.names = FALSE), row.names = FALSE)
 ```
 
 ```{r}
