@@ -184,3 +184,24 @@ def kss_row(session_id: str, t_ms: int, score) -> dict:
     if type(score) is not int or not 1 <= score <= 9:
         raise ValueError("KSS must be a whole number from 1 to 9")
     return {"session_id": session_id, "t_min": t_ms / 60_000, "score": score}
+
+
+def kss_due_times(drive_start_ms: int, interval_ms: int) -> tuple[int, ...]:
+    """The baseline and three follow-ups, on the session clock."""
+    return tuple(drive_start_ms + i * interval_ms for i in range(4))
+
+
+class ChallengeTry:
+    def __init__(self, states: list[str]):
+        self.sums = dict.fromkeys(states, 0.0)
+        self.has_windows = False
+
+    def add(self, probs: dict | None) -> None:
+        if probs is not None:
+            for state in self.sums:
+                self.sums[state] += probs[state]
+            self.has_windows = True
+
+    def predicted(self) -> str:
+        # Every state has the same denominator, so the sums give the same winner.
+        return max(self.sums, key=self.sums.__getitem__) if self.has_windows else "Unknown"

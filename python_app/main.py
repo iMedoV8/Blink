@@ -1,13 +1,15 @@
 """Blink Live. Run from the project folder: python -m python_app.main"""
 
 import argparse
+import re
 import sys
+from collections import deque
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from queue import Empty, SimpleQueue
 
-from PySide6.QtCore import QThread, QTimer, Signal
+from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from python_app import study
@@ -33,6 +35,7 @@ class Worker(QThread):
     result = Signal(object)  # a StepResult, or None when the camera is lost
     setup_done = Signal(str)
     notice = Signal(str)
+    kss_due = Signal(int)
 
     def __init__(
         self,
@@ -56,15 +59,17 @@ class Worker(QThread):
         self.setup_confirmation: Prompt | None = None
         self.trials: study.TrialRunner | None = None
         self.saved_trials = 0
+        self.kss_schedule: deque[int] = deque()
+        self.challenge_count = 0
+        self.challenge = (
+            study.ChallengeTry(pipeline.p["states"])
+            if session["session_type"] == "challenge"
+            else None
+        )
 
     def on_action(self, name: str) -> None:
         """Receive a window action without changing the worker's study state."""
-        if name == "acknowledge":
-            self.pipeline.acknowledge()
-        elif name == "mute":
-            self.pipeline.sound_on = not self.pipeline.sound_on
-        elif name in ("setup", "trials", "exclude"):
-            self.actions.put(name)
+        self.actions.put(name)
 
     def _drain_actions(self, t_ms: int) -> None:
         while True:
@@ -72,7 +77,26 @@ class Worker(QThread):
                 action = self.actions.get_nowait()
             except Empty:
                 return
-            if action == "setup":
+            if action == "acknowledge":
+                self.pipeline.acknowledge()
+            elif action == "mute":
+                self.pipeline.sound_on = not self.pipeline.sound_on
+            elif self.challenge is not None and action in {f"challenge_{i}" for i in range(1, 7)}:
+                states = self.pipeline.p["states"]
+                predicted = self.challenge.predicted()
+                self.challenge_count += 1
+                self.pipeline.queue(
+                    "challenge",
+                    {
+                        "session_id": self.pipeline.session_id,
+                        "t_ms": t_ms,
+                        "instructed": states[int(action[-1]) - 1],
+                        "predicted": predicted,
+                    },
+                )
+                self.notice.emit(f"Try {self.challenge_count} saved · Blink guessed {predicted}")
+                self.challenge = study.ChallengeTry(states)
+            elif action == "setup":
                 trials_running = self.trials is not None and self.trials.start_ms is not None
                 if self.setup_started is None and not trials_running:
                     self.setup_started = t_ms
@@ -154,7 +178,13 @@ class Worker(QThread):
         if self.trials is not None:
             prompt = self.trials.prompt(t_ms)
             self.pipeline.rows["trials"].extend(self.trials.rows[self.saved_trials :])
+            just_finished = self.saved_trials < len(self.trials.rows) and prompt is None
             self.saved_trials = len(self.trials.rows)
+            if just_finished and self.session["session_type"] == "study":
+                start = self.trials.rows[-1]["end_t_ms"]
+                self.kss_schedule.extend(
+                    study.kss_due_times(start, self.pipeline.p["timing"]["kss_every_ms"])
+                )
             if prompt is not None:
                 return prompt
         return self.setup_confirmation
@@ -181,7 +211,8 @@ class Worker(QThread):
                 try:
                     vision = self.make_vision()
                     camera = self.make_camera()
-                except Exception:
+                except Exception as error:
+                    self.notice.emit(str(error))
                     self.result.emit(None)
                     return
                 while not self.isInterruptionRequested():
@@ -194,6 +225,10 @@ class Worker(QThread):
                     self._drain_actions(t_ms)
                     prompt = self._study_prompt(t_ms, conn)
                     out = self.pipeline.step(vision.process(frame))
+                    if self.challenge is not None and self.pipeline.last_step_ms == t_ms:
+                        self.challenge.add(out.probs)
+                    while self.kss_schedule and t_ms >= self.kss_schedule[0]:
+                        self.kss_due.emit(self.kss_schedule.popleft())
                     self.result.emit(
                         replace(
                             out, t_ms=t_ms, image=frame.image, fps=fps.tick(t_ms), prompt=prompt
@@ -220,10 +255,16 @@ def main() -> int:
     parser.add_argument("--participant")  # P01, P02, ... never a name
     parser.add_argument("--lighting")  # bright / dim
     parser.add_argument("--camera", dest="camera_angle")  # center / side
+    parser.add_argument("--params", type=Path, default=PARAMS_FILE)
+    parser.add_argument("--db", type=Path, default=DEFAULT_DB)
+    parser.add_argument("--replay", metavar="SESSION_ID")
     args = parser.parse_args()
+    if args.participant is not None and not re.fullmatch(r"P[0-9]{2}", args.participant):
+        parser.error("participant code must be P followed by two digits, for example P01")
+    args.db = args.db.expanduser().resolve()
 
     app = QApplication(sys.argv)
-    params, status = load_params(PARAMS_FILE)
+    params, status = load_params(args.params.expanduser())
     window = BlinkWindow(
         params["states"] if params else [], status, alerts=params["alerts"] if params else None
     )
@@ -231,6 +272,23 @@ def main() -> int:
     QMessageBox.information(window, "Blink", DISCLAIMER)  # the start-up disclaimer (SAFETY)
     if params is None:
         return app.exec()  # UNCALIBRATED: show why, detect nothing
+
+    if args.replay:
+        from python_app.replay import ReplayWorker
+
+        window.setWindowTitle("Blink Live — REPLAY")
+        window.video.setText("REPLAY · camera off")
+        window.status = f"REPLAY · {args.replay} · {status}"
+        window.statusBar().showMessage(window.status)
+        pipeline = Pipeline(params, args.replay, datetime.now(UTC), record=False)
+        pipeline.sound_on = False
+        replay = ReplayWorker(args.db, args.replay, pipeline)
+        replay.result.connect(window.show_result)
+        replay.notice.connect(window.show_notice)
+        app.aboutToQuit.connect(replay.requestInterruption)
+        app.aboutToQuit.connect(replay.wait)
+        replay.start()
+        return app.exec()
 
     import cv2
 
@@ -244,7 +302,7 @@ def main() -> int:
         make_camera=lambda: Camera(cv2.VideoCapture(0)),
         make_vision=lambda: Vision.create(yolo_every_n=params["timing"]["yolo_every_n_frames"]),
         pipeline=pipeline,
-        db_path=DEFAULT_DB,
+        db_path=args.db,
         session={
             "session_type": args.session_type,
             "participant": args.participant,
@@ -257,13 +315,20 @@ def main() -> int:
     worker.setup_done.connect(window.show_setup_done)
     worker.notice.connect(window.show_notice)
     window.action.connect(worker.on_action)
-    window.kss_rated.connect(
-        lambda score: pipeline.queue("kss", study.kss_row(session_id, window.last_t_ms, score))
-    )
+    if args.session_type == "challenge":
+        window.setWindowTitle("Blink Live — Challenge")
+        window.shortcuts.setText("1–6  Label the try in state order\nM  Toggle sound")
+        window.show_notice("Challenge mode · act out a behaviour and label the finished try")
     if args.session_type == "study":
-        reminder = QTimer(window)
-        reminder.timeout.connect(window.show_kss_reminder)
-        reminder.start(params["timing"]["kss_every_ms"])
+        window.scheduled_kss = True
+        worker.kss_due.connect(window.show_kss_slot)
+
+        def save_kss(score: int) -> None:
+            if window.kss_due_ms is not None:
+                pipeline.queue("kss", study.kss_row(session_id, window.kss_due_ms, score))
+                window.kss_due_ms = None
+
+        window.kss_rated.connect(save_kss)
     app.aboutToQuit.connect(worker.requestInterruption)
     app.aboutToQuit.connect(worker.wait)  # let the worker save its last rows
     worker.start()

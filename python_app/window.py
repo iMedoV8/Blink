@@ -2,20 +2,33 @@
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, Qt, QUrl, Signal, Slot
-from PySide6.QtGui import QFont, QFontDatabase, QImage, QKeySequence, QPixmap, QShortcut
+from PySide6.QtCore import QEasingCurve, QPoint, QPointF, Qt, QUrl, QVariantAnimation, Signal, Slot
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QFontDatabase,
+    QImage,
+    QKeySequence,
+    QPainter,
+    QPixmap,
+    QShortcut,
+)
 from PySide6.QtMultimedia import QSoundEffect
 from PySide6.QtWidgets import (
     QDialog,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QListWidget,
     QMainWindow,
     QProgressBar,
     QPushButton,
+    QSizePolicy,
+    QStackedLayout,
     QVBoxLayout,
     QWidget,
 )
@@ -50,12 +63,16 @@ QMainWindow, QWidget {
     color: #E6ECF5;
     border-radius: 0px;
 }
+QWidget#overlay, QWidget#header { background: transparent; }
+QLabel#wordmark { font-size: 24px; font-weight: 700; padding: 0 18px; }
+QLabel#stateMetrics { color: #9AA8BC; background: transparent; }
+QLabel#shortcuts { padding: 12px; color: #9AA8BC; }
 QLabel#videoFeed {
     background-color: #090D14;
     border: 1px solid #22304A;
     color: #7A8AA1;
 }
-QWidget#sidePanel {
+QWidget#sidePanel, QWidget#statePanel, QLabel#shortcuts {
     background-color: #111927;
     border: 1px solid #22304A;
 }
@@ -295,6 +312,80 @@ class KssDialog(QDialog):
             super().keyPressEvent(event)
 
 
+class RecordingStrip(QWidget):
+    """Four display channels over the last 65 seconds, with gaps for missing observations."""
+
+    states = ("Normal", "Distracted", "Using Phone", "Eating", "Drinking", "Drowsy")
+    span_ms = 65_000
+    display_step_ms = 100
+
+    def __init__(self):
+        super().__init__()
+        self.samples = deque()
+        self.setMinimumHeight(150)
+        self.setAccessibleName("Recording strip: state, eye openness, yaw and pitch")
+
+    def append(self, result) -> None:
+        if self.samples and result.t_ms - self.samples[-1][0] < self.display_step_ms:
+            return
+        values = (None, None, None)
+        if result.state != "Unknown":
+            values = getattr(result, "measurements", values)
+        self.samples.append((result.t_ms, result.state, values))
+        while self.samples[0][0] < result.t_ms - self.span_ms:
+            self.samples.popleft()
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor("#0D121B"))
+        left, right, height = 92, self.width() - 12, self.height()
+        if right <= left:
+            return
+        width = right - left
+        painter.setPen(QColor("#22304A"))
+        painter.drawRect(self.rect().adjusted(0, 0, -1, -1))
+        for i in range(7):
+            x = int(right - width * 10_000 * i / self.span_ms)
+            painter.drawLine(x, 10, x, height - 14)
+        lanes = (
+            ("State", "#E6ECF5", 0, 5),
+            ("EAR", "#7FAEF0", 0, 0.5),
+            ("Yaw", "#E4C27A", -90, 90),
+            ("Pitch", "#B9A3E3", -90, 90),
+        )
+        lane_height = (height - 18) / len(lanes)
+        for i, (label, color, low, high) in enumerate(lanes):
+            painter.setPen(QColor(color))
+            top = i * lane_height + 8
+            painter.drawText(14, int(top + lane_height / 2), label)
+            previous = None
+            for time_ms, state, values in self.samples:
+                value = (
+                    self.states.index(state)
+                    if i == 0 and state in self.states
+                    else (None if i == 0 else values[i - 1])
+                )
+                if value is None:
+                    previous = None
+                    continue
+                x = right - width * (self.samples[-1][0] - time_ms) / self.span_ms
+                fraction = (min(high, max(low, value)) - low) / (high - low)
+                y = top + (fraction if i == 0 else 1 - fraction) * (lane_height - 4)
+                point = QPointF(x, y)
+                if previous is not None:
+                    if i == 0:
+                        edge = QPointF(x, previous.y())
+                        painter.drawLine(previous, edge)
+                        painter.drawLine(edge, point)
+                    else:
+                        painter.drawLine(previous, point)
+                previous = point
+        painter.setPen(QColor("#9AA8BC"))
+        painter.drawText(left, height - 4, "−65 s")
+        painter.drawText(right - 26, height - 4, "now")
+
+
 class BlinkWindow(QMainWindow):
     """Main Blink Live window: displays worker results and emits operator actions."""
 
@@ -311,6 +402,8 @@ class BlinkWindow(QMainWindow):
         self.frame_prompt: Prompt | None = None
         self.study_notice: Prompt | None = None
         self.kss_reminder = False
+        self.scheduled_kss = False
+        self.kss_due_ms: int | None = None
 
         self.video = QLabel("camera starting")
         self.video.setObjectName("videoFeed")
@@ -334,35 +427,69 @@ class BlinkWindow(QMainWindow):
 
         warning_band = QHBoxLayout()
         warning_band.setSpacing(0)
+        wordmark = QLabel("Blink")
+        wordmark.setObjectName("wordmark")
+        warning_band.addWidget(wordmark)
         self.banner.setFixedHeight(72)
         warning_band.addWidget(self.banner, stretch=1)
         warning_band.addWidget(self.ack_button)
         self.prompt_band = PromptBand()
 
-        side = QVBoxLayout()
-        side.setSpacing(12)
-        side.setContentsMargins(16, 16, 16, 16)
-        for widget in (self.state_card, self.badge):
-            side.addWidget(widget)
-
-        self.bars: dict[str, QProgressBar] = {}
-        for s in states:
-            bar = QProgressBar()
-            bar.setRange(0, 100)
-            bar.setFormat(f"{s}  %p%")
-            self.bars[s] = bar
-            side.addWidget(bar)
-        side.addWidget(self.events)
+        state_panel = QWidget()
+        state_panel.setObjectName("statePanel")
+        state_layout = QVBoxLayout(state_panel)
+        self.state_metrics = QLabel("—  probability  ·  —  mean EAR")
+        self.state_metrics.setObjectName("stateMetrics")
+        for widget in (self.state_card, self.state_metrics, self.badge):
+            state_layout.addWidget(widget)
 
         side_panel = QWidget()
         side_panel.setObjectName("sidePanel")
-        side_panel.setLayout(side)
+        side_panel.setMinimumWidth(248)
+        side = QVBoxLayout(side_panel)
+        side.setSpacing(8)
+        side.setContentsMargins(14, 14, 14, 14)
+        side.addWidget(QLabel("All six states"))
+        self.bars: dict[str, QProgressBar] = {}
+        for label in states:
+            bar = QProgressBar()
+            bar.setRange(0, 100)
+            bar.setFormat(f"{label}  —")
+            self.bars[label] = bar
+            side.addWidget(bar)
+        side.addWidget(QLabel("Last events"))
+        self.events.setMaximumHeight(100)
+        side.addWidget(self.events)
 
-        row = QHBoxLayout()
-        row.setSpacing(12)
-        row.setContentsMargins(12, 12, 12, 12)
-        row.addWidget(self.video, stretch=3)
-        row.addWidget(side_panel, stretch=1)
+        self.recording = RecordingStrip()
+        self.shortcuts = QLabel(
+            "C  Personal set-up        T  Acted trials\n"
+            "X  Flag trial        K  Sleepiness rating\n"
+            "M  Toggle sound"
+        )
+        self.shortcuts.setObjectName("shortcuts")
+        overlay = QWidget()
+        overlay.setObjectName("overlay")
+        overlay.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        grid = QGridLayout(overlay)
+        grid.setContentsMargins(16, 16, 16, 16)
+        grid.setSpacing(14)
+        grid.addWidget(state_panel, 0, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        grid.addWidget(side_panel, 0, 1, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
+        grid.addWidget(self.recording, 2, 0)
+        grid.addWidget(
+            self.shortcuts, 2, 1, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight
+        )
+        grid.setRowStretch(1, 1)
+        grid.setColumnStretch(0, 1)
+
+        camera = QWidget()
+        self.camera_stack = QStackedLayout(camera)
+        self.camera_stack.setStackingMode(QStackedLayout.StackingMode.StackAll)
+        self.video.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        self.camera_stack.addWidget(self.video)
+        self.camera_stack.addWidget(overlay)
+        self.camera_stack.setCurrentWidget(overlay)
 
         central = QWidget()
         layout = QVBoxLayout(central)
@@ -370,15 +497,27 @@ class BlinkWindow(QMainWindow):
         layout.setSpacing(0)
         layout.addLayout(warning_band)
         layout.addWidget(self.prompt_band)
-        layout.addLayout(row, stretch=1)
+        layout.addWidget(camera, stretch=1)
         self.setCentralWidget(central)
+        self.setMinimumSize(740, 580)
+        self.resize(1280, 800)
         self.statusBar().showMessage(status)
+        self.critical_fade = QVariantAnimation(self)
+        self.critical_fade.setStartValue(QColor("#E5484D"))
+        self.critical_fade.setKeyValueAt(0.5, QColor("#EF6B6F"))
+        self.critical_fade.setEndValue(QColor("#E5484D"))
+        self.critical_fade.setDuration(1250)
+        self.critical_fade.setLoopCount(-1)
+        self.critical_fade.setEasingCurve(QEasingCurve.Type.InOutSine)
+        self.critical_fade.valueChanged.connect(self._critical_color)
 
         self.kss_dialog = KssDialog(self)
         self.kss_dialog.accepted.connect(self._save_kss_rating)
         self.kss_dialog.rejected.connect(self._refresh_prompt)
         for key, name in KEYS.items():
             shortcut = QShortcut(QKeySequence(key), self)
+            if key.isdigit():
+                shortcut.setAutoRepeat(False)
             if name == "kss":
                 shortcut.activated.connect(self.open_kss)
             else:
@@ -391,15 +530,25 @@ class BlinkWindow(QMainWindow):
         """Slot: runs on the window's thread each time the worker emits a result."""
         self._show_result_prompt(r)
         if r is None:
+            self.video.clear()
+            self.video.setText("Camera lost")
+            self.state_metrics.setText("—  probability  ·  —  mean EAR")
             self.state_card.setText("Camera lost")
             self._set_state_color("Unknown")
             self._set_banner("OFF", "")
             return
+        self.recording.append(r)
+        probability = r.probs.get(r.state) if r.probs else None
+        ear = getattr(r, "measurements", (None,))[0]
+        p_text = "—" if probability is None else f"{probability:.2f}"
+        ear_text = "—" if ear is None else f"{ear:.2f}"
+        self.state_metrics.setText(f"{p_text}  probability  ·  {ear_text}  mean EAR")
         self.state_card.setText(r.state)
         self._set_state_color(r.state)
         for s, bar in self.bars.items():
             p = None if r.probs is None else r.probs.get(s)
             bar.setValue(0 if p is None else round(100 * p))
+            bar.setFormat(f"{s}  —" if p is None else f"{s}  {p:.2f}")
             color = BEHAVIOUR_COLORS.get(s, "#7A8AA1") if s == r.state else "#7A8AA1"
             bar.setStyleSheet(f"QProgressBar::chunk {{ background-color: {color}; }}")
         if r.alert_level == "INFO":
@@ -462,8 +611,17 @@ class BlinkWindow(QMainWindow):
         self.kss_reminder = True
         self._refresh_prompt()
 
+    @Slot(int)
+    def show_kss_slot(self, due_ms: int) -> None:
+        if self.kss_dialog.isVisible():
+            self.kss_dialog.reject()
+        self.kss_due_ms = due_ms
+        self.show_kss_reminder()
+
     @Slot()
     def open_kss(self) -> None:
+        if self.scheduled_kss and self.kss_due_ms is None:
+            return
         self.kss_dialog.open()
         self.show_kss_reminder()
         self.kss_dialog.move(
@@ -486,14 +644,30 @@ class BlinkWindow(QMainWindow):
         h, w = bgr.shape[:2]
         rgb = bgr[:, :, ::-1].copy()
         image = QImage(rgb.data, w, h, 3 * w, QImage.Format.Format_RGB888)
-        self.video.setPixmap(QPixmap.fromImage(image))
+        self.video.setPixmap(
+            QPixmap.fromImage(image).scaled(
+                self.video.size(),
+                Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                Qt.TransformationMode.FastTransformation,
+            )
+        )
 
     def _set_state_color(self, state: str) -> None:
         color = BEHAVIOUR_COLORS.get(state, "#E6ECF5")
         self.state_card.setStyleSheet(f"color: {color};")
 
+    def _critical_color(self, color: QColor) -> None:
+        self.banner.setStyleSheet(f"background: {color.name()}; color: #111111")
+
     def _set_banner(self, severity: str, text: str) -> None:
         self.banner.setText(text)
+        if self.banner.property("severity") == severity:
+            return
+        if severity == "CRITICAL":
+            self.critical_fade.start()
+        else:
+            self.critical_fade.stop()
+            self.banner.setStyleSheet("")
         self.banner.setProperty("severity", severity)
         self.banner.style().unpolish(self.banner)
         self.banner.style().polish(self.banner)

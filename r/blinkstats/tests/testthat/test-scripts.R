@@ -26,23 +26,9 @@ test_that("STAT-MODELS, CALIBRATION, ACCURACY and CONFIDENCE: both study scripts
   settings$trials$normal_block_ms <- 10000
   write_sim_study_db(db, n_people = 6, seed = 42, settings = settings, trial_scale = 0.5)
 
-  write_outside <- function(path, source, labels) {
-    fields <- c("t_ms", "face_visible", "visibility", "ear_l", "ear_r", "ear_avg", "mar",
-                "yaw_deg", "pitch_deg", "roll_deg", "hand_mouth_d", "hand_ear_d",
-                "obj_class", "obj_score", "participant_code", "video_id", "label")
-    videos <- lapply(seq_along(labels), function(i) {
-      code <- sprintf("%s-%02d", source, i)
-      sim <- simulate_session(participant = code, states = rep(names(labels)[i], 60), seed = 50 + i)
-      rows <- transform(sim$observations, face_visible = visibility > 0, roll_deg = NA_real_,
-                        participant_code = code, video_id = paste0(code, "-V1"),
-                        label = unname(labels[true_state]))
-      rows[fields]
-    })
-    utils::write.csv(do.call(rbind, videos), path, row.names = FALSE, na = "")
-  }
-  write_outside(dmd, "DMD", c(Normal = "safe_drive", Drowsy = "eyes_closed",
+  write_sim_outside(dmd, "DMD", c(Normal = "safe_drive", Drowsy = "eyes_closed",
                              `Using Phone` = "texting_right", Drinking = "drinking"))
-  write_outside(uta, "UTA", c(Normal = "0", Drowsy = "10", Normal = "0", Drowsy = "10"))
+  write_sim_outside(uta, "UTA", c(Normal = "0", Drowsy = "10", Normal = "0", Drowsy = "10"))
 
   run <- function(script, ...) {
     log <- file.path(folder, "script.log")
@@ -56,7 +42,8 @@ test_that("STAT-MODELS, CALIBRATION, ACCURACY and CONFIDENCE: both study scripts
   train_log <- run("make_params_v1.R", paste0("--outside=", dmd), paste0("--params-out=", params_file))
   expect_true(any(grepl("safe_drive", train_log, fixed = TRUE)))
   params <- jsonlite::fromJSON(params_file)
-  expect_true(params$calibrated)
+  expect_false(params$calibrated)
+  expect_identical(params$params_version, "v1-simulated")
   expect_identical(params$states, BLINK_STATES)
   expect_identical(dim(params$model$coefficients), c(6L, 10L))
   expect_true(all(c("enter_prob", "exit_prob", "min_event_ms") %in% names(params$events)))
@@ -70,6 +57,7 @@ test_that("STAT-MODELS, CALIBRATION, ACCURACY and CONFIDENCE: both study scripts
   results <- readRDS(results_file)
   expect_true(all(c("accuracy", "accuracy_ci", "reliability", "brier", "brier_no_skill",
                     "n_trials", "n_unknown", "n_people", "h1", "outside") %in% names(results)))
+  expect_true(results$simulated)
   expect_equal(results$n_trials, 6 * 24)
   expect_equal(results$n_people, 6)
   expect_true(all(c("p_exact", "n_zero") %in% names(results$h1)))

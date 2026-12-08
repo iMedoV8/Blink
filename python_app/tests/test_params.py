@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -6,19 +7,9 @@ from python_app.detector import load_params
 
 
 def small_params(calibrated=False):
-    """The smallest params file that passes every check: 2 states, 1 feature."""
-    return {
-        "params_version": "v1" if calibrated else "v0",
-        "calibrated": calibrated,
-        "states": ["Normal", "Drowsy"],
-        "population": {},
-        "features": {"names": ["ear_z"]},
-        "model": {"intercept": [0, 0], "coefficients": [[0], [1]]},
-        "events": {},
-        "alerts": {},
-        "timing": {},
-        "head_pose_z": 2.58,
-    }
+    params = json.loads(Path("models/params_v0.json").read_text())
+    params.update(params_version="v1" if calibrated else "v0", calibrated=calibrated)
+    return params
 
 
 def write(tmp_path, content):
@@ -59,3 +50,21 @@ def test_stat_models_v0_loads_but_says_uncalibrated(tmp_path):
 
 def test_stat_models_v1_is_calibrated(tmp_path):
     assert load_params(write(tmp_path, small_params(calibrated=True)))[1] == "CALIBRATED (v1)"
+
+
+@pytest.mark.parametrize(
+    "section, field, value",
+    [
+        ("timing", "observation_hz", 0),
+        ("timing", "kss_every_ms", None),
+        ("model", "intercept", None),
+        ("features", "scale", [0.0] * 10),
+        ("events", "enter_prob", float("nan")),
+    ],
+)
+def test_stat_models_rejects_unusable_runtime_values(tmp_path, section, field, value):
+    p = small_params()
+    p[section][field] = value
+    params, status = load_params(write(tmp_path, p))
+    assert params is None
+    assert status.startswith("UNCALIBRATED")

@@ -7,6 +7,9 @@ args <- script_args(list(db = "data/blink.sqlite", outside = "~/blink-outside/dm
 settings <- yaml::read_yaml("r/blinkstats/inst/config/settings.yml")
 d <- load_blink(args$db)
 study <- d$sessions[d$sessions$session_type == "study", ]
+sources <- study$params_version %in% "simulated"
+if (any(sources) && !all(sources)) stop("use separate databases for real and simulated studies", call. = FALSE)
+simulated <- length(sources) > 0L && all(sources)
 obs <- d$observations[d$observations$session_id %in% study$session_id, ]
 trials <- d$trials[d$trials$session_id %in% study$session_id, ]
 code_of <- function(session) study$participant_code[match(session, study$session_id)]
@@ -36,7 +39,10 @@ fitted_values <- function(fit_people) {
 # Labelled study windows. The population arm and the outside rows use the pooled set-up.
 make_windows <- function(people, values, personal) {
   mine <- obs[obs$participant_code %in% people & is.na(obs$setup_step), ]
-  w <- do.call(rbind, lapply(split(mine, mine$session_id), function(s) {
+  last <- tapply(trials$end_t_ms, trials$session_id, max)
+  valid <- !is.na(last[mine$session_id]) & mine$t_ms <= last[mine$session_id]
+  # Drive-only windows cannot have trial labels, so skip feature extraction for them.
+  w <- do.call(rbind, lapply(split(mine[valid, , drop = FALSE], mine$session_id[valid]), function(s) {
     me <- if (personal) setup_values(d$calibrations, s$session_id[1], values$pop) else values$pop
     window_features(s, me, values$fill, settings$timing)
   }))
@@ -78,9 +84,11 @@ model <- train_model(windows, BLINK_STATES, FEATURE_NAMES)
 n_study <- length(unique(windows$participant_code[windows$participant_code %in% people]))
 n_outside <- length(unique(outside_train$participant_code))
 params <- c(list(
-  params_version = "v1", created_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
-  trained_on = sprintf("study sessions, %d participants, plus %s", n_study, outside_source),
-  calibrated = TRUE, states = BLINK_STATES, population = v$pop,
+  params_version = if (simulated) "v1-simulated" else "v1",
+  created_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
+  trained_on = if (simulated) "simulated data" else
+    sprintf("study sessions, %d participants, plus %s", n_study, outside_source),
+  calibrated = !simulated, states = BLINK_STATES, population = v$pop,
   features = list(names = FEATURE_NAMES, center = unname(model$center),
                   scale = unname(model$scale), fill = v$fill),
   model = model_numbers(model), events = best),

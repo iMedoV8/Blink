@@ -6,12 +6,13 @@ Questions only the team can answer. Each has a **recommended answer first**. Whe
 
 | ID | Question | Recommendation | Status |
 |---|---|---|---|
-| OQ-12 | **The demo and study laptop.** The speed targets depend on it. | Choose one laptop for the study and the demo; measure FPS on it in the first week. `[TEAM TO FILL]` | Open |
 | OQ-24 | **The look of every screen.** Do we build Blink Live, Blink Lab and the reports exactly as drawn in [DESIGN.md](../DESIGN.md) and [design/README.md](../design/README.md)? | Agree it as the next free **D-** number: the "Sleep lab" look; Blink Live dark with the full-camera layout (C); Blink Lab light with a left navigation column (layout 2); square corners, no cards or shadows; the CRITICAL band fades at 0.8 Hz and never flashes. After that, a change to the look is a team decision with before-and-after stills. | Open |
 | OQ-25 | **Can the volunteer see the warnings?** The volunteer may see the Live window, warnings included, during the 15-minute boring drive. A warning could wake them and bias H2. | Record for each session whether the screen faced the volunteer (a `sessions` column, App lead), and report H2 with and without those sessions as an exploratory check; or turn the screen away during the drive. Decide before `prereg-v1.0`. | Open |
-| OQ-26 | **How long is the personal set-up?** Ten documents call it "the 30-second set-up" (requirements CALIBRATION, D-010, D-011, study.md), but `settings.yml` sets 10 s forward + 10 s blink + 3 s eyes closed = 23 s, and the app follows `settings.yml` (`timing.setup_ms`). | Keep 23 s and say "about 25-second set-up" in the documents; or lengthen the blink step to 17 s so it is 30 s (more open-eye data for the mixture). The code needs no change either way. Decide before `prereg-v1.0`. | Open |
-| OQ-27 | **Where does SPEED-ALERT stop the clock?** requirements.md: "from the moment the evidence crosses the cut-off to the warning on screen". | Start when the event rule is met (probability ≥ `enter_prob` for `min_event_ms`) and stop at the first, quiet **INFO** banner (SCREEN-WARNING: "the banner appears and escalates calmly"; still live-02). The rule's durations are decisions, not delay. `make perf` prints the bound `step_ms + 1000 / observation_hz + p95 + one screen refresh` (about 650 ms with `params_v0`). See [testing.md §4](testing.md#4-speed-checks). | Open |
 | OQ-28 | **The outside test's "Drowsy recall" ([statistics.md §11](statistics.md#11-the-outside-test-uta-rldd)).** The old wording ("the recall at the share our own study's cut-offs give") could be read two ways. | The share of drowsy UTA-RLDD videos in which the deployed event rule opens at least one Drowsy event, reported next to the same share on alert videos (already written into §11 and `outside_test()`). Confirm before `prereg-v1.0`. | Open |
+
+| OQ-29 | **Ready screen session control.** The Pencil Ready frame shows a Start button. The written design starts a session at launch. | Keep launch and quit as the operator controls until the team agrees whether to add the Ready screen. | Open |
+
+| OQ-30 | **Session event rates by lighting.** The statistics plan compares sessions by lighting, while each study session uses both lights and the session row records the starting light. | Report the current comparison as starting-order only. Use trial lighting for held-out accuracy. Decide on block-level exposure before making claims about event rates within each light. | Open |
 
 ## Closed
 
@@ -39,3 +40,6 @@ Questions only the team can answer. Each has a **recommended answer first**. Whe
 | OQ-21 | Python version and OpenCV packages | D-001, D-012 |
 | OQ-22 | Spec-kit for team members without AI | D-014 |
 | OQ-23 | Outside driver datasets | D-019 (DMD in training, UTA-RLDD as the outside test) |
+| OQ-12 | Demo and study laptop | D-025 |
+| OQ-26 | Personal set-up duration | D-023 |
+| OQ-27 | SPEED-ALERT measurement interval | D-024 |

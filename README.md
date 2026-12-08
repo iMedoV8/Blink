@@ -52,3 +52,29 @@ install.packages(c("devtools", "testthat", "DBI", "RSQLite", "ggplot2", "jsonlit
 ```bash
 Rscript -e 'source("r/blinkstats/R/simulate.R"); s <- simulate_session(seed=1); print(head(s$observations)); print(s$events)'
 ```
+
+## Run Blink
+
+From the repository root:
+
+```bash
+.venv/bin/python -m python_app.main --session-type demo
+Rscript -e 'shiny::runApp("r/shiny", host = "127.0.0.1", port = 3838)'
+```
+
+Blink Lab opens on port 3838 and follows the latest Live observations. Both apps use `data/blink.sqlite` by default. For a separate database, give Live `--db PATH` and set `BLINK_DB=PATH` for Lab. Use absolute paths for Lab. Live uses the checked-in simulated v0 params by default. Select another R-generated file with `--params PATH`.
+
+Choose a session in Lab's Analysis page to download its PDF. Install the Quarto CLI for PDF export. In Live, `--session-type challenge` enables labels 1–6 in params order. For an offline replay, use `--replay SESSION_ID` and point `--db` at the source measurements.
+
+## Run the simulated study
+
+```bash
+make demo-data
+BLINK_DB="$PWD/data/demo/study.sqlite" BLINK_RESULTS="$PWD/data/demo/results.rds" \
+  Rscript -e 'shiny::runApp("r/shiny", host = "127.0.0.1", port = 3838)'
+quarto render r/quarto/paper.qmd -P db:../../data/demo/study.sqlite \
+  -P outside_train:../../data/demo/dmd.csv -P outside_test:../../data/demo/uta.csv
+quarto render r/quarto/session_report.qmd -P db:../../data/demo/study.sqlite -P session_id:S-P01
+```
+
+The generated model, study, and outside records are simulated. For a fresh run, choose another ignored output path, for example `make demo-data DEMO_DIR=data/demo2`.

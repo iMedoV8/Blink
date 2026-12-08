@@ -189,9 +189,10 @@ class FakeVision:
         return frame(camera_frame.t_ms, ear=0.3)
 
 
-def make_worker(tmp_path, monkeypatch, times, participant="P07", **kwargs):
+def make_worker(tmp_path, monkeypatch, times, participant="P07", session_type="study", **kwargs):
     params = deepcopy(PIPELINE_PARAMS)
     params["timing"]["setup_ms"] = {"forward": 100, "blink": 100, "closed": 100}
+    params["timing"]["kss_every_ms"] = 300_000
     pipeline = Pipeline(params, SESSION_ID, STARTED)
     camera = FakeCamera(times)
     worker = main.Worker(
@@ -200,7 +201,7 @@ def make_worker(tmp_path, monkeypatch, times, participant="P07", **kwargs):
         pipeline,
         tmp_path / "study.sqlite",
         {
-            "session_type": "study",
+            "session_type": session_type,
             "participant": participant,
             "lighting": "bright",
             "camera_angle": "center",
@@ -373,3 +374,25 @@ def test_fatigue_study_window_keeps_the_reminder_until_a_rating(window):
     window.open_kss()
     QTest.keyClick(dialog, Qt.Key.Key_7)
     assert window.prompt_band.isHidden()
+
+
+def test_fatigue_study_worker_prompts_only_at_four_drive_slots(tmp_path, monkeypatch):
+    order_dir = tmp_path / "data" / "orders"
+    order_dir.mkdir(parents=True)
+    (order_dir / "P07.csv").write_text(ORDER_HEADER + "1,Normal,bright,100,0,\n")
+    monkeypatch.chdir(tmp_path)
+    worker = make_worker(tmp_path, monkeypatch, (0, 50, 100, 300_100, 600_100, 900_100, 1_200_100))
+    due = []
+    worker.kss_due.connect(due.append)
+    worker.actions.put("trials")
+    worker.run()
+    assert due == [100, 300_100, 600_100, 900_100]
+
+
+def test_challenge_worker_saves_one_try_per_label_key(tmp_path, monkeypatch):
+    worker = make_worker(tmp_path, monkeypatch, (0, 500, 600, 700), session_type="challenge")
+    worker.result.connect(lambda out: worker.on_action("challenge_1") if out.t_ms == 500 else None)
+    worker.run()
+    with closing(connect(worker.db_path)) as conn:
+        rows = conn.execute("SELECT t_ms, instructed, predicted FROM challenge").fetchall()
+    assert rows == [(600, "Normal", "Normal")]

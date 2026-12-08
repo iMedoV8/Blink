@@ -19,6 +19,7 @@ pred <- trial_predictions(runs$personal$lopo, trials, BLINK_STATES, params$timin
 pred$participant_code <- study$participant_code[match(pred$session_id, study$session_id)]
 pred$lighting <- trials$lighting[match(pred$trial_id, trials$trial_id)]
 acc <- accuracy_table(pred, BLINK_STATES)
+acc$by_state <- cbind(acc$by_state, accuracy_intervals_by_state(pred, BLINK_STATES))
 acc_ci <- cluster_boot_ci(pred, function(x) mean(x$instructed == x$predicted))
 
 known <- pred[pred$predicted != "Unknown", ]
@@ -79,13 +80,24 @@ if (file.exists(args$uta)) {
   cat("UTA outside test: not measured yet (0 people).\n")
 }
 
+thresholds <- setNames(vapply(study$session_id, function(id) {
+  setup_values(d$calibrations, id, pop)$ear_threshold
+}, numeric(1)), study$session_id)
+drive_start <- tapply(all_trials$end_t_ms, all_trials$session_id, max)
+drive_start <- as.list(drive_start)
+kss <- d$kss[d$kss$session_id %in% study$session_id, ]
+ratings <- eye_closure_before(obs, kss, as.list(thresholds), drive_start,
+                              minutes = params$timing$kss_every_ms / 60000)
+ratings$participant_code <- study$participant_code[match(ratings$session_id, study$session_id)]
+h2 <- h2_fatigue(ratings)
+conditions <- condition_results(pred)
+simulated <- any(study$params_version %in% "simulated")
 n_people <- length(unique(pred$participant_code))
 saveRDS(list(accuracy = acc, accuracy_ci = acc_ci, reliability = rel,
              brier = brier_score(known, known$instructed, BLINK_STATES),
              brier_no_skill = brier_no_skill(known$instructed, BLINK_STATES),
              n_trials = nrow(pred), n_unknown = nrow(pred) - nrow(known), n_people = n_people,
-             h1 = h1, outside = outside, outside_reason = outside_reason),
+             h1 = h1, h2 = h2, conditions = conditions, simulated = simulated,
+             outside = outside, outside_reason = outside_reason),
         file.path(args$`out-dir`, "results.rds"))
 cat(sprintf("Used %d study people.\n", n_people))
-
-# --- Analysis lead: H2 and the conditions analysis are added below (they use study, obs, pop, pred). ---

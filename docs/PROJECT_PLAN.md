@@ -33,7 +33,7 @@ In the presentation: "There isn't a single hand-picked number in our app. Everyt
 | `FATIGUE-STUDY` | Volunteers watch a boring 15-minute drive and rate their sleepiness every 5 minutes. Does eye closure rise with sleepiness? |
 | `EXPERIMENT` | The analysis plan is written before the sessions, and each person is tested on a model that never saw them. |
 | `SIMULATOR` | Fake drivers with known answers, made in R, test every analysis before real data exist. |
-| `CALIBRATION` | A 30-second personal set-up learns each driver's own eye openness and normal head position. |
+| `CALIBRATION` | A 23-second personal set-up learns each driver's own eye openness and normal head position. |
 | `BLACK-BOX` | Pick any warning to see the 20 seconds of measurements behind it; a one-click report per session. |
 | `CHALLENGE` | The professor acts out behaviours and the system is scored live, with an honest uncertainty range. |
 
@@ -63,7 +63,7 @@ flowchart LR
 
 ## 3. How each behaviour is detected
 
-1. **Personal set-up (30 seconds):** look forward, blink normally, close your eyes for 3 seconds. R fits this person's **eye-openness cut-off** (where their "open" and "closed" values separate, using a two-curve Gaussian mixture) and their **normal head position** (average and spread). If the set-up fails, the app uses the population values.
+1. **Personal set-up (23 seconds):** look forward, blink normally, close your eyes for 3 seconds. R fits this person's **eye-openness cut-off** (where their "open" and "closed" values separate, using a two-curve Gaussian mixture) and their **normal head position** (average and spread). If the set-up fails, the app uses the population values.
 2. **Measure, every frame:** eye openness (EAR), mouth opening (MAR), head angles (yaw, pitch), how close the hands are to the mouth and the ear, and which object YOLO sees (phone, cup or bottle, food).
 3. **Summarise, every second:** about ten features over the last second, such as "share of frames with eyes closed", "how far the head is turned compared with *your* normal", "closest hand to the ear", "phone score".
 4. **Decide:** one **multinomial logistic model**, fitted in R on our recordings plus an outside dataset (DMD; [D-019](decisions.md)), turns the features into a probability for each of the six states. It is always tested on our own volunteers it never saw; a second outside dataset (UTA-RLDD) tests it on people filmed by someone else.
@@ -87,7 +87,7 @@ Full list and methods: [statistics.md](statistics.md).
 
 **About 10–12 volunteers, one group, about 39 minutes each, seated, no driving** ([D-010](decisions.md), [D-021](decisions.md)):
 1. The short agreement read out, and a code (P01, P02…).
-2. The 30-second set-up.
+2. The 23-second set-up.
 3. **24 short acted trials:** each behaviour twice in bright light and twice in dim light, in random order; each lighting block starts with a 2-minute "just watch the road" Normal block, and half the volunteers start in dim light. The app prompts "Now: drink from the bottle" and records the start and end.
 4. **A 15-minute boring drive video**, with a sleepiness rating (1–9) asked out loud every 5 minutes.
 5. Thank you.
@@ -152,7 +152,7 @@ With three people, one person takes both Vision and App.
 ## 13. The 10-minute demo
 
 1. **Hook:** "Every decision you're about to see was calculated in R."
-2. **Personal set-up:** a volunteer does the 30-second set-up; their cut-off appears.
+2. **Personal set-up:** a volunteer does the 23-second set-up; their cut-off appears.
 3. **Live behaviours:** the probability bars move; one calm warning, no constant beeping.
 4. **Black Box:** pick the warning and see the evidence.
 5. **The science:** accuracy on unseen people, personal vs population, the reliability chart, eye closure vs sleepiness.
