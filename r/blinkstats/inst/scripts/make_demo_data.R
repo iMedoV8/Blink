@@ -38,18 +38,20 @@ DBI::dbWithTransaction(con, {
     interval <- settings$timing$kss_every_ms
     set.seed(100L + i)
     # Planted within-person association for checking the H2 display.
-    dummy <- seq_len(3L * interval / 1000)
-    chance <- rep(c(.06, .17, .31) + i / 100, each = interval / 1000)
-    closed <- stats::runif(length(dummy)) < chance
+    hz <- settings$timing$observation_hz
+    n_per_interval <- round(interval * hz / 1000)
+    sample_index <- seq_len(3L * n_per_interval)
+    chance <- rep(c(.06, .17, .31) + i / 100, each = n_per_interval)
+    closed <- stats::runif(length(sample_index)) < chance
     DBI::dbAppendTable(con, "observations", data.frame(
-      session_id = id, t_ms = start + dummy * 1000L, visibility = 1,
+      session_id = id, t_ms = start + round(sample_index * 1000 / hz), visibility = 1,
       ear_avg = ifelse(closed, .13, .32), primary_state = ifelse(closed, "Drowsy", "Normal"),
       alert_level = "OFF"))
     DBI::dbAppendTable(con, "kss", data.frame(
       session_id = id, t_min = (start + (0:3) * interval) / 60000,
       score = c(2, 3, 4 + i %% 2, 6) + i %% 3))
     DBI::dbExecute(con, "UPDATE sessions SET valid_seconds = valid_seconds + ? WHERE session_id = ?",
-                   params = list(length(dummy), id))
+                   params = list(length(sample_index) / hz, id))
   }
 })
 DBI::dbDisconnect(con)

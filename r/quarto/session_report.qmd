@@ -23,11 +23,12 @@ if (nrow(session) != 1L) stop("Unknown session ID.")
 obs <- d$observations[d$observations$session_id == id, , drop = FALSE]
 ev <- d$events[d$events$session_id == id, , drop = FALSE]
 simulated <- session$session_type == "synthetic" || session$params_version %in% "simulated"
+simulated_model <- grepl("^(params_)?v0($|[-_])|-simulated$", session$params_version)
 ```
 
 **Session `r id`** · `r nrow(ev)` events · `r round(session$valid_seconds / 60, 1)` valid minutes
 
-`r if (simulated) "Simulated data." else ""`
+`r if (simulated) "Simulated data." else if (simulated_model) "Scored with a simulated model." else ""`
 
 Student prototype. Testing takes place seated and stationary.
 

@@ -516,6 +516,8 @@ class BlinkWindow(QMainWindow):
         self.kss_dialog.rejected.connect(self._refresh_prompt)
         for key, name in KEYS.items():
             shortcut = QShortcut(QKeySequence(key), self)
+            if key.isdigit():
+                shortcut.setAutoRepeat(False)
             if name == "kss":
                 shortcut.activated.connect(self.open_kss)
             else:

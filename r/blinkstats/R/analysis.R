@@ -20,7 +20,10 @@ episode_summary <- function(events) {
 
 #' Episodes per valid hour for each behaviour, over all sessions
 rates_by_behaviour <- function(events, sessions) {
-  hours <- sum(sessions$valid_seconds) / 3600
+  usable <- sessions[is.finite(sessions$valid_seconds) & sessions$valid_seconds > 0,
+                     , drop = FALSE]
+  events <- events[events$session_id %in% usable$session_id, , drop = FALSE]
+  hours <- sum(usable$valid_seconds) / 3600
   do.call(rbind, lapply(split(events, events$behavior), function(g)
     cbind(behavior = g$behavior[1], rate_per_hour(nrow(g), hours))))
 }

@@ -29,4 +29,4 @@ the one it replaces. Specs link to these numbers; they never restate them.
 | D-022 | 2026-11-26 | **The brief's export** (closes OQ-03 and OQ-04). The `brief_export` view adds the Normal intervals between risky events as rows with `Alert = OFF`. `Timestamp` is local time `HH:MM:SS` as in the brief, plus a `Timestamp_UTC` column; the database stays in UTC. | Matches the brief's example table without losing the exact time. |
 | D-023 | 2026-12-08 | Keep the 23-second personal set-up (OQ-26). | The R settings already provide 10 seconds looking ahead, 10 seconds blinking, and 3 seconds with eyes closed. |
 | D-024 | 2026-12-08 | Start SPEED-ALERT when the event rule is satisfied and stop when the first INFO banner is visible (OQ-27). | The benchmark estimates this interval. The visible banner still needs a seated acceptance run. |
-| D-025 | 2026-12-08 | Use Ahmed's Mac for the pilot, demo, and speed checks (OQ-12). | Acceptance measurements will be recorded on the machine that runs the demo. |
+| D-025 | 2026-12-08 | Use the selected Mac for the pilot, demo, and speed checks (OQ-12). | Acceptance measurements will be recorded on the machine that runs the demo. |

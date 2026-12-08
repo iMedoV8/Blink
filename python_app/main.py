@@ -1,6 +1,7 @@
 """Blink Live. Run from the project folder: python -m python_app.main"""
 
 import argparse
+import re
 import sys
 from collections import deque
 from dataclasses import replace
@@ -258,6 +259,8 @@ def main() -> int:
     parser.add_argument("--db", type=Path, default=DEFAULT_DB)
     parser.add_argument("--replay", metavar="SESSION_ID")
     args = parser.parse_args()
+    if args.participant is not None and not re.fullmatch(r"P[0-9]{2}", args.participant):
+        parser.error("participant code must be P followed by two digits, for example P01")
     args.db = args.db.expanduser().resolve()
 
     app = QApplication(sys.argv)

@@ -12,6 +12,8 @@ Questions only the team can answer. Each has a **recommended answer first**. Whe
 
 | OQ-29 | **Ready screen session control.** The Pencil Ready frame shows a Start button. The written design starts a session at launch. | Keep launch and quit as the operator controls until the team agrees whether to add the Ready screen. | Open |
 
+| OQ-30 | **Session event rates by lighting.** The statistics plan compares sessions by lighting, while each study session uses both lights and the session row records the starting light. | Report the current comparison as starting-order only. Use trial lighting for held-out accuracy. Decide on block-level exposure before making claims about event rates within each light. | Open |
+
 ## Closed
 
 | ID | Question | Closed by |

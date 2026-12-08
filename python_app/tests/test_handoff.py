@@ -69,3 +69,33 @@ def test_monitoring_layout_layers_measurements_over_camera():
     assert list(window.recording.samples)[-1] == (150, "Unknown", (None, None, None))
     window.close()
     assert app is not None
+
+
+def test_challenge_label_shortcuts_do_not_repeat():
+    from PySide6.QtGui import QShortcut
+    from PySide6.QtWidgets import QApplication
+
+    from python_app.window import BlinkWindow
+
+    app = QApplication.instance() or QApplication([])
+    window = BlinkWindow(["Normal"], "UNCALIBRATED")
+    labels = [s for s in window.findChildren(QShortcut) if s.key().toString().isdigit()]
+    assert len(labels) == 6 and all(not shortcut.autoRepeat() for shortcut in labels)
+    window.close()
+    assert app is not None
+
+
+def test_safety_live_rejects_a_name_as_participant_code(monkeypatch, capsys):
+    import pytest
+
+    from python_app import main
+
+    monkeypatch.setattr(sys, "argv", ["blink", "--participant", "First Last"])
+
+    def unexpected_window(_):
+        pytest.fail("A name reached the application startup.")
+
+    monkeypatch.setattr(main, "QApplication", unexpected_window)
+    with pytest.raises(SystemExit, match="2"):
+        main.main()
+    assert "participant code" in capsys.readouterr().err

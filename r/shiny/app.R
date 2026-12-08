@@ -77,9 +77,12 @@ local_clock <- function(utc) clock(utc_time(utc))            # saved in UTC, sho
 or_dash <- function(x) if (length(x) == 0 || is.na(x)) dash else x
 SEVERITY <- c(OFF = 0, INFO = 1, WARNING = 2, CRITICAL = 3)
 p_column <- function(state) P_COLUMNS[match(state, BLINK_STATES)]
+is_simulated_model <- function(version) {
+  version %in% "simulated" | grepl("^(params_)?v0($|[-_])|-simulated$", version)
+}
 is_calibrated <- function(setup, params_version) {          # fail closed (RULES.md section 3)
   nrow(setup) > 0 && identical(setup$quality[1], "accepted") && !is.na(params_version) &&
-    !params_version %in% "simulated" && !grepl("^(params_)?v0", params_version)
+    !is_simulated_model(params_version)
 }
 
 field <- function(label, value, meta = NULL, meta_class = NULL) {
@@ -148,9 +151,9 @@ analysis_tab <- div(class = "lab-page",
       div(h2(class = "section-heading", "Episodes in this session"),
           tableOutput("episodes"),
           p(class = "caption", textOutput("episodes_caption", inline = TRUE)))),
-    h2(class = "section-heading", "Comparing sessions: dim light against bright"),
+    h2(class = "section-heading", "Comparing sessions by starting light"),
     uiOutput("compare"),
-    p(class = "caption", paste("Rate ratio dim ÷ bright from a Poisson regression of event counts",
+    p(class = "caption", paste("Whole-session rate ratio, dim start ÷ bright start, from a Poisson regression",
                                "with offset(log(valid hours)); quasi-Poisson if the counts vary more.",
                                "The line at 1 means no difference. Axis 0–3; wider intervals run to the edge.")),
     h2(class = "section-heading", "Share of visible time"),
@@ -237,8 +240,9 @@ server <- function(input, output, session) {
     checkFunc = function() query("SELECT MAX(observation_id) AS id FROM observations")$id,
     valueFunc = function() query("SELECT * FROM observations ORDER BY observation_id DESC LIMIT 600"))
 
+  refresh_status <- reactiveTimer(1000, session)
   sessions <- reactive({
-    latest()
+    refresh_status()
     query("SELECT * FROM sessions ORDER BY started_utc DESC, session_id DESC")
   })
   known_ids <- reactiveVal(character())
@@ -262,12 +266,12 @@ server <- function(input, output, session) {
   })
   this_session <- reactive(sessions()[sessions()$session_id %in% shown_id(), ][1, ])
   setup <- reactive({
-    latest()
+    refresh_status()
     query("SELECT * FROM calibrations WHERE session_id = ? ORDER BY calibration_id DESC LIMIT 1",
           params = list(shown_id() %||% ""))
   })
   events <- reactive({
-    latest()
+    refresh_status()
     query(paste("SELECT * FROM events WHERE session_id = ?",
                 "ORDER BY (end_t_ms IS NULL) DESC, start_t_ms DESC LIMIT 8"),
           params = list(shown_id() %||% ""))
@@ -320,7 +324,7 @@ server <- function(input, output, session) {
     v <- this_session()$params_version
     field("Params", span(class = "mono", if (is.na(v)) dash else v),
           if (calibrated()) "personal values"
-          else paste0(if (identical(v, "simulated")) "simulated data · " else "", "UNCALIBRATED"),
+          else paste0(if (is_simulated_model(v)) "simulated data · " else "", "UNCALIBRATED"),
           if (!calibrated()) "warn-text")
   })
 
@@ -447,7 +451,13 @@ server <- function(input, output, session) {
   })
   simulated <- reactive(any(data()$sessions$session_type %in% "synthetic") ||
                           any(data()$sessions$params_version %in% "simulated"))
-  example_label <- function() if (simulated()) span(class = "example-label", "Simulated data, not a result")
+  example_label <- function() {
+    if (simulated()) {
+      span(class = "example-label", "Includes simulated data")
+    } else if (any(is_simulated_model(data()$sessions$params_version))) {
+      span(class = "example-label", "Includes sessions scored with a simulated model")
+    }
+  }
   output$example_label <- renderUI(example_label())
   output$example_label_bb <- renderUI(example_label())
   scope_line <- reactive({
@@ -534,6 +544,7 @@ server <- function(input, output, session) {
     validate(need(nrow(ev) > 0, "No events saved yet."),
              need(sum(data()$sessions$valid_seconds, na.rm = TRUE) > 0, "No valid time recorded yet."))
     r <- rates_by_behaviour(ev, data()$sessions)
+    validate(need(NROW(r) > 0L, "No events in sessions with recorded valid time."))
     r <- r[order(match(r$behavior, BLINK_STATES)), ]
     axis_max <- max(1, ceiling(max(r$upper)))
     tagList(
@@ -663,9 +674,9 @@ server <- function(input, output, session) {
     h <- results()$h1
     sprintf(paste("%d people (%d zero differences). Personal minus population:",
                   "%.2f false alarms per Normal hour (95%% interval %.2f to %.2f);",
-                  "mean recall difference %.2f to %.2f (95%% interval)."),
+                  "mean recall difference %.2f to %.2f (95%% interval). %s"),
             h$n_people, h$n_zero, h$mean_false_diff, h$false_diff_ci[1], h$false_diff_ci[2],
-            h$recall_diff_ci[1], h$recall_diff_ci[2])
+            h$recall_diff_ci[1], h$recall_diff_ci[2], h1_test_note(h))
   })
   output$h2 <- renderText({
     h <- results()$h2

@@ -29,3 +29,11 @@ per_person_scores <- function(window_probs, trials, fold_events, states) {
                recall = s[["recall"]])
   }))
 }
+
+#' Report the signed-rank result consistently in the paper and dashboard.
+h1_test_note <- function(h1) {
+  if (is.null(h1$test)) return("All paired false-alarm differences are zero.")
+  sprintf("One-sided Wilcoxon signed-rank test (%s), p = %.3g.",
+          if (isTRUE(h1$p_exact)) "exact" else "normal approximation",
+          h1$test$p.value)
+}

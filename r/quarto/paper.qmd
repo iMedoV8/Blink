@@ -106,7 +106,7 @@ if (length(unique(ss$lighting)) == 2L && nrow(ss) > 2L && nrow(ev)) {
     data.frame(Behaviour = state, Ratio = fit[2, 1], Lower = fit[2, 2], Upper = fit[2, 3])
   })
   if (length(contrast)) print(knitr::kable(do.call(rbind, contrast), digits = 2,
-     caption = "Session event-rate ratios by lighting, with intervals and valid-time exposure."))
+     caption = "Whole-session event-rate ratios by starting light, with intervals and valid-time exposure."))
 }
 ```
 
@@ -132,7 +132,7 @@ Brier score `r num(res$brier)`, compared with the no-skill reference of `r num(r
 
 ## Personal set-up and sleepiness
 
-The personal-versus-population comparison included `r res$h1$n_people` people, with `r res$h1$n_zero` zero differences in false alarm rate. The mean personal-minus-population difference was `r num(res$h1$mean_false_diff)` false alarms per Normal hour (95% interval `r ci(res$h1$false_diff_ci, num)`). The recall difference interval was `r ci(res$h1$recall_diff_ci)`.
+The personal-versus-population comparison included `r res$h1$n_people` people, with `r res$h1$n_zero` zero differences in false alarm rate. The mean personal-minus-population difference was `r num(res$h1$mean_false_diff)` false alarms per Normal hour (95% interval `r ci(res$h1$false_diff_ci, num)`). The recall difference interval was `r ci(res$h1$recall_diff_ci)`. `r h1_test_note(res$h1)`
 
 ```{r}
 h2 <- res$h2

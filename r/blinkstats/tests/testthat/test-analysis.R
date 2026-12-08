@@ -32,3 +32,11 @@ test_that("BLACK-BOX: the event window covers 10 s either side", {
   w <- event_window(obs, events[2, ])                 # event from 10 s to 14 s
   expect_equal(range(w$t_ms), c(0, 24000))
 })
+
+test_that("ANALYSIS: rates use events and exposure only from sessions with valid time", {
+  ss <- data.frame(session_id = c("S1", "S2"), valid_seconds = c(3600, NA_real_))
+  rates <- rates_by_behaviour(events, ss)
+  drowsy <- rates[rates$behavior == "Drowsy", ]
+  expect_equal(drowsy$n, 2L)
+  expect_equal(drowsy$rate, 2)
+})

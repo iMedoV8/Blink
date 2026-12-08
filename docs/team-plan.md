@@ -143,7 +143,7 @@ check_session(): observations ______ trials ___ ratings ___
 
 ## 7. The demo laptop
 
-Use Ahmed's Mac ([D-025](decisions.md)).
+Use the selected Mac ([D-025](decisions.md)).
 
 - One laptop for the study and the demo ([OQ-12](00-open-questions.md)). Install from scratch with the [build guide](guide/start-here.md) once, and fix the guide if anything is wrong.
 - Before the demo, with Wi-Fi **off**: the MediaPipe models, `yolo11n.pt`, every Python and R package and the latest params file are already on the laptop; the full demo runs.
