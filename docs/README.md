@@ -1,6 +1,6 @@
 # Blink documentation
 
-Eleven short documents and a build guide ([D-013](decisions.md)). Start with the plan.
+Short documents and a build guide ([D-013](decisions.md)). Start with the plan.
 
 ## Read in this order
 
@@ -17,6 +17,7 @@ Eleven short documents and a build guide ([D-013](decisions.md)). Start with the
 | 9 | [Decisions](decisions.md) | What the team decided, and why |
 | 10 | [Open questions](00-open-questions.md) | What the team still has to decide |
 | 11 | [Glossary](glossary.md) | Every word and concept, explained simply |
+| 12 | [Acceptance report](acceptance-report.md) | What has been verified and which study and demo checks remain |
 
 **The build guide, one file per person:** [Start here](guide/start-here.md) · [Vision lead](guide/vision-lead.md) · [App lead](guide/app-lead.md) · [Model lead](guide/model-lead.md) · [Analysis lead](guide/analysis-lead.md)
 

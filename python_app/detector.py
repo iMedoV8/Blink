@@ -27,36 +27,120 @@ REQUIRED = [
     "timing",
     "head_pose_z",
 ]
+FEATURE_NAMES = (
+    "ear_z",
+    "closed_frac",
+    "yaw_z",
+    "pitch_z",
+    "mar_max",
+    "hand_mouth_min",
+    "hand_ear_min",
+    "phone_score",
+    "cup_score",
+    "food_score",
+)
 PRIORITY = ["Drowsy", "Using Phone", "Distracted", "Drinking", "Eating", "Normal"]
 
 
 def load_params(path: Path | str) -> tuple[dict | None, str]:
     """Return (params, status). params is None when the file cannot be trusted."""
     path = Path(path)
-    if not path.exists():
-        return None, "UNCALIBRATED: no params file"
-    if path.stat().st_size > 1_000_000:  # a safety limit, not a decision
-        return None, "UNCALIBRATED: params file too large"
     try:
+        if path.stat().st_size > 1_000_000:  # file-size guard
+            return None, "UNCALIBRATED: params file too large"
         p = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, UnicodeDecodeError):
+    except FileNotFoundError:
+        return None, "UNCALIBRATED: no params file"
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError, RecursionError):
         return None, "UNCALIBRATED: params file is not valid JSON"
     if not isinstance(p, dict):
         return None, "UNCALIBRATED: params file must be a JSON object"
-    missing = [k for k in REQUIRED if k not in p]
+    missing = [key for key in REQUIRED if key not in p]
     if missing:
         return None, f"UNCALIBRATED: missing {missing}"
-    n_states, n_feat = len(p["states"]), len(p["features"]["names"])
-    coef = p["model"]["coefficients"]
-    intercept = p["model"].get("intercept")
-    if (
-        len(coef) != n_states
-        or any(len(row) != n_feat for row in coef)
-        or (intercept is not None and len(intercept) != n_states)
-    ):
-        return None, "UNCALIBRATED: model shape does not match"
+    try:
+        problem = _params_problem(p)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        problem = "invalid or incomplete runtime fields"
+    if problem:
+        return None, f"UNCALIBRATED: {problem}"
     status = "CALIBRATED" if p["calibrated"] else "UNCALIBRATED: trained on simulated data"
     return p, f"{status} ({p['params_version']})"
+
+
+def _params_problem(params: dict) -> str | None:
+    """Validate the fields that the live detector will read."""
+
+    def finite(value):
+        return type(value) in (int, float) and math.isfinite(value)
+
+    def vector(values, size):
+        return isinstance(values, list) and len(values) == size and all(map(finite, values))
+
+    def numbers(fields, keys, minimum=None, *, strict=False):
+        for key in keys:
+            value = fields[key]
+            if not finite(value):
+                return False
+            if minimum is not None and (value < minimum or (strict and value == minimum)):
+                return False
+        return True
+
+    states = params["states"]
+    features, model = params["features"], params["model"]
+    feature_names = features["names"]
+    if not isinstance(states, list) or sorted(states) != sorted(PRIORITY):
+        return "invalid behaviour labels"
+    if not isinstance(feature_names, list) or sorted(feature_names) != sorted(FEATURE_NAMES):
+        return "invalid feature names"
+    coefficients = model["coefficients"]
+    if (
+        not isinstance(coefficients, list)
+        or len(coefficients) != len(states)
+        or not all(vector(row, len(feature_names)) for row in coefficients)
+        or not vector(model["intercept"], len(states))
+    ):
+        return "model shape does not match"
+    if not all(vector(features[key], len(feature_names)) for key in ("center", "scale")):
+        return "invalid feature centre or scale"
+    if any(value <= 0 for value in features["scale"]):
+        return "feature scales must be positive"
+
+    population, timing, alerts, events = (
+        params[key] for key in ("population", "timing", "alerts", "events")
+    )
+    if (
+        not numbers(population, ("ear_threshold", "ear_open_mu", "yaw_mu", "pitch_mu"))
+        or not numbers(population, ("ear_open_sd", "yaw_sd", "pitch_sd"), 0, strict=True)
+        or not numbers(features["fill"], ("hand_mouth_min", "hand_ear_min"))
+        or not numbers(params, ("head_pose_z",), 0, strict=True)
+        or type(params["calibrated"]) is not bool
+        or not isinstance(params["params_version"], str)
+        or not params["params_version"]
+    ):
+        return "invalid set-up or model metadata"
+    if (
+        not numbers(timing, ("window_ms", "step_ms", "observation_hz"), 0, strict=True)
+        or not numbers(timing, ("visibility_floor",))
+        or not 0 <= timing["visibility_floor"] <= 1
+        or any(
+            type(timing[k]) is not int or timing[k] <= 0
+            for k in ("kss_every_ms", "yolo_every_n_frames")
+        )
+        or not numbers(timing["setup_ms"], ("forward", "blink", "closed"), 0, strict=True)
+    ):
+        return "invalid timing"
+    if (
+        set(events) != {"enter_prob", "exit_prob", "min_event_ms"}
+        or not numbers(events, events, 0)
+        or not 0 <= events["exit_prob"] < events["enter_prob"] <= 1
+        or not numbers(alerts, ("warning_after_ms", "critical_after_ms", "cooldown_ms"), 0)
+        or alerts["critical_after_ms"] < alerts["warning_after_ms"]
+        or not isinstance(alerts["critical_states"], list)
+        or not set(alerts["critical_states"]) <= set(states)
+    ):
+        return "invalid event or alert settings"
+    return None
 
 
 def probabilities(x, center, scale, intercept, coefficients) -> np.ndarray:
@@ -246,13 +330,17 @@ class StepResult:
     image: object = None  # the camera picture (set by the worker)
     fps: float = 0.0  # set by the worker
     prompt: Prompt | None = None
+    measurements: tuple[float | None, ...] = (None, None, None)
 
 
 class Pipeline:
     """FrameFeatures in -> probabilities, events and warnings out; rows queued for the database."""
 
-    def __init__(self, params: dict, session_id: str, started_utc: datetime, personal=None):
+    def __init__(
+        self, params: dict, session_id: str, started_utc: datetime, personal=None, *, record=True
+    ):
         self.p, self.session_id, self.started_utc = params, session_id, started_utc
+        self.record = record
         self.window = WindowFeatures(params, personal)
         risky = [s for s in params["states"] if s != "Normal"]
         self.trackers = {s: EventTracker(**params["events"]) for s in risky}
@@ -283,10 +371,11 @@ class Pipeline:
             self.last = replace(out, play_sound=False, opened=[])  # say each thing once
         if save:
             self.last_obs_ms = f.t_ms
-            self._queue_observation(f)
+            if self.record:
+                self._queue_observation(f)
         if f.visibility == 0:
             return replace(out, state="Unknown", probs=None)  # events and sound still pass
-        return out
+        return replace(out, measurements=(f.ear_avg, f.yaw_deg, f.pitch_deg))
 
     def _model_step(self, f) -> StepResult:
         feats, probs = self.window.compute(), None
@@ -328,7 +417,8 @@ class Pipeline:
             "params_version": self.p["params_version"],
         }
         self.live[state] = {"yaw_z": 0.0, "pitch_z": 0.0, "level": level}
-        self.rows["events"].append(dict(self.open[state]))  # saved now; end_t_ms still NULL
+        if self.record:
+            self.rows["events"].append(dict(self.open[state]))  # end_t_ms still NULL
 
     def _follow(self, state: str, f, feats, probs) -> bool:
         """Update an open event. Returns True when the sound should play now."""
@@ -359,6 +449,8 @@ class Pipeline:
             (True, True): "Down/Side",
         }[(live["yaw_z"] > z, live["pitch_z"] < -z)]
         self.policy.closed(state, end_ms)
+        if not self.record:
+            return
         self.updates.append(
             (
                 e["event_id"],

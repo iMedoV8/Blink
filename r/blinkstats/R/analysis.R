@@ -46,3 +46,56 @@ event_window <- function(obs, event, seconds = 10) {
   obs[obs$session_id == event$session_id &
         obs$t_ms >= event$start_t_ms - pad & obs$t_ms <= end + pad, ]
 }
+
+#' Held-out trial accuracy by lighting and missed eating/drinking trials.
+condition_results <- function(pred, B = 2000) {
+  by_light <- lapply(split(pred, pred$lighting), function(d) {
+    acc <- function(x) mean(x$instructed == x$predicted)
+    n_people <- length(unique(d$participant_code))
+    ci <- if (n_people >= 2L) cluster_boot_ci(d, acc, B = B) else c(NA_real_, NA_real_)
+    data.frame(lighting = d$lighting[1], accuracy = acc(d), lower = unname(ci[1]),
+               upper = unname(ci[2]), n_trials = nrow(d), n_people = n_people)
+  })
+  misses <- pred$instructed %in% c("Eating", "Drinking") & pred$instructed != pred$predicted
+  list(by_light = do.call(rbind, by_light),
+       misses = pred[misses, c("trial_id", "session_id", "lighting", "instructed", "predicted")])
+}
+
+#' Shares of visible time per session, with people as the bootstrap clusters.
+brief_time_summary <- function(obs, events, sessions, B = 2000) {
+  states <- c(BLINK_STATES, "Unknown")
+  by_session <- lapply(split(obs, obs$session_id), function(d) {
+    d <- d[order(d$t_ms), , drop = FALSE]
+    gaps <- diff(d$t_ms)
+    cadence <- if (any(gaps > 0)) stats::median(gaps[gaps > 0]) else 0
+    d$seconds <- pmin(c(gaps, cadence), cadence) / 1000
+    d[d$visibility > 0 & !is.na(d$visibility), , drop = FALSE]
+  })
+  visible <- do.call(rbind, by_session)
+  shares <- minutes <- NULL
+  if (nrow(obs) && nrow(visible) && sum(visible$seconds) > 0) {
+    matrix <- stats::xtabs(seconds ~ session_id + behavior, transform(
+      visible, behavior = factor(primary_state, levels = states)))
+    matrix <- matrix[rowSums(matrix) > 0, , drop = FALSE]
+    per_session <- as.data.frame.matrix(matrix / rowSums(matrix))
+    id <- rownames(per_session)
+    people <- sessions$participant_code[match(id, sessions$session_id)]
+    # Operator/demo sessions may have no participant. Each such session is its own unit.
+    per_session$participant_code <- ifelse(is.na(people), paste0("session:", id), people)
+    shares <- do.call(rbind, lapply(states, function(state) {
+      estimate <- function(x) mean(x[[state]])
+      ci <- cluster_boot_ci(per_session, estimate, B = B)
+      data.frame(behavior = state, share = estimate(per_session), left = unname(ci[1]),
+                 right = unname(ci[2]), n_sessions = nrow(per_session),
+                 n_people = length(unique(stats::na.omit(people))))
+    }))
+    minutes <- stats::aggregate(
+      cbind(risky_seconds, valid_seconds) ~ session_id + minute,
+      transform(visible, minute = t_ms %/% 60000L,
+                risky_seconds = seconds * (primary_state %in% setdiff(BLINK_STATES, "Normal")),
+                valid_seconds = seconds), sum)
+  }
+  confidence <- events[is.finite(events$peak_prob), c("session_id", "behavior", "peak_prob"),
+                       drop = FALSE]
+  list(shares = shares, risky_minutes = minutes, confidence = confidence)
+}

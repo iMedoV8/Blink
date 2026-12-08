@@ -19,7 +19,7 @@ A spec never rewords a requirement. If a task needs something missing or unclear
 | CLASSIFY | At every moment, give one of the six states, or `Unknown` when the face is not visible. | Covering the face shows `Unknown`, never `Normal`. |
 | SCREEN-WARNING | Show a clear warning on screen when a risky behaviour is detected. | The banner appears and escalates calmly (INFO → WARNING → CRITICAL). |
 | SOUND-ALERT | Optionally play a warning sound. | The sound plays for serious warnings and can be muted. |
-| EVENT-LOG | Save every event: session, time, behaviour, eye openness, head pose, confidence, alert (the brief's 7-column table). | The CSV export has exactly the brief's columns. |
+| EVENT-LOG | Save every event: session, time, behaviour, eye openness, head pose, confidence, alert (the brief's 7-column table). | The CSV export has the brief's seven fields plus `Timestamp_UTC` ([D-022](decisions.md)). |
 | ANALYSIS | Analyse the saved data in R: how often and what share of time for each behaviour; number and length of drowsy and distracted episodes; how often phone, eating, drinking happen; when risky behaviour happens; confidence per behaviour; comparing sessions. | Every analysis appears in the dashboard and the paper, computed in R, with intervals. |
 | ACCURACY | Measure accuracy, precision, recall and a confusion matrix on labelled data. | Present, per trial, tested on people the model never saw, with intervals. |
 | DASHBOARD | A live screen with the current state, the history and whether a warning is on. | The Shiny Live tab updates within about a second. |
@@ -35,7 +35,7 @@ A spec never rewords a requirement. If a task needs something missing or unclear
 | FATIGUE-STUDY | **Real tiredness, not only acting.** Volunteers watch a boring 15-minute drive video and rate their sleepiness (KSS) every 5 minutes. | The paper reports whether eye closure rises with sleepiness, whatever the result. |
 | EXPERIMENT | **A fair test.** The analysis plan is written and tagged before the sessions; every person is tested on a model trained without them (leave-one-person-out). | Tag `prereg-v1.0` dated before the first session; accuracy from leave-one-person-out. |
 | SIMULATOR | **Fake drivers with known answers.** R makes realistic fake sessions to test every analysis before real data exist, and to show how precise our results will be with our number of volunteers. | Every R analysis has a test on simulated data; the precision table is in [statistics.md](statistics.md). |
-| CALIBRATION | **Fitted to each person.** A 30-second set-up learns each driver's own eye openness and normal head position. | A new person completes the set-up and their personal threshold is shown. |
+| CALIBRATION | **Fitted to each person.** A 23-second set-up learns each driver's own eye openness and normal head position. | A new person completes the set-up and their personal threshold is shown. |
 | BLACK-BOX | **Every alert can be explained.** Pick any event to see the 20 seconds of measurements around it; a one-click report per session. | The dashboard shows the event's chart; the session report renders. |
 | CHALLENGE | **The professor can test it live.** The professor acts out behaviours; the system is scored live with an honest uncertainty range. | Each try updates the score, its exact interval and the accuracy curve. |
 
@@ -44,4 +44,4 @@ A spec never rewords a requirement. If a task needs something missing or unclear
 | Name | What we measure | Goal |
 |---|---|---|
 | SPEED-FPS | Camera frames processed per second on the demo laptop | 15 or more |
-| SPEED-ALERT | Time from the moment the evidence crosses the cut-off to the warning on screen | Under 1 second |
+| SPEED-ALERT | Time from the moment the event rule is met to when the first INFO banner is visible | Under 1 second |

@@ -1,0 +1,73 @@
+---
+title: "Blink session report"
+subtitle: "Session measurements and event history"
+format:
+  typst:
+    toc: false
+    number-sections: true
+params:
+  session_id: "SIM01-S01"
+  db: "../../data/blink.sqlite"
+  root: "../.."
+execute:
+  echo: false
+  warning: false
+---
+
+```{r}
+pkgload::load_all(file.path(params$root, "r/blinkstats"), quiet = TRUE)
+d <- load_blink(params$db)
+id <- params$session_id
+session <- d$sessions[d$sessions$session_id == id, , drop = FALSE]
+if (nrow(session) != 1L) stop("Unknown session ID.")
+obs <- d$observations[d$observations$session_id == id, , drop = FALSE]
+ev <- d$events[d$events$session_id == id, , drop = FALSE]
+simulated <- session$session_type == "synthetic" || session$params_version %in% "simulated"
+```
+
+**Session `r id`** · `r nrow(ev)` events · `r round(session$valid_seconds / 60, 1)` valid minutes
+
+`r if (simulated) "Simulated data." else ""`
+
+Student prototype. Testing takes place seated and stationary.
+
+## State over time
+
+```{r}
+if (nrow(obs)) {
+  print(ggplot2::ggplot(obs, ggplot2::aes(t_ms / 60000, primary_state, colour = primary_state)) +
+    ggplot2::geom_point(size = .55) +
+    ggplot2::scale_colour_manual(values = BEHAVIOUR_COLOURS) +
+    ggplot2::labs(x = "Minutes since session start", y = NULL) + theme_blink())
+} else {
+  cat("No observations were saved.")
+}
+```
+
+## Events
+
+```{r}
+#| results: asis
+if (nrow(ev)) {
+  print(knitr::kable(ev[c("behavior", "start_utc", "duration_ms", "peak_prob", "alert_level")],
+                     col.names = c("Behaviour", "Start (UTC)", "Duration (ms)", "Peak probability",
+                                   "Alert"), digits = 3))
+} else {
+  cat("No events were saved.")
+}
+```
+
+## Black Box
+
+```{r}
+#| results: asis
+if (nrow(ev) && nrow(obs)) {
+  for (i in seq_len(nrow(ev))) {
+    cat("\n\n### ", ev$behavior[i], " · ", ev$event_id[i], "\n\n", sep = "")
+    print(black_box_plot(obs, ev[i, , drop = FALSE]))
+    cat("\n\n")
+  }
+} else {
+  cat("Saved observations and an event are required to draw this view.")
+}
+```

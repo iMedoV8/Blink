@@ -12,4 +12,5 @@ test_that("EXPERIMENT: a Normal block opens each light; behaviours twice per lig
   expect_equal(a$lighting[1:13], rep("bright", 13))   # odd numbers start in bright light
   expect_equal(make_order(2, settings, seed = 1002)$lighting[1], "dim")
   expect_identical(a, make_order(1, settings, seed = 1001))
+  expect_equal(tail(a$rest_ms, 1), 0L)
 })

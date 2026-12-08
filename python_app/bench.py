@@ -39,6 +39,7 @@ def alert_bound_ms(timing: dict, p95_ms: float, refresh_ms: float = 1000 / 60) -
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--seconds", type=float, default=30)
+    parser.add_argument("--params", type=Path)
     args = parser.parse_args()
     if not math.isfinite(args.seconds) or args.seconds <= 0:
         parser.error("--seconds must be finite and positive")
@@ -50,7 +51,7 @@ def main() -> None:
     from python_app.main import PARAMS_FILE
     from python_app.vision import Vision
 
-    params, status = load_params(PARAMS_FILE)
+    params, status = load_params(args.params or PARAMS_FILE)
     if params is None:
         raise SystemExit(status)
 

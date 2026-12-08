@@ -14,6 +14,7 @@ make_order <- function(participant_number, settings, seed) {
   lights <- if (participant_number %% 2 == 1) c("bright", "dim") else c("dim", "bright")
   d <- rbind(block(lights[1]), block(lights[2]))
   d$order_index <- seq_len(nrow(d))
-  d$rest_ms <- tr$rest_ms
+  d$rest_ms <- rep(tr$rest_ms, nrow(d))
+  d$rest_ms[nrow(d)] <- 0L
   d[c("order_index", "instructed", "lighting", "duration_ms", "rest_ms", "note")]
 }

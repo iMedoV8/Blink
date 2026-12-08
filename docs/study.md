@@ -22,7 +22,7 @@ How we test Blink with volunteers: who takes part, what happens in a session, ho
 | Minutes | Step | What happens |
 |---|---|---|
 | 0–3 | Welcome | The agreement read out (§6), questions, code assigned (P07) |
-| 3–5 | Set-up | 30-second personal set-up in the app: look forward, blink normally, close your eyes for 3 seconds |
+| 3–5 | Set-up | 23-second personal set-up in the app: look forward, blink normally, close your eyes for 3 seconds |
 | 5–19 | **Normal blocks and acted trials** | Two lighting blocks, **bright** and **dim**. Odd codes (P01, P03…) start in bright light, even codes in dim light ([D-021](decisions.md)). Each block starts with a **2-minute Normal block** ("Just watch the road"), then 12 short trials (about 10 seconds each, with short rests): each behaviour twice. Random order within each block, from an order file made in R (`r/blinkstats/inst/scripts/make_orders.R`, fixed seed). The app shows "Now: drink from the bottle" and records the start and end |
 | 19–34 | **Boring drive** | A calm 15-minute motorway video: a long online driving video, its licence checked before use, the same for everyone; we record our own only if none fits ([D-021](decisions.md)). Source: `[TO FILL: title, link, licence]`. Every 5 minutes (at 0, 5, 10 and 15) the operator asks out loud "How sleepy do you feel, from 1 to 9?" and types the answer (the participant keeps watching) |
 | 34–39 | Thank you | Thank them and check how they feel |
@@ -53,7 +53,7 @@ Before the first volunteer, two team members each do a full session. Check: the 
 
 ## 6. The agreement (read out before each session)
 
-> "You'll sit here for about 40 minutes; you won't drive. First a 30-second set-up, then you act out short things when asked, like taking a sip of water or looking at your phone, then you watch a calm driving video and tell us how sleepy you feel every 5 minutes. The camera turns your face into numbers, like how open your eyes are. No video is saved, and your name is never stored, only a code. You can stop at any time, no reason needed. Do you have photosensitive epilepsy or a food allergy? The video may make you sleepy, so rest a little before driving or cycling afterwards. Are you happy to take part?"
+> "You'll sit here for about 40 minutes; you won't drive. First a 23-second set-up, then you act out short things when asked, like taking a sip of water or looking at your phone, then you watch a calm driving video and tell us how sleepy you feel every 5 minutes. The camera turns your face into numbers, like how open your eyes are. No video is saved, and your name is never stored, only a code. You can stop at any time, no reason needed. Do you have photosensitive epilepsy or a food allergy? The video may make you sleepy, so rest a little before driving or cycling afterwards. Are you happy to take part?"
 
 If they say yes, the operator records the code with `consent = 1`. If they say no, or stop part-way, nothing more is recorded.
 

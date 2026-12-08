@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS kss (
   score      INTEGER CHECK (score BETWEEN 1 AND 9)
 );
 
--- Written by R (r/blinkstats/inst/scripts/calibrate.R) after the 30-second set-up
+-- Written by R (r/blinkstats/inst/scripts/calibrate.R) after the 23-second set-up
 CREATE TABLE IF NOT EXISTS calibrations (
   calibration_id   INTEGER PRIMARY KEY AUTOINCREMENT,
   participant_code TEXT REFERENCES participants(participant_code),

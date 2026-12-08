@@ -56,8 +56,8 @@ These rules apply to everyone. Where this file and another document differ, stop
 |---|---|
 | Python lint, formatting and tests; R tests; documentation check | `make check` |
 | Secret scan | `make security` |
-| Speed, when a change can affect it | `make perf` (not built yet) |
-| The paper rebuilds, when analysis changed | `quarto render` (not set up yet) |
+| Speed, when a change can affect it | `make perf` |
+| The paper rebuilds, when analysis changed | `quarto render r/quarto/paper.qmd` |
 
 If a check cannot run on your machine, say so in the pull request. Do not report it as passed.
 

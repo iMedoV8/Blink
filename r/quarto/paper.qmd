@@ -1,0 +1,185 @@
+---
+title: "Blink"
+subtitle: "A statistical evaluation of a webcam-based driver monitoring prototype"
+format:
+  typst:
+    toc: true
+    number-sections: true
+params:
+  db: "../../data/blink.sqlite"
+  outside_train: "~/blink-outside/dmd_rows.csv"
+  outside_test: "~/blink-outside/uta_rows.csv"
+  outside_source: "DMD"
+  root: "../.."
+execute:
+  echo: false
+  warning: false
+---
+
+```{r}
+root <- normalizePath(params$root, mustWork = TRUE)
+db <- normalizePath(path.expand(params$db), mustWork = TRUE)
+outside_train <- normalizePath(path.expand(params$outside_train), mustWork = TRUE)
+outside_test <- normalizePath(path.expand(params$outside_test), mustWork = FALSE)
+output <- tempfile("blink-paper-")
+dir.create(output)
+model <- file.path(output, "params.json")
+
+# Refit from the database at render time, using the same scripts as Blink Lab.
+run <- function(script, args) {
+  withr::with_dir(root, {
+    command <- c(file.path("r/blinkstats/inst/scripts", script),
+                 paste0("--db=", db), paste0("--out-dir=", output), args)
+    log <- system2(file.path(R.home("bin"), "Rscript"), shQuote(command), stdout = TRUE, stderr = TRUE)
+    if (!is.null(attr(log, "status"))) stop(paste(log, collapse = "\n"))
+  })
+}
+run("make_params_v1.R", c(paste0("--outside=", outside_train),
+                         paste0("--outside-source=", params$outside_source),
+                         paste0("--params-out=", model)))
+run("make_results.R", c(paste0("--params=", model), paste0("--uta=", outside_test)))
+res <- readRDS(file.path(output, "results.rds"))
+unlink(output, recursive = TRUE)
+pkgload::load_all(file.path(root, "r/blinkstats"), quiet = TRUE)
+d <- load_blink(db)
+pct <- function(x) sprintf("%.1f%%", 100 * x)
+ci <- function(x, fmt = pct) paste(fmt(x), collapse = " to ")
+num <- function(x) format(round(x, 3), trim = TRUE)
+study <- d$sessions[d$sessions$session_type == "study", , drop = FALSE]
+ids <- study$session_id
+obs <- d$observations[d$observations$session_id %in% ids, , drop = FALSE]
+ev <- d$events[d$events$session_id %in% ids & !is.na(d$events$end_t_ms), , drop = FALSE]
+brief <- brief_time_summary(obs, ev, study)
+```
+
+`r if (isTRUE(res$simulated)) "**Simulated data.** This report illustrates the analysis before participant data are available." else ""`
+
+## Methods
+
+Blink monitors six behaviours by applying a multinomial logistic model to webcam measurements. Personal set-up uses a Gaussian mixture for eye openness. R estimates the model and event rules, and the Live app applies them. When a face is missing, Blink records an Unknown state with missing face measurements.
+
+Evaluation uses one prediction per acted trial. Every study participant is held out from the fit and from the inner loop that selects event settings. Bootstrap intervals resample people. Events, which may span many observations, are counted once.
+
+## Recorded behaviour
+
+```{r}
+if (!is.null(brief$shares)) {
+  knitr::kable(transform(brief$shares, share = pct(share), left = pct(left), right = pct(right)),
+               col.names = c("Behaviour", "Share", "95% lower", "95% upper", "Sessions", "People"),
+               caption = "Mean share of visible time per session and percentile cluster-bootstrap interval.")
+}
+```
+
+```{r}
+if (nrow(ev) && sum(study$valid_seconds, na.rm = TRUE) > 0) {
+  knitr::kable(rates_by_behaviour(ev, study), digits = 2,
+               caption = "Events per valid hour with exact Poisson intervals.")
+} else {
+  cat("No finished events are available for episode summaries.")
+}
+```
+
+```{r}
+#| results: asis
+if (nrow(ev)) {
+  x <- episode_summary(ev[ev$behavior %in% c("Drowsy", "Distracted"), , drop = FALSE])
+  if (!is.null(x)) print(knitr::kable(x, digits = 2, caption = "Drowsiness and distraction by session (seconds)."))
+}
+```
+
+```{r}
+#| fig-cap: "Risky seconds per minute of each session."
+if (!is.null(brief$risky_minutes)) plot_risky_minutes(brief$risky_minutes)
+```
+
+```{r}
+#| fig-cap: "Distribution of peak event probabilities by behaviour."
+if (nrow(brief$confidence)) plot_event_confidence(brief$confidence)
+```
+
+```{r}
+#| results: asis
+ss <- study[study$valid_seconds > 0 & study$lighting %in% c("bright", "dim"), , drop = FALSE]
+if (length(unique(ss$lighting)) == 2L && nrow(ss) > 2L && nrow(ev)) {
+  contrast <- lapply(unique(ev$behavior[ev$session_id %in% ss$session_id]), function(state) {
+    fit <- compare_sessions(ev, ss, state)$rate_ratios
+    data.frame(Behaviour = state, Ratio = fit[2, 1], Lower = fit[2, 2], Upper = fit[2, 3])
+  })
+  if (length(contrast)) print(knitr::kable(do.call(rbind, contrast), digits = 2,
+     caption = "Session event-rate ratios by lighting, with intervals and valid-time exposure."))
+}
+```
+
+## Held-out classification
+
+Blink evaluated `r res$n_trials` acted trials from `r res$n_people` people. Overall accuracy was `r pct(res$accuracy$accuracy)` (95% interval `r ci(res$accuracy_ci)`), with `r res$n_unknown` Unknown predictions counted as misses.
+
+```{r}
+knitr::kable(unclass(res$accuracy$confusion), row.names = TRUE,
+             caption = "Confusion matrix. Rows are instructed labels and columns are predictions.")
+```
+
+```{r}
+knitr::kable(res$accuracy$by_state, digits = 3, caption = "Per-behaviour precision, recall, and F1.")
+```
+
+```{r}
+#| fig-cap: "Reliability of held-out probabilities. Empty ranges have no usable trials."
+plot_reliability(res$reliability) + theme_blink()
+```
+
+Brier score `r num(res$brier)`, compared with the no-skill reference of `r num(res$brier_no_skill)`.
+
+## Personal set-up and sleepiness
+
+The personal-versus-population comparison included `r res$h1$n_people` people, with `r res$h1$n_zero` zero differences in false alarm rate. The mean personal-minus-population difference was `r num(res$h1$mean_false_diff)` false alarms per Normal hour (95% interval `r ci(res$h1$false_diff_ci, num)`). The recall difference interval was `r ci(res$h1$recall_diff_ci)`.
+
+```{r}
+h2 <- res$h2
+if (!is.null(h2) && is.finite(h2$r)) {
+  cat(sprintf("Within-person correlation was %.3f (95%% interval %.3f to %.3f; p = %.3g), based on %d ratings from %d people. %d ratings were omitted.",
+              h2$r, h2$ci[1], h2$ci[2], h2$p, h2$n_ratings, h2$n_people, h2$n_dropped))
+} else {
+  cat("There are insufficient drive ratings to estimate the within-person correlation.")
+}
+```
+
+Sleepiness and eye closure may both change with time on task.
+
+```{r}
+#| fig-cap: "Eye closure and sleepiness ratings during the stationary drive."
+if (!is.null(h2) && is.finite(h2$r)) plot_fatigue(h2)
+```
+
+```{r}
+#| results: asis
+if (!is.null(h2$exploratory)) print(knitr::kable(h2$exploratory, digits = 3,
+  caption = "Exploratory model with time on task and a random intercept for each person."))
+```
+
+## Conditions and outside test
+
+```{r}
+#| results: asis
+if (!is.null(res$conditions$by_light)) {
+  print(knitr::kable(res$conditions$by_light, digits = 3,
+    caption = "Held-out accuracy by lighting, with intervals and trial and person counts."))
+  misses <- res$conditions$misses
+  if (nrow(misses)) print(knitr::kable(misses, caption = "Missed Eating and Drinking trials."))
+}
+```
+
+```{r}
+o <- res$outside
+if (is.null(o)) {
+  cat("An outside result is unavailable.")
+} else {
+  cat(sprintf("%d videos from %d people produced an AUC of %.3f (95%% interval %.3f to %.3f). A Drowsy event occurred in %s of drowsy videos and %s of alert videos.",
+              o$n_videos, o$n_people, o$auc, o$auc_ci[1], o$auc_ci[2],
+              pct(o$recall_drowsy), pct(o$alert_event_share)))
+}
+```
+
+## Limitations and intended use
+
+The study uses acted trials and a single webcam at a stationary desk. Visibility, camera angle, and movement can affect detection. Occlusion particularly affects eating and drinking. The sample size limits precision, and outside datasets have different camera conditions. Blink is an educational prototype for analysis of seated sessions.

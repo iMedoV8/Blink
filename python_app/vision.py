@@ -2,6 +2,7 @@
 """Turns one camera frame into numbers. Wraps MediaPipe and YOLO so nothing else touches them."""
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import cv2
 import mediapipe as mp
@@ -60,6 +61,11 @@ class Vision:
     @classmethod
     def create(cls, model_dir="python_app/models", yolo_every_n=1):
         """Load the local MediaPipe and YOLO model files."""
+        model_dir = Path(model_dir)
+        for filename in ("face_landmarker.task", "hand_landmarker.task", "yolo11n.pt"):
+            if not (model_dir / filename).is_file():
+                raise FileNotFoundError(f"Local model file required: {model_dir / filename}")
+
         from mediapipe.tasks import python as mp_python
         from mediapipe.tasks.python import vision as mp_vision
         from ultralytics import YOLO

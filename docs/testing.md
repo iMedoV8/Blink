@@ -31,7 +31,7 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-CLASSIFY-1 | CLASSIFY | Softmax gives probabilities that add up to 1 and match a hand computation | `python_app/tests/test_probabilities.py` | exists |
 | TEST-CLASSIFY-2 | CLASSIFY | Too few visible frames gives `Unknown`, never `Normal` | `python_app/tests/test_window_features.py` | exists |
 | TEST-CLASSIFY-3 | CLASSIFY | A probability wobbling around one cut-off does not create extra events (two cut-offs) | `python_app/tests/test_events.py` | exists |
-| TEST-SCREEN-WARNING-1 | SCREEN-WARNING | INFO → WARNING → CRITICAL at the right times; cooldown; acknowledge | `python_app/tests/test_detector.py` | to build |
+| TEST-SCREEN-WARNING-1 | SCREEN-WARNING | INFO → WARNING → CRITICAL at the right times; cooldown; acknowledge | `python_app/tests/test_alerts.py` | exists |
 | TEST-SCREEN-WARNING-2 | SCREEN-WARNING | An INFO result displays the first banner with the state and, when provided, the configured escalation time | `python_app/tests/test_window.py` | exists |
 | TEST-SOUND-ALERT-1 | SOUND-ALERT | The sound is asked for only at CRITICAL and never when muted | `python_app/tests/test_detector.py` | to build |
 | TEST-EVENT-LOG-1 | EVENT-LOG | The export has the brief's seven columns | `python_app/tests/test_schema.py` | exists |
@@ -42,21 +42,21 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-EVENT-LOG-6 | EVENT-LOG | The export adds a `Normal` row (`Alert = OFF`) for each gap between risky events, shows `Timestamp` as local `HH:MM:SS` and keeps `Timestamp_UTC` ([D-022](decisions.md)) | `python_app/tests/test_schema.py` | exists |
 | TEST-ANALYSIS-1 | ANALYSIS | Episodes are counted once with exact durations | `r/blinkstats/tests/testthat/test-simulate.R` | exists |
 | TEST-ANALYSIS-2 | ANALYSIS | Rates per valid hour and their exact interval on hand-made numbers | `r/blinkstats/tests/testthat/test-analysis.R` | exists |
-| TEST-ANALYSIS-3 | ANALYSIS | Every brief analysis runs on a simulated study and returns the true counts | `test-analysis.R` | to build |
+| TEST-ANALYSIS-3 | ANALYSIS | Every brief analysis runs on a simulated study and returns the true counts | `r/blinkstats/tests/testthat/test-brief-time.R` | exists |
 | TEST-ACCURACY-1 | ACCURACY | Accuracy, precision, recall and F1 on a hand-made confusion matrix | `test-accuracy.R` | exists |
 | TEST-ACCURACY-2 | ACCURACY | Leave-one-person-out never trains on the person it tests | `test-accuracy.R` | exists |
 | TEST-ACCURACY-3 | ACCURACY | The cluster bootstrap interval covers the truth about 95% of the time in simulation | `test-accuracy.R` (slow; before milestones) | exists |
 | TEST-ACCURACY-4 | ACCURACY | Refit leave-one-person-out: the tested person never reaches the population values, the fill values or the model, and nested tuning never lets them help choose the event settings ([D-020](decisions.md)) | `test-folds.R` | exists |
 | TEST-ACCURACY-5 | ACCURACY | Outside rows are mapped to our labels (unmapped classes dropped) and only ever appear in training sets, never in a test fold ([D-019](decisions.md)) | `test-outside.R` | exists |
-| TEST-DASHBOARD-1 | DASHBOARD | The Live tab reads new rows (Shiny `testServer`) | `r/shiny/tests/` | to build |
-| TEST-CONDITIONS-1 | CONDITIONS | Accuracy per lighting level runs on simulated data with a known difference | `test-accuracy.R` | to build |
+| TEST-DASHBOARD-1 | DASHBOARD | The Live tab reads new rows (Shiny `testServer`) | `r/shiny/tests/testthat/test-live.R` | exists |
+| TEST-CONDITIONS-1 | CONDITIONS | Accuracy per lighting level runs on simulated data with a known difference | `r/blinkstats/tests/testthat/test-study-results.R` | exists |
 | TEST-SAFETY-1 | SAFETY | The window shows the disclaimer at start-up; the app opens no network connection | `python_app/tests/test_window.py` | to build |
 | TEST-STAT-MODELS-1 | STAT-MODELS | Probabilities from the exported numbers equal `predict(type = "probs")` within 1e-9 | `test-model.R` | exists |
 | TEST-STAT-MODELS-2 | STAT-MODELS | A missing, too large, broken or incomplete params file gives `UNCALIBRATED` | `python_app/tests/test_params.py` | exists |
 | TEST-STAT-MODELS-3 | STAT-MODELS | R and Python compute the same ten features on the same fixture | `test_window_features.py` and `test-model.R` | exists |
 | TEST-CONFIDENCE-1 | CONFIDENCE | Perfectly calibrated simulated scores give a reliability chart on the diagonal and the expected Brier score | `test-confidence.R` | exists |
 | TEST-FATIGUE-STUDY-1 | FATIGUE-STUDY | Sleepiness ratings outside 1–9 are refused; ratings are saved at the right minutes | `python_app/tests/test_study.py` | exists |
-| TEST-FATIGUE-STUDY-2 | FATIGUE-STUDY | `h2_fatigue()` finds a known within-person correlation in simulated data | `test-fatigue.R` | to build |
+| TEST-FATIGUE-STUDY-2 | FATIGUE-STUDY | `h2_fatigue()` finds a known within-person correlation in simulated data | `r/blinkstats/tests/testthat/test-study-results.R` | exists |
 | TEST-EXPERIMENT-1 | EXPERIMENT | The trial order file is balanced (each behaviour twice per lighting), starts each lighting block with a 2-minute Normal block, alternates the first light by participant number, and is reproducible from its seed ([D-021](decisions.md)) | `test-orders.R` | exists |
 | TEST-SIMULATOR-1 | SIMULATOR | Simulated sessions are reproducible and match the observations columns | `test-simulate.R` | exists |
 | TEST-SIMULATOR-2 | SIMULATOR | Drowsy frames have lower eye openness than Normal frames | `test-simulate.R` | exists |
@@ -65,14 +65,14 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-CALIBRATION-3 | CALIBRATION | The set-up script exits 0 / 2 / 1 as promised | `test-setup.R` | exists |
 | TEST-CALIBRATION-4 | CALIBRATION | H1 uses one difference per person, drops people with 0 − 0 and reports how many, on hand-made numbers ([D-020](decisions.md)) | `test-hypotheses.R` | exists |
 | TEST-BLACK-BOX-1 | BLACK-BOX | The 20-second window around an event is selected correctly | `r/blinkstats/tests/testthat/test-analysis.R` | exists |
-| TEST-BLACK-BOX-2 | BLACK-BOX | The session report renders for a simulated session | `r/quarto` render check | to build |
-| TEST-CHALLENGE-1 | CHALLENGE | The exact interval and the Beta curve (from the flat Beta(1, 1) prior) match hand-computed values | `test-challenge.R` | to build |
+| TEST-BLACK-BOX-2 | BLACK-BOX | The session report renders for a simulated session | `r/quarto/session_report.qmd` | exists |
+| TEST-CHALLENGE-1 | CHALLENGE | The exact interval and the Beta curve (from the flat Beta(1, 1) prior) match hand-computed values | `r/blinkstats/tests/testthat/test-challenge.R` | exists |
 | TEST-SPEED-1 | SPEED-FPS | The benchmark's summary is right on a fake pipeline with known delays | `python_app/tests/test_bench.py` | exists |
 | TEST-SPEED-2 | SPEED-ALERT | The time from crossing the cut-off to the warning signal is measured | `python_app/tests/test_bench.py` | exists |
 
 ## 3. Acceptance checks (before the demo)
 
-Two full dry runs on the demo laptop, in the demo room if possible. For each requirement, do its **"Done when"** check in [requirements.md](requirements.md) and record pass or fail in `docs/acceptance-report.md` with the date, the code version and the params version. Each failure is either fixed or written honestly into the paper's limitations.
+Two full dry runs on the demo laptop, in the demo room if possible. For each requirement, do its **"Done when"** check in [requirements.md](requirements.md) and record pass or fail in the [acceptance report](acceptance-report.md) with the date, the code version and the params version. Each failure is either fixed or written honestly into the paper's limitations.
 
 **If the camera fails during the demo:** use the replay mode (recorded measurements, clearly labelled as a replay).
 
@@ -85,6 +85,6 @@ On the demo laptop, with `make perf` (built by the Vision lead):
 | SPEED-FPS | 15 frames per second or more | `[to measure]` |
 | SPEED-ALERT | Warning within 1 second of the cut-off being crossed | `[to measure]` |
 
-SPEED-ALERT counts from the moment the event rule is met (probability at or above `enter_prob` for the required duration `min_event_ms`) to the first (INFO) banner. `make perf` prints the bound `step_ms + 1000 / observation_hz + p95 frame time + one 60 Hz screen refresh`. Team: confirm this reading.
+SPEED-ALERT counts from the moment the event rule is met (probability at or above `enter_prob` for the required duration `min_event_ms`) to the first (INFO) banner. `make perf` prints the bound `step_ms + 1000 / observation_hz + p95 frame time + one 60 Hz screen refresh`. See [D-024](decisions.md).
 
 A change that makes these worse must say so in its pull request with numbers before and after.

@@ -60,3 +60,27 @@ cluster_boot_ci <- function(trials, metric, B = 2000, seed = 1) {
   })
   stats::quantile(stats, c(0.025, 0.975), na.rm = TRUE)
 }
+
+#' Percentile intervals for precision and recall, resampling complete people.
+accuracy_intervals_by_state <- function(pred, states, B = 2000, seed = 1) {
+  counts <- lapply(split(pred, pred$participant_code), function(d) {
+    cm <- accuracy_table(d, states)$confusion
+    cbind(correct = diag(cm[, states, drop = FALSE]),
+          predicted = colSums(cm[, states, drop = FALSE]), actual = rowSums(cm))
+  })
+  set.seed(seed)
+  n <- length(counts)
+  weights <- replicate(B, tabulate(sample.int(n, n, replace = TRUE), nbins = n))
+  sum_draws <- function(key) {
+    by_person <- do.call(rbind, lapply(counts, function(x) x[, key]))
+    crossprod(weights, by_person)
+  }
+  intervals <- function(draws) {
+    apply(draws, 2, stats::quantile, probs = c(.025, .975), na.rm = TRUE, names = FALSE)
+  }
+  correct <- sum_draws("correct")
+  precision <- intervals(correct / sum_draws("predicted"))
+  recall <- intervals(correct / sum_draws("actual"))
+  data.frame(precision_lower = precision[1, ], precision_upper = precision[2, ],
+             recall_lower = recall[1, ], recall_upper = recall[2, ])
+}
