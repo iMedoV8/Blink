@@ -13,7 +13,7 @@ from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from python_app import study
-from python_app.camera import FpsCounter
+from python_app.camera import Camera, FpsCounter
 from python_app.detector import Pipeline, Prompt, load_params
 from python_app.storage.db import (
     DEFAULT_DB,
@@ -255,6 +255,9 @@ def main() -> int:
     parser.add_argument("--participant")  # P01, P02, ... never a name
     parser.add_argument("--lighting")  # bright / dim
     parser.add_argument("--camera", dest="camera_angle")  # center / side
+    parser.add_argument(
+        "--camera-device", default="0", metavar="NAME_OR_INDEX", help="camera name or capture index"
+    )
     parser.add_argument("--params", type=Path, default=PARAMS_FILE)
     parser.add_argument("--db", type=Path, default=DEFAULT_DB)
     parser.add_argument("--replay", metavar="SESSION_ID")
@@ -290,16 +293,13 @@ def main() -> int:
         replay.start()
         return app.exec()
 
-    import cv2
-
-    from python_app.camera import Camera
     from python_app.vision import Vision
 
     started = datetime.now(UTC)
     session_id = f"S{started:%Y%m%d%H%M%S}"
     pipeline = Pipeline(params, session_id, started)
     worker = Worker(
-        make_camera=lambda: Camera(cv2.VideoCapture(0)),
+        make_camera=lambda: Camera.open(args.camera_device),
         make_vision=lambda: Vision.create(yolo_every_n=params["timing"]["yolo_every_n_frames"]),
         pipeline=pipeline,
         db_path=args.db,

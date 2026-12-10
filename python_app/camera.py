@@ -21,6 +21,22 @@ class Camera:
         self._t0 = time.monotonic_ns()
         self.lost = False
 
+    @classmethod
+    def open(cls, device: str = "0") -> "Camera":
+        """Open a capture index or an exact name from OpenCV's camera list."""
+        import cv2
+
+        if device.isdecimal():
+            return cls(cv2.VideoCapture(int(device)))
+
+        enumerate_devices = getattr(cv2.videoio_registry, "enumerateDevices", None)
+        if enumerate_devices is None:
+            raise RuntimeError("This OpenCV version needs a numeric --camera-device index.")
+        for camera in enumerate_devices():
+            if camera.cam_name == device:
+                return cls(cv2.VideoCapture(camera.cam_idx, camera.backend))
+        raise RuntimeError(f'Camera "{device}" is unavailable.')
+
     def read(self) -> Frame | None:
         ok, image = self._source.read()
         if not ok:  # no picture: camera unplugged or busy

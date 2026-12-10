@@ -6,7 +6,17 @@ from collections import deque
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QEasingCurve, QPoint, QPointF, Qt, QUrl, QVariantAnimation, Signal, Slot
+from PySide6.QtCore import (
+    QEasingCurve,
+    QPoint,
+    QPointF,
+    QSize,
+    Qt,
+    QUrl,
+    QVariantAnimation,
+    Signal,
+    Slot,
+)
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -501,6 +511,7 @@ class BlinkWindow(QMainWindow):
         self.setCentralWidget(central)
         self.setMinimumSize(740, 580)
         self.resize(1280, 800)
+        self._fitted_to_screen = False
         self.statusBar().showMessage(status)
         self.critical_fade = QVariantAnimation(self)
         self.critical_fade.setStartValue(QColor("#E5484D"))
@@ -524,6 +535,21 @@ class BlinkWindow(QMainWindow):
                 shortcut.activated.connect(lambda name=name: self.action.emit(name))
         self.beep = QSoundEffect()
         self.beep.setSource(QUrl.fromLocalFile(str(SOUND_PATH)))
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if self._fitted_to_screen:
+            return
+        self._fitted_to_screen = True
+        available = self.screen().availableGeometry()
+        margins = self.windowHandle().frameMargins()
+        decoration = QSize(margins.left() + margins.right(), margins.top() + margins.bottom())
+        bounds = available.size() - decoration
+        self.setMinimumSize(self.minimumSize().boundedTo(bounds))
+        self.resize(self.size().boundedTo(bounds))
+        frame = self.frameGeometry()
+        frame.moveCenter(available.center())
+        self.move(frame.topLeft())
 
     @Slot(object)
     def show_result(self, r) -> None:

@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 
+import numpy as np
 from PySide6.QtWidgets import QApplication
 
 from python_app.detector import StepResult
@@ -59,6 +60,25 @@ def test_screen_warning_acknowledge_button_sends_an_action():
     w.action.connect(seen.append)
     w.ack_button.click()
     assert seen == ["acknowledge"]
+
+
+def test_screen_warning_window_fits_the_available_screen_before_and_after_a_large_frame():
+    w = BlinkWindow(
+        ["Normal", "Drowsy", "Distracted", "Using Phone", "Eating", "Drinking"], "CALIBRATED"
+    )
+    w.resize(2000, 1200)
+    w.show()
+    try:
+        app.processEvents()
+        available = w.screen().availableGeometry()
+        assert available.contains(w.frameGeometry())
+        w.show_result(result(image=np.zeros((1080, 1920, 3), dtype=np.uint8)))
+        app.processEvents()
+        assert available.contains(w.frameGeometry())
+        assert w.rect().contains(w.ack_button.geometry())
+        assert w.banner.isVisible() and w.ack_button.isVisible()
+    finally:
+        w.close()
 
 
 def test_safety_disclaimer_says_not_a_safety_device():

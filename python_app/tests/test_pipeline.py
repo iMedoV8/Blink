@@ -2,6 +2,7 @@ import sys
 from collections import deque
 from contextlib import closing
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import cv2
 import pytest
@@ -233,3 +234,30 @@ def test_monitoring_main_without_params_shows_uncalibrated_and_detects_nothing(
     assert not window.bars
     assert not db_path.exists()
     window.close()
+
+
+def test_monitoring_live_opens_the_named_camera_when_the_phone_comes_first(monkeypatch):
+    camera_name = "MacBook Air Camera"
+    devices = [
+        SimpleNamespace(cam_name="iPhone Camera", cam_idx=0, backend=cv2.CAP_AVFOUNDATION),
+        SimpleNamespace(cam_name=camera_name, cam_idx=1, backend=cv2.CAP_AVFOUNDATION),
+    ]
+    images = {0: object(), 1: object()}
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(sys, "argv", ["blink", "--camera-device", camera_name])
+    monkeypatch.setattr(main, "QApplication", lambda _args: app)
+    monkeypatch.setattr(QApplication, "exec", lambda self: 0)
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: None)
+    monkeypatch.setattr(main, "load_params", lambda _path: (PARAMS, "CALIBRATED"))
+    monkeypatch.setattr(cv2.videoio_registry, "enumerateDevices", lambda: devices, raising=False)
+    monkeypatch.setattr(
+        cv2,
+        "VideoCapture",
+        lambda index, _backend: SimpleNamespace(read=lambda: (True, images[index])),
+    )
+
+    def check_opened_source(worker):
+        assert worker.make_camera().read().image is images[1]
+
+    monkeypatch.setattr(main.Worker, "start", check_opened_source)
+    assert main.main() == 0
