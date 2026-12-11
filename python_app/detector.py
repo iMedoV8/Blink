@@ -356,6 +356,8 @@ class StepResult:
     sound_on: bool = True
     face_points: tuple[tuple[float, float], ...] | None = None
     sound_event_ids: tuple[str, ...] = ()
+    blink_rate: float | None = None
+    hud_bounds: dict | None = None
 
 
 class Pipeline:
@@ -387,6 +389,23 @@ class Pipeline:
         self.updates = []  # (event_id, {column: value}) for closed events
         self.lock = threading.Lock()  # the window's thread also queues rows (see queue())
 
+    def hud_bounds(self) -> dict:
+        """Active R-fitted thresholds for the live Instrument HUD (D-002: never guessed)."""
+        me = self.window.me
+        pop = self.p["population"]
+        source = "population" if me is pop or me == pop else "personal"
+        return {
+            "source": source,
+            "ear_threshold": float(me["ear_threshold"]),
+            "ear_open_mu": float(me["ear_open_mu"]),
+            "ear_open_sd": float(me["ear_open_sd"]),
+            "yaw_mu": float(me["yaw_mu"]),
+            "yaw_sd": float(me["yaw_sd"]),
+            "pitch_mu": float(me["pitch_mu"]),
+            "pitch_sd": float(me["pitch_sd"]),
+            "head_pose_z": float(self.p["head_pose_z"]),
+        }
+
     def step(self, f) -> StepResult:
         """One frame in. Returns what the window should show now."""
         if self.prev_t_ms is not None and f.visibility > 0:
@@ -416,6 +435,8 @@ class Pipeline:
             measurements=(f.ear_avg, f.yaw_deg, f.pitch_deg) if visible else (None, None, None),
             alert_ms=alert_ms,
             sound_on=self.sound_on,
+            blink_rate=out.blink_rate if visible else None,
+            hud_bounds=self.hud_bounds(),
         )
 
     def _model_step(self, f) -> StepResult:
@@ -451,6 +472,7 @@ class Pipeline:
             opened,
             alert_state=alert_state,
             sound_event_ids=tuple(sound_ids),
+            blink_rate=None if feats is None else float(feats["blink_rate"]),
         )
 
     def _open(self, state: str, start_ms: int) -> None:

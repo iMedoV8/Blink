@@ -57,8 +57,10 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-ACCURACY-5 | ACCURACY | Outside rows are mapped to our labels (unmapped classes dropped) and only ever appear in training sets, never in a test fold ([D-019](decisions.md)) | `test-outside.R` | exists |
 | TEST-DASHBOARD-1 | DASHBOARD | The Live tab reads new rows (Shiny `testServer`) | `r/shiny/tests/testthat/test-live.R` | exists |
 | TEST-DASHBOARD-2 | DASHBOARD | A missing database shows empty states, not errors; the PDF button says why when Quarto is missing ([D-026](decisions.md)) | `r/shiny/tests/testthat/test-polish.R` | exists |
+| TEST-DASHBOARD-3 | DASHBOARD | The Personal Calibration Lab renders EAR mixture curves, head target and counterfactual H1 replay for calibrated sessions, and honest empty states otherwise | `r/shiny/tests/testthat/test-calibration.R` | exists |
 | TEST-SCREEN-WARNING-4 | SCREEN-WARNING | Blink Live's panels fit and never overlap at 1024×640, 1280×800 and 1920×1080; the band names the open event when the face is lost; the CRITICAL band fades ([D-026](decisions.md)) | `python_app/tests/test_live_ui.py` | exists |
 | TEST-MONITORING-9 | MONITORING | The Ready screen shows its checks, S starts and stops, the preview records nothing, `?` lists every key ([D-027](decisions.md)) | `python_app/tests/test_live_ui.py` | exists |
+| TEST-MONITORING-10 | MONITORING | The Live Instrument HUD toggles with H, fits cleanly between panels with zero overlap at three window sizes, and handles missing face frames | `python_app/tests/test_live_ui.py` | exists |
 | TEST-CONDITIONS-1 | CONDITIONS | Accuracy per lighting level runs on simulated data with a known difference | `r/blinkstats/tests/testthat/test-study-results.R` | exists |
 | TEST-SAFETY-1 | SAFETY | The start-up window shows the disclaimer. | `python_app/tests/test_pipeline.py` | exists |
 | TEST-SAFETY-2 | SAFETY | A scripted pipeline session runs with socket creation and connections disabled. | `python_app/tests/test_detector.py` | exists |
@@ -77,6 +79,8 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-CALIBRATION-3 | CALIBRATION | The set-up script exits 0 / 2 / 1 as promised | `test-setup.R` | exists |
 | TEST-CALIBRATION-4 | CALIBRATION | H1 uses one difference per person, drops people with 0 − 0 and reports how many, on hand-made numbers ([D-020](decisions.md)) | `test-hypotheses.R` | exists |
 | TEST-CALIBRATION-5 | CALIBRATION | The worker continues to emit frames and advance fitting progress while R is blocked. | `python_app/tests/test_worker.py` | exists |
+| TEST-CALIBRATION-6 | CALIBRATION | Live HUD thresholds come solely from R's params and flip from population to personal when set-up is applied (D-002) | `python_app/tests/test_detector.py` | exists |
+| TEST-CALIBRATION-7 | CALIBRATION | `calibration_summary()` recovers bimodal EAR mixture and 95% head ellipse; `counterfactual_calibration_replay()` shows fewer false Drowsy events under personal cut-offs | `r/blinkstats/tests/testthat/test-calibration-lab.R` | exists |
 | TEST-BLACK-BOX-1 | BLACK-BOX | The 20-second window around an event is selected correctly | `r/blinkstats/tests/testthat/test-analysis.R` | exists |
 | TEST-BLACK-BOX-2 | BLACK-BOX | The session report renders for a simulated session (a manual check: `quarto render r/quarto/session_report.qmd`; not automated) | `r/quarto/session_report.qmd` | manual |
 | TEST-BLACK-BOX-3 | BLACK-BOX | An event id that no longer exists after Reload is ignored quietly | `r/shiny/tests/testthat/test-polish.R` | exists |

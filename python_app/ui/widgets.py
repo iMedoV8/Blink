@@ -882,7 +882,12 @@ HELP_SECTIONS = (
     ("Challenge", (("1–6", "Label the try, in state order"),)),
     (
         "Window",
-        (("V", "Switch camera"), ("?", "Show or hide this list"), ("Esc", "Close this list")),
+        (
+            ("H", "Show or hide Instrument HUD"),
+            ("V", "Switch camera"),
+            ("?", "Show or hide this list"),
+            ("Esc", "Close this list"),
+        ),
     ),
 )
 

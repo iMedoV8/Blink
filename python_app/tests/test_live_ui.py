@@ -264,3 +264,51 @@ def test_monitoring_camera_picker_disables_while_switching_and_reenables_on_chec
     assert w.ready.camera_picker.isEnabled()
     assert w.ready.camera_picker.currentData() == "0"
     w.close()
+
+
+@pytest.mark.parametrize("size", [(1024, 640), (1280, 800), (1920, 1080)])
+def test_monitoring_hud_toggle_and_non_overlap_at_three_sizes(size):
+    hud_bounds = {
+        "source": "personal",
+        "ear_threshold": 0.16,
+        "ear_open_mu": 0.28,
+        "ear_open_sd": 0.03,
+        "yaw_mu": 0.0,
+        "yaw_sd": 6.0,
+        "pitch_mu": 0.0,
+        "pitch_sd": 6.0,
+        "head_pose_z": 2.58,
+    }
+    w = window(size)
+    img = np.zeros((480, 640, 3), dtype=np.uint8)
+    w.show_result(
+        step(
+            1000,
+            state="Normal",
+            image=img,
+            measurements=(0.27, 4.0, -2.0),
+            blink_rate=12.0,
+            hud_bounds=hud_bounds,
+        )
+    )
+    app.processEvents()
+    assert w.video.hud_enabled
+    hud_rect = w.video.hud_rect
+    assert hud_rect is not None and hud_rect.width() > 140 and hud_rect.height() > 40
+    hud_box = hud_rect.toAlignedRect()
+    for part in (w.state_block, w.evidence, w.recording, w.shortcuts):
+        if part.isVisible():
+            assert not hud_box.intersects(part.geometry()), (size, part)
+    # Paint cleanly both with valid data and when the face is lost (Unknown / None)
+    assert w.video.grab().toImage().width() > 0
+    w.show_result(step(1500, state="Unknown", image=img, measurements=(None, None, None)))
+    assert w.video.grab().toImage().width() > 0
+
+    # H toggles the HUD on and off with a toast
+    w.toggle_hud()
+    assert not w.video.hud_enabled
+    assert "HUD off" in w.toast.label.text()
+    w.toggle_hud()
+    assert w.video.hud_enabled
+    assert "HUD on" in w.toast.label.text()
+    w.close()

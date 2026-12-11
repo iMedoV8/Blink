@@ -88,3 +88,26 @@ test_that("CALIBRATION: population fit explains when the eye curves do not cross
   expect_error(population_values(ear, data.frame(yaw_deg = 1:3, pitch_deg = 1:3)),
                "population.*do not cross")
 })
+
+test_that("DROWSINESS: params_v0 detects forward-facing closed eyes under both population and tight personal set-up", {
+  params <- load_blink_params(normalizePath("../../../..", mustWork = FALSE))
+  t_ms <- seq(0, 3000, by = 100)
+  obs <- data.frame(
+    session_id = "S-DROWSY", t_ms = t_ms, setup_step = NA_character_,
+    ear_avg = rep(0.035, length(t_ms)), mar = rep(0.18, length(t_ms)),
+    yaw_deg = rep(0.4, length(t_ms)), pitch_deg = rep(-6.0, length(t_ms)),
+    hand_mouth_d = rep(NA_real_, length(t_ms)), hand_ear_d = rep(NA_real_, length(t_ms)),
+    obj_class = rep(NA_character_, length(t_ms)), obj_score = rep(NA_real_, length(t_ms)),
+    visibility = rep(1.0, length(t_ms))
+  )
+  personal <- list(ear_threshold = 0.21, ear_open_mu = 0.274, ear_open_sd = 0.0166,
+                   yaw_mu = 0.4, yaw_sd = 1.3, pitch_mu = -6.5, pitch_sd = 1.4)
+  drowsy_idx <- match("Drowsy", params$states)
+  ear_z_idx <- match("ear_z", params$features$names)
+  expect_lte(params$model$coefficients[drowsy_idx, ear_z_idx], 0)
+  for (me in list(params$population, personal)) {
+    w <- window_features(obs, me, params$features$fill, params$timing)
+    p <- predict_probs_from_params(w, params)
+    expect_gt(mean(p[, "Drowsy"]), 0.70)
+  }
+})

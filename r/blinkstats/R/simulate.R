@@ -99,6 +99,7 @@ simulate_session <- function(duration_s = 600, participant = "SIM01", session_id
     strength[i] <- runif(1, .4, 1)
   }
   drowsy <- (cue == "Drowsy" & is.na(setup)) * strength
+  drowsy_prolonged <- rep(runif(length(bouts$lengths)) < 0.55, bouts$lengths)
   dist <- (cue == "Distracted") * strength
   phone <- (cue == "Using Phone") * strength
   drink <- (cue == "Drinking") * strength
@@ -109,20 +110,21 @@ simulate_session <- function(duration_s = 600, participant = "SIM01", session_id
   pitch_offset <- rnorm(1, 0, p$pose_between_sd)
   blink_p <- (p$blink_rate_per_min + drowsy * (p$drowsy_blink_rate_per_min - p$blink_rate_per_min)) / 60 * dt
   blink_s <- p$blink_dur_s + drowsy * (p$drowsy_blink_dur_s - p$blink_dur_s)
-  closed <- setup %in% "closed"
+  closed <- setup %in% "closed" | (drowsy > 0.35 & drowsy_prolonged)
   for (start in which(runif(n) < blink_p & !setup %in% "forward")) {
     end <- min(n, start + max(1L, round(blink_s[start] * p$hz)) - 1L)
     closed[start:end] <- TRUE
   }
-  ear <- ifelse(closed, rnorm(n, p$ear_closed_mu, .02 * p$noise),
-                rnorm(n, ear_open, p$ear_within_sd * p$noise))
+  ear_droop <- ifelse(is.na(setup), 0.045 * drowsy, 0)
+  ear <- ifelse(closed, pmax(0.02, rnorm(n, p$ear_closed_mu, .025 * p$noise)),
+                pmax(0.02, rnorm(n, ear_open - ear_droop, p$ear_within_sd * p$noise)))
   ear_l <- pmax(0, ear + rnorm(n, 0, .005))
   ear_r <- pmax(0, ear + rnorm(n, 0, .005))
 
   yaw <- yaw_offset + rnorm(n, 0, p$yaw_sd * p$noise) +
     sample(c(-1, 1), 1) * p$distracted_yaw * dist
   pitch <- pitch_offset + rnorm(n, 0, 5 * p$noise) +
-    p$phone_pitch * phone + p$drink_pitch * drink - 9 * drowsy
+    p$phone_pitch * phone + p$drink_pitch * drink - 2.5 * drowsy
   mar <- pmax(0, rnorm(n, .15, .045 * p$noise) +
                 (.13 + .08 * sin(2 * pi * 1.5 * seq_len(n) * dt)) * eat + .07 * drink)
   hand_mouth <- pmax(0, rnorm(n, .55, .16 * p$noise) - .40 * pmax(eat, drink) - .12 * phone)
