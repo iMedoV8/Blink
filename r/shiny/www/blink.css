@@ -221,3 +221,5 @@ html, body { background: var(--ground); color: var(--ink); font-family: var(--te
 
 /* Busy state: a thin ink line along the top while R works (Shiny busy indicators). */
 :root { --shiny-pulse-background: linear-gradient(90deg, transparent, #121A26, transparent); --shiny-pulse-height: 3px; }
+.lab-content details { margin: 10px 0 40px; font-size: 14px; color: var(--ink-2); }
+.lab-content details summary { cursor: pointer; }
