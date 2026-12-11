@@ -6,9 +6,27 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
+from python_app import landmarks
 from python_app.ui import theme as t
 
 MAX_CROP = 1.12  # fill the window, but never crop more than 12% of the picture
+CONTOURS = (  # the worker sends one flat tuple in this order (python_app/landmarks.py)
+    ("oval", len(landmarks.FACE_OVAL)),
+    ("right_eye", len(landmarks.RIGHT_EYE_CONTOUR)),
+    ("left_eye", len(landmarks.LEFT_EYE_CONTOUR)),
+    ("lips", len(landmarks.OUTER_LIPS)),
+)
+
+
+def split_points(points) -> dict:
+    """Group the flat face-point tuple back into its contours; anything else is just dots."""
+    if len(points) != sum(n for _, n in CONTOURS):
+        return {"points": points}
+    groups, i = {}, 0
+    for name, n in CONTOURS:
+        groups[name] = points[i : i + n]
+        i += n
+    return groups
 
 
 class CameraCanvas(QWidget):
@@ -87,7 +105,7 @@ class CameraCanvas(QWidget):
 
     def _paint_points(self, p: QPainter, target: QRectF) -> None:
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        groups = self.points if isinstance(self.points, dict) else {"points": self.points}
+        groups = self.points if isinstance(self.points, dict) else split_points(self.points)
         r = max(1.2, 1.6 * self.s)
         for name, pts in groups.items():
             if not pts:

@@ -387,12 +387,25 @@ class BlinkWindow(QMainWindow):
         elif kind == "ready":
             self.mode, self.recording_on = "ready", False
             self.recording.clear()
+            self.kss_due_ms = None
+            self.kss_reminder = False
+            self.status_strip.set_field("Session", "none yet")
+            self.banner.set_alert("OFF", "", "", "Unknown")
         elif kind == "recording":
             self.mode, self.recording_on = "monitor", True
-            if message:
-                self.status_strip.set_field("Session", message.split(" ")[0])
+            self.recording.clear()
+            self.events.rows.clear()
+            self._state_since = None
+            session = next((w for w in message.split() if w.startswith("S2")), None)
+            self.status_strip.set_field("Session", session)
+            if "REPLAY" in message:
+                self.status_strip.set_note("REPLAY · nothing is saved", "#56B4E9")
         elif kind == "stopped":
             self.recording_on = False
+            self.kss_due_ms = None
+            self.kss_reminder = False
+            if self.kss_dialog.isVisible():
+                self.kss_dialog.reject()
         elif kind in ("camera_lost", "vision_failed"):
             self.video.clear()
             icon = "camera-off"
@@ -400,26 +413,48 @@ class BlinkWindow(QMainWindow):
             self._show_lost(message or "No camera picture")
         elif kind == "starting":
             self.video.set_message(message or "Camera starting…")
+            self.video.clear()
         self._apply_mode()
         self._quiet_line()
 
     @Slot(dict)
     def show_checks(self, checks: dict) -> None:
-        """Fill the Ready screen's checks (camera, params, vision, database)."""
-        for name, row in self.ready.checks.items():
-            value = checks.get(name.lower())
-            if value is None:
-                continue
-            if isinstance(value, dict):
-                ok = value.get("ok")
-                text = value.get("text") or value.get("name") or ("ok" if ok else "not available")
-            elif isinstance(value, tuple):
-                ok, text = value[0], str(value[1])
-            else:
-                ok, text = bool(value), "ok" if value else "not available"
-            row.set(ok, text)
+        """Fill the Ready screen's checks from the worker's readiness dict (D-027)."""
+        rows = self.ready.checks
+        cam = checks.get("camera")
+        if isinstance(cam, dict):
+            rows["Camera"].set(cam.get("ok"), cam.get("text") or str(cam.get("device") or "camera"))
+        params = checks.get("params")
+        if isinstance(params, dict):
+            version = params.get("version")
+            calibrated = params.get("calibrated")
+            ok = params.get("ok", version is not None)
+            note = "calibrated" if calibrated else "simulated, not calibrated"
+            rows["Params"].set(ok, params.get("text") or f"{version} · {note}")
+            if version:
+                self.params_version = version
+                self._apply_status_line()
+        vision = checks.get("vision")
+        if vision is not None:
+            ok = vision.get("ok") if isinstance(vision, dict) else bool(vision)
+            text = vision.get("text") if isinstance(vision, dict) else None
+            rows["Vision"].set(
+                ok, text or ("face, hands and objects loaded" if ok else "not loaded")
+            )
+        db = checks.get("database")
+        if isinstance(db, dict):
+            ok = db.get("ok", db.get("writable"))
+            path = db.get("text") or db.get("path") or "database"
+            rows["Database"].set(ok, path if ok else f"{path} · not writable")
+        for name, value in checks.items():  # tuples or booleans from older callers
+            row = rows.get(name.capitalize())
+            if row is not None and isinstance(value, tuple):
+                row.set(value[0], str(value[1]))
         if "session_type" in checks:
-            self.kss_allowed = checks["session_type"] == "study"
+            study = checks["session_type"] == "study"
+            self.kss_allowed = study
+            self.scheduled_kss = study
+            self.status_strip.set_field("Session", None if not self.recording_on else None)
         self.place_panels()
 
     @Slot(str)
@@ -596,11 +631,15 @@ class BlinkWindow(QMainWindow):
 
     @Slot()
     def open_kss(self) -> None:
-        if not self.kss_allowed:
+        # When no rating can be saved, the worker is told (it answers with the reason) and the
+        # form never opens, so a rating is never silently dropped.
+        if not self.kss_allowed or self.mode == "no_params":
             self.show_key_feedback("K: sleepiness ratings are saved only in study sessions")
+            self.action.emit("kss")
             return
         if self.scheduled_kss and self.kss_due_ms is None:
             self.show_key_feedback("K: no sleepiness rating is due yet")
+            self.action.emit("kss")
             return
         self.kss_dialog.open()
         self.show_kss_reminder()

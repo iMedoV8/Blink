@@ -287,6 +287,7 @@ def test_fatigue_study_replay_k_gives_feedback_without_opening_a_rating(tmp_path
     window = main.BlinkWindow([], "REPLAY")
     feedback = []
     replay.key_feedback.connect(feedback.append)
+    window.action.connect(replay.on_action)  # as run_window() wires it
     main.connect_legacy_keys(window, replay)
     [key] = [key for key in window.findChildren(QShortcut) if key.key() == QKeySequence("K")]
     key.activated.emit()

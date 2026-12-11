@@ -15,8 +15,8 @@ CHANNEL_COLOURS_LIGHT <- c(State = "#121A26", EAR = "#2F6FC0", Yaw = "#A07214", 
 
 #' The shared chart theme: white panel, light grid, grey labels, no legend box
 #' @export
-theme_blink <- function(base_size = 12) {
-  ggplot2::theme_minimal(base_size = base_size) +
+theme_blink <- function(base_size = 12, base_family = getOption("blink.font", "")) {
+  ggplot2::theme_minimal(base_size = base_size, base_family = base_family) +
     ggplot2::theme(
       plot.background = ggplot2::element_rect(fill = "#FFFFFF", colour = NA),
       panel.background = ggplot2::element_rect(fill = "#FFFFFF", colour = NA),
@@ -60,9 +60,12 @@ plot_recording_strip <- function(obs, events = NULL, seconds = 65) {
     if (any(keep)) {
       shade <- data.frame(xmin = pmax((ev$start_t_ms[keep] - now) / 1000, -seconds),
                           xmax = (end[keep] - now) / 1000)
-      p <- p + ggplot2::geom_rect(data = shade, inherit.aes = FALSE, fill = "#E8A33D",
-                                  alpha = 0.15, ggplot2::aes(xmin = xmin, xmax = xmax,
-                                                             ymin = -Inf, ymax = Inf))
+      shade$fill <- unname(BEHAVIOUR_COLOURS[ev$behavior[keep]])  # the behaviour, not a severity
+      shade$fill[is.na(shade$fill)] <- "#8A8F98"
+      p <- p + ggplot2::geom_rect(data = shade, inherit.aes = FALSE, alpha = 0.16,
+                                  ggplot2::aes(xmin = xmin, xmax = xmax, fill = fill,
+                                               ymin = -Inf, ymax = Inf)) +
+        ggplot2::scale_fill_identity()
     }
   }
   if (nrow(gaps) > 0) {
