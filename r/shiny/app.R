@@ -166,6 +166,10 @@ analysis_tab <- div(class = "lab-page",
     uiOutput("ctx_data", class = "ctx-slot"),
     uiOutput("ctx_lighting", class = "ctx-slot"),
     div(class = "ctx-slot", div(class = "ctx-field",
+      tags$label(`for` = "scope", class = "ctx-label", "Scope"),
+      selectInput("scope", NULL, choices = c("Study sessions" = "study", "All sessions" = "all"),
+                  selectize = FALSE, width = "170px"))),
+    div(class = "ctx-slot", div(class = "ctx-field",
       tags$label(`for` = "session", class = "ctx-label", "Session"),
       selectInput("session", NULL, choices = NULL, selectize = FALSE, width = "240px"))),
     div(class = "ctx-action", uiOutput("example_label", inline = TRUE),
@@ -181,11 +185,12 @@ analysis_tab <- div(class = "lab-page",
       div(h2(class = "section-heading", "Episodes in this session"),
           tableOutput("episodes"),
           p(class = "caption", textOutput("episodes_caption", inline = TRUE)))),
-    h2(class = "section-heading", "Comparing sessions by starting light"),
+    h2(class = "section-heading", "Dim versus bright light, within each person"),
     uiOutput("compare"),
-    p(class = "caption", paste("Whole-session rate ratio, dim start ÷ bright start, from a Poisson regression",
-                               "with offset(log(valid hours)); quasi-Poisson if the counts vary more.",
-                               "The line at 1 means no difference. Axis 0–3; wider intervals run to the edge.")),
+    p(class = "caption", paste("Rate ratio dim ÷ bright from each person's own lighting blocks (D-028):",
+                               "Poisson regression with a person effect and offset(log(valid hours));",
+                               "quasi-Poisson if the counts vary more. Study sessions only. The line at 1",
+                               "means no difference. Axis 0–3; wider intervals run to the edge.")),
     h2(class = "section-heading", "Share of visible time"),
     tableOutput("time_share"),
     h2(class = "section-heading", "Risky time by minute"),
@@ -480,6 +485,15 @@ server <- function(input, output, session) {
                 "calibrations", "challenge")
     setNames(lapply(tables, function(table) query(paste("SELECT * FROM", table))), tables)
   }, ignoreNULL = FALSE)  # once, and on Reload
+  scope_types <- reactive({                                   # study sessions, or every type
+    types <- unique(stats::na.omit(data()$sessions$session_type))
+    if (identical(input$scope, "all") || !"study" %in% types) types else "study"
+  })
+  observe({                                                   # no study yet: start on "All sessions"
+    if (!"study" %in% data()$sessions$session_type) {
+      updateSelectInput(session, "scope", selected = "all")
+    }
+  })
   session_choices <- function(ss, n_events) {
     ss <- ss[order(ss$started_utc, ss$session_id, decreasing = TRUE), ]
     setNames(ss$session_id, sprintf("%s · %s · %d events", ss$session_id, ss$session_type,
@@ -526,6 +540,7 @@ server <- function(input, output, session) {
   output$example_label_bb <- renderUI(example_label())
   scope_line <- reactive({
     ss <- data()$sessions
+    ss <- ss[ss$session_type %in% scope_types(), , drop = FALSE]
     sprintf("%d sessions · %d people · %.1f valid hours", nrow(ss),
             length(unique(stats::na.omit(ss$participant_code))), sum(ss$valid_seconds, na.rm = TRUE) / 3600)
   })
@@ -539,7 +554,8 @@ server <- function(input, output, session) {
 
   brief_time <- reactive({
     d <- data()
-    brief_time_summary(d$observations, d$events[!is.na(d$events$end_t_ms), ], d$sessions)
+    brief_time_summary(d$observations, d$events[!is.na(d$events$end_t_ms), ], d$sessions,
+                       session_type = scope_types())
   })
   output$time_share <- renderTable({
     d <- brief_time()$shares
@@ -582,10 +598,13 @@ server <- function(input, output, session) {
 
   output$episodes <- renderTable({
     req(input$session)
-    ev <- data()$events[data()$events$session_id == input$session, ]
+    d <- data()
+    ev <- d$events[d$events$session_id == input$session, ]
     ev <- ev[!is.na(ev$duration_ms), ]                         # open events have no length yet
-    validate(need(nrow(ev) > 0, "No ended episodes in this session."))
-    s <- episode_summary(ev)
+    ss <- d$sessions[d$sessions$session_id == input$session, ]
+    obs <- d$observations[d$observations$session_id == input$session, ]
+    s <- if (nrow(ev)) episode_summary(ev, ss, obs, session_type = ss$session_type) else NULL
+    validate(need(NROW(s) > 0, "No ended episodes in this session."))
     data.frame(Session = s$session_id, Behaviour = s$behavior, Episodes = s$n,
                "Median (s)" = s$median_s, "Q1 (s)" = s$q1_s, "Q3 (s)" = s$q3_s, check.names = FALSE)
   }, digits = 1, align = "llrrrr")
@@ -616,8 +635,8 @@ server <- function(input, output, session) {
     ev <- data()$events
     validate(need(nrow(ev) > 0, "No events saved yet."),
              need(sum(data()$sessions$valid_seconds, na.rm = TRUE) > 0, "No valid time recorded yet."))
-    r <- rates_by_behaviour(ev, data()$sessions)
-    validate(need(NROW(r) > 0L, "No events in sessions with recorded valid time."))
+    r <- rates_by_behaviour(ev, data()$sessions, data()$observations, session_type = scope_types())
+    validate(need(NROW(r) > 0L, "No sessions of this scope with recorded valid time."))
     r <- r[order(match(r$behavior, BLINK_STATES)), ]
     axis_max <- max(1, ceiling(max(r$upper)))
     tagList(
@@ -632,27 +651,21 @@ server <- function(input, output, session) {
     "Poisson interval (poisson.test). ", scope_line(), "."))
 
   output$compare <- renderUI({
-    ev <- data()$events
-    ss <- data()$sessions
-    validate(need(length(unique(stats::na.omit(ss$lighting))) >= 2,
-                  "Needs sessions in both lighting set-ups."))
-    rows <- lapply(intersect(BLINK_STATES, unique(ev$behavior)), function(b) {
-      rr <- tryCatch(suppressWarnings(compare_sessions(ev, ss, b)$rate_ratios),
-                     error = function(e) NULL)
-      if (is.null(rr) || nrow(rr) < 2) return(NULL)
-      data.frame(behavior = b, ratio = rr[2, 1], lower = rr[2, 2], upper = rr[2, 3])
-    })
-    d <- do.call(rbind, rows)
-    validate(need(!is.null(d), "No behaviour has enough events to compare."))
+    d <- data()
+    validate(need(any(d$sessions$session_type %in% "study"),
+                  "Needs study sessions: each one has a dim and a bright block."))
+    r <- suppressWarnings(compare_lighting(d$events, d$sessions, d$trials, d$observations))
+    r <- r[is.finite(r$rate_ratio), , drop = FALSE]
+    validate(need(nrow(r) > 0, "No behaviour has enough events in both lights to compare."))
     axis_max <- 3                                             # as the still: marks past 3 run to the edge
     tagList(
-      div(class = "interval-row interval-head", span("Behaviour"), span(class = "ir-n", ""),
+      div(class = "interval-row interval-head", span("Behaviour"), span(class = "ir-n", "People"),
           span(sprintf("Rate ratio dim ÷ bright, 95%% interval (axis 0–%d)", axis_max)),
           span()),
-      lapply(seq_len(nrow(d)), function(i) interval_row(
-        d$behavior[i], "", d$ratio[i], d$lower[i], d$upper[i], axis_max,
-        sprintf("%s  [%s, %s]", fmt_num(d$ratio[i], 1), fmt_num(d$lower[i], 1),
-                if (is.finite(d$upper[i])) fmt_num(d$upper[i], 1) else "∞"), ref = 1)))
+      lapply(seq_len(nrow(r)), function(i) interval_row(
+        r$behaviour[i], r$n_people[i], r$rate_ratio[i], r$lower[i], r$upper[i], axis_max,
+        sprintf("%s  [%s, %s]", fmt_num(r$rate_ratio[i], 1), fmt_num(r$lower[i], 1),
+                if (is.finite(r$upper[i])) fmt_num(r$upper[i], 1) else "∞"), ref = 1)))
   })
 
   chosen_event <- reactive({                                  # never an all-NA row after Reload
