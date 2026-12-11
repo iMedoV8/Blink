@@ -2,6 +2,7 @@ import sys
 from collections import deque
 from contextlib import closing
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import cv2
 import pytest
@@ -149,15 +150,18 @@ def test_monitoring_worker_starts_session_and_writes_observations(tmp_path, monk
     )
     monkeypatch.setattr(worker, "isInterruptionRequested", lambda: not camera.frames)
     assert not db_path.exists()
+    worker.on_action("start")
     worker.run()
 
     with closing(connect(db_path)) as conn:
         session = conn.execute(
             "SELECT session_type, participant_code, lighting, camera_angle, params_version,"
-            " valid_seconds, ended_utc FROM sessions WHERE session_id = 'S0001'"
+            " valid_seconds, ended_utc FROM sessions WHERE session_id = ?",
+            (worker.pipeline.session_id,),
         ).fetchone()
         observations = conn.execute(
-            "SELECT t_ms, primary_state FROM observations WHERE session_id = 'S0001' ORDER BY t_ms"
+            "SELECT t_ms, primary_state FROM observations WHERE session_id = ? ORDER BY t_ms",
+            (worker.pipeline.session_id,),
         ).fetchall()
     assert session[:6] == ("study", "P01", "dim", "side", "test", 1.1)
     assert session[6] is not None
@@ -166,7 +170,9 @@ def test_monitoring_worker_starts_session_and_writes_observations(tmp_path, monk
 
 
 @pytest.mark.parametrize("failed_factory", ["vision", "camera"])
-def test_monitoring_worker_ends_session_when_startup_fails(tmp_path, failed_factory):
+def test_monitoring_worker_reports_startup_failure_without_opening_a_session(
+    tmp_path, failed_factory
+):
     def unavailable():
         raise RuntimeError("device unavailable")
 
@@ -188,17 +194,19 @@ def test_monitoring_worker_ends_session_when_startup_fails(tmp_path, failed_fact
             "params_version": "test",
         },
     )
-    results = []
+    results, statuses = [], []
     worker.result.connect(results.append)
+    worker.status.connect(lambda kind, message: statuses.append((kind, message)))
     worker.run()
 
     with closing(connect(db_path)) as conn:
-        valid_seconds, ended_at = conn.execute(
-            "SELECT valid_seconds, ended_utc FROM sessions WHERE session_id = 'S0001'"
-        ).fetchone()
-    assert results == [None]
-    assert valid_seconds == 0
-    assert ended_at is not None
+        assert conn.execute("SELECT COUNT(*) FROM sessions").fetchone() == (0,)
+    assert results == []
+    assert [kind for kind, _ in statuses] == [
+        "starting",
+        "vision_failed" if failed_factory == "vision" else "camera_lost",
+    ]
+    assert "device unavailable" in statuses[-1][1]
 
 
 def test_monitoring_main_without_params_shows_uncalibrated_and_detects_nothing(
@@ -228,8 +236,39 @@ def test_monitoring_main_without_params_shows_uncalibrated_and_detects_nothing(
     [(window, title, message)] = dialogs
     assert title == "Blink"
     assert message == main.DISCLAIMER
-    assert window.badge.text() == "UNCALIBRATED: no params file"
+    assert window.badge.text() == "UNCALIBRATED"
+    assert "UNCALIBRATED: no params file" in window.uncalibrated.reason.text()
+    assert window.mode == "no_params"
     assert window.state_card.text() == "Unknown"
     assert not window.bars
     assert not db_path.exists()
     window.close()
+
+
+def test_monitoring_live_opens_the_named_camera_when_the_phone_comes_first(monkeypatch):
+    camera_name = "MacBook Air Camera"
+    devices = [
+        SimpleNamespace(cam_name="iPhone Camera", cam_idx=0, backend=cv2.CAP_AVFOUNDATION),
+        SimpleNamespace(cam_name=camera_name, cam_idx=1, backend=cv2.CAP_AVFOUNDATION),
+    ]
+    images = {0: object(), 1: object()}
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(sys, "argv", ["blink", "--camera-device", camera_name])
+    monkeypatch.setattr(main, "QApplication", lambda _args: app)
+    monkeypatch.setattr(QApplication, "exec", lambda self: 0)
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: None)
+    monkeypatch.setattr(main, "load_params", lambda _path: (PARAMS, "CALIBRATED"))
+    monkeypatch.setattr(cv2.videoio_registry, "enumerateDevices", lambda: devices, raising=False)
+    monkeypatch.setattr(
+        cv2,
+        "VideoCapture",
+        lambda index, _backend: SimpleNamespace(
+            isOpened=lambda: True, read=lambda: (True, images[index])
+        ),
+    )
+
+    def check_opened_source(worker):
+        assert worker.make_camera().read().image is images[1]
+
+    monkeypatch.setattr(main.Worker, "start", check_opened_source)
+    assert main.main() == 0

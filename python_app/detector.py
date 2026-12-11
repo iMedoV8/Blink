@@ -38,6 +38,7 @@ FEATURE_NAMES = (
     "phone_score",
     "cup_score",
     "food_score",
+    "blink_rate",
 )
 PRIORITY = ["Drowsy", "Using Phone", "Distracted", "Drinking", "Eating", "Normal"]
 
@@ -64,7 +65,12 @@ def load_params(path: Path | str) -> tuple[dict | None, str]:
         problem = "invalid or incomplete runtime fields"
     if problem:
         return None, f"UNCALIBRATED: {problem}"
-    status = "CALIBRATED" if p["calibrated"] else "UNCALIBRATED: trained on simulated data"
+    if p["calibrated"]:
+        status = "CALIBRATED"
+    elif "simulat" in str(p.get("trained_on", "simulated")).lower():
+        status = "UNCALIBRATED: trained on simulated data"
+    else:  # real data, but the reliability check did not pass (statistics.md section 6)
+        status = "UNCALIBRATED: reliability check not passed"
     return p, f"{status} ({p['params_version']})"
 
 
@@ -255,19 +261,32 @@ class WindowFeatures:
         self.me = personal or params["population"]  # this person's set-up values, else population
         self.frames = deque()
 
-    def add(self, f) -> None:
-        self.frames.append(f)
-        while f.t_ms - self.frames[0].t_ms >= self.timing["window_ms"]:
+    def prune(self, now_ms: int) -> None:
+        while self.frames and now_ms - self.frames[0].t_ms >= self.timing["window_ms"]:
             self.frames.popleft()
 
-    def compute(self) -> dict | None:
-        """The ten features, or None when too little of the window shows a face (Unknown)."""
+    def add(self, f) -> None:
+        self.frames.append(f)
+        self.prune(f.t_ms)
+
+    def compute(self, now_ms: int | None = None) -> dict | None:
+        """The eleven features, or None when too little of the window shows a face (Unknown)."""
+        if now_ms is not None:
+            self.prune(now_ms)
         frames = list(self.frames)
         visible = [f for f in frames if f.visibility > 0]
         if not frames or len(visible) / len(frames) < self.timing["visibility_floor"]:
             return None
         me = self.me
-        ear_mean = mean_or_none([f.ear_avg for f in visible])
+        ears = [f.ear_avg for f in sorted(visible, key=lambda f: f.t_ms) if f.ear_avg is not None]
+        threshold = me["ear_threshold"]
+        runs = []
+        for ear in ears:
+            is_closed = ear < threshold
+            if not runs or runs[-1] != is_closed:
+                runs.append(is_closed)
+        blinks = sum(runs[1:-1]) if len(runs) >= 3 else 0
+        ear_mean = mean_or_none(ears)
         pitch_mean = mean_or_none([f.pitch_deg for f in visible])
         mars = [f.mar for f in visible if f.mar is not None]
         mouth = [f.hand_mouth_d for f in frames if f.hand_mouth_d is not None]
@@ -283,7 +302,7 @@ class WindowFeatures:
         pitch_z = None if pitch_mean is None else (pitch_mean - me["pitch_mu"]) / me["pitch_sd"]
         feats = {
             "ear_z": ear_z,
-            "closed_frac": closed_frac([f.ear_avg for f in visible], me["ear_threshold"]),
+            "closed_frac": closed_frac(ears, threshold),
             "yaw_z": mean_abs_z([f.yaw_deg for f in visible], me["yaw_mu"], me["yaw_sd"]),
             "pitch_z": pitch_z,
             "mar_max": max(mars, default=None),
@@ -292,6 +311,7 @@ class WindowFeatures:
             "phone_score": best("phone"),
             "cup_score": best("cup"),
             "food_score": best("food"),
+            "blink_rate": blinks * 60_000 / self.timing["window_ms"],
         }
         return None if any(v is None for v in feats.values()) else feats
 
@@ -331,16 +351,29 @@ class StepResult:
     fps: float = 0.0  # set by the worker
     prompt: Prompt | None = None
     measurements: tuple[float | None, ...] = (None, None, None)
+    alert_state: str | None = None
+    alert_ms: int | None = None
+    sound_on: bool = True
+    face_points: tuple[tuple[float, float], ...] | None = None
+    sound_event_ids: tuple[str, ...] = ()
 
 
 class Pipeline:
     """FrameFeatures in -> probabilities, events and warnings out; rows queued for the database."""
 
     def __init__(
-        self, params: dict, session_id: str, started_utc: datetime, personal=None, *, record=True
+        self,
+        params: dict,
+        session_id: str,
+        started_utc: datetime,
+        personal=None,
+        *,
+        record=True,
+        defer_sound_record=False,
     ):
         self.p, self.session_id, self.started_utc = params, session_id, started_utc
         self.record = record
+        self.defer_sound_record = defer_sound_record
         self.window = WindowFeatures(params, personal)
         risky = [s for s in params["states"] if s != "Normal"]
         self.trackers = {s: EventTracker(**params["events"]) for s in risky}
@@ -368,36 +401,57 @@ class Pipeline:
         if self.last_step_ms is None or f.t_ms - self.last_step_ms >= timing["step_ms"]:
             self.last_step_ms = f.t_ms
             out = self._model_step(f)
-            self.last = replace(out, play_sound=False, opened=[])  # say each thing once
+            self.last = replace(out, play_sound=False, opened=[], sound_event_ids=())
         if save:
             self.last_obs_ms = f.t_ms
             if self.record:
                 self._queue_observation(f)
-        if f.visibility == 0:
-            return replace(out, state="Unknown", probs=None)  # events and sound still pass
-        return replace(out, measurements=(f.ear_avg, f.yaw_deg, f.pitch_deg))
+        alert_ms = f.t_ms - self.open[out.alert_state]["start_t_ms"] if out.alert_state else None
+        visible = f.visibility != 0
+        return replace(
+            out,
+            t_ms=f.t_ms,
+            state=out.state if visible else "Unknown",
+            probs=out.probs if visible else None,
+            measurements=(f.ear_avg, f.yaw_deg, f.pitch_deg) if visible else (None, None, None),
+            alert_ms=alert_ms,
+            sound_on=self.sound_on,
+        )
 
     def _model_step(self, f) -> StepResult:
-        feats, probs = self.window.compute(), None
+        feats, probs = self.window.compute(f.t_ms), None
         if feats is not None:
             fp, m = self.p["features"], self.p["model"]
             x = [feats[name] for name in fp["names"]]
             values = probabilities(x, fp["center"], fp["scale"], m["intercept"], m["coefficients"])
             probs = dict(zip(self.p["states"], values.tolist(), strict=True))
         state = primary_state(None if probs is None else list(probs.values()), self.p["states"])
-        sound, opened = False, []
+        sound_ids, opened = [], []
         for s, tracker in self.trackers.items():
             change = tracker.update(f.t_ms, None if probs is None else probs[s])
             if change == "opened":
                 self._open(s, tracker.open_since)
                 opened.append(s)
-            if s in self.open:
-                sound = self._follow(s, f, feats, probs) or sound
+            if s in self.open and self._follow(s, f, feats, probs):
+                sound_ids.append(self.open[s]["event_id"])
             if change == "closed":
                 self._close(s, f.t_ms)
-        levels = [live["level"] for live in self.live.values()]
-        level = max(levels, key=LEVELS.index, default="OFF")
-        return StepResult(f.t_ms, state, probs, level, sound, opened)
+        alert_state = max(
+            (s for s in PRIORITY if s in self.live and self.live[s]["level"] != "OFF"),
+            key=lambda s: LEVELS.index(self.live[s]["level"]),
+            default=None,
+        )
+        level = self.live[alert_state]["level"] if alert_state else "OFF"
+        return StepResult(
+            f.t_ms,
+            state,
+            probs,
+            level,
+            bool(sound_ids),
+            opened,
+            alert_state=alert_state,
+            sound_event_ids=tuple(sound_ids),
+        )
 
     def _open(self, state: str, start_ms: int) -> None:
         self.n_events += 1
@@ -416,7 +470,7 @@ class Pipeline:
             "sound_played": 0,
             "params_version": self.p["params_version"],
         }
-        self.live[state] = {"yaw_z": 0.0, "pitch_z": 0.0, "level": level}
+        self.live[state] = {"yaw_z": 0.0, "pitch_z": 0.0, "level": level, "sound_requested": False}
         if self.record:
             self.rows["events"].append(dict(self.open[state]))  # end_t_ms still NULL
 
@@ -430,14 +484,32 @@ class Pipeline:
         if feats is not None:  # for the brief's Head_Pose column
             live["yaw_z"] = max(live["yaw_z"], feats["yaw_z"])
             live["pitch_z"] = min(live["pitch_z"], feats["pitch_z"])
+        before = live["level"]
         live["level"] = self.policy.level(
             state, e["start_t_ms"], f.t_ms, bool(e["alert_acknowledged"])
         )
         e["alert_level"] = max(e["alert_level"], live["level"], key=LEVELS.index)  # highest
-        if live["level"] == "CRITICAL" and self.sound_on and not e["sound_played"]:
-            e["sound_played"] = 1
+        if (
+            before != "CRITICAL"
+            and live["level"] == "CRITICAL"
+            and self.sound_on
+            and not live["sound_requested"]
+        ):
+            live["sound_requested"] = True
+            if not self.defer_sound_record:
+                e["sound_played"] = 1
             return True
         return False
+
+    def mark_sound_played(self, event_ids) -> None:
+        """Record sound_played=1 after the UI actually dispatched playback."""
+        for event_id in event_ids:
+            for e in self.open.values():
+                if e["event_id"] == event_id:
+                    e["sound_played"] = 1
+                    break
+            if self.record:
+                self.updates.append((event_id, {"sound_played": 1}))
 
     def _close(self, state: str, end_ms: int, incomplete=False) -> None:
         e, live = self.open.pop(state), self.live.pop(state)
@@ -468,10 +540,16 @@ class Pipeline:
             )
         )
 
-    def acknowledge(self) -> None:
+    def acknowledge(self) -> bool:
         """The operator pressed Acknowledge: open warnings stop escalating."""
-        for e in self.open.values():
-            e["alert_acknowledged"] = 1
+        pending = [
+            event
+            for state, event in self.open.items()
+            if self.live[state]["level"] != "OFF" and not event["alert_acknowledged"]
+        ]
+        for event in pending:
+            event["alert_acknowledged"] = 1
+        return bool(pending)
 
     def stop(self, t_ms: int) -> None:
         """The session ended: open events are closed and marked incomplete."""

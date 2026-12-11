@@ -2,6 +2,7 @@
   "setup": {"ear_threshold": 0.2, "ear_open_mu": 0.3, "ear_open_sd": 0.05,
             "yaw_mu": 0, "yaw_sd": 5, "pitch_mu": 0, "pitch_sd": 4},
   "fill": {"hand_mouth_min": 3.0, "hand_ear_min": 3.0},
+  "window_ms": 1000,
   "visibility_floor": 0.5,
   "frames": [
     {"t_ms": 0, "visibility": 1, "ear_avg": 0.3, "yaw_deg": 10, "pitch_deg": -8, "mar": 0.1,
@@ -17,5 +18,5 @@
   ],
   "expected": {"ear_z": -2, "closed_frac": 0.5, "yaw_z": 1, "pitch_z": -1, "mar_max": 0.4,
                "hand_mouth_min": 0.5, "hand_ear_min": 3, "phone_score": 0.7, "cup_score": 0.4,
-               "food_score": 0}
+               "food_score": 0, "blink_rate": 60}
 }

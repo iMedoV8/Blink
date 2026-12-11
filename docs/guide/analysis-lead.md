@@ -11,7 +11,7 @@ You turn Blink's logs into **answers**: every analysis the university brief asks
 | Phase | Steps | Weeks | Done |
 |---|---|---|---|
 | 0 Set-up | 1 | 1 | [ ] |
-| 2 The brief's analyses and the dashboard | 1–4 | 2–5 | [ ] |
+| 2 The brief's analyses and the dashboard | 1–4 | 2–5 | [x] |
 | 3 Check the pilot | 1 | 6 | [ ] |
 | 4 Freeze the analysis plan | 1 | 7 | [ ] |
 | 6 Fatigue, results, paper, reports | 1–4 | 8–11 | [ ] |
@@ -172,7 +172,7 @@ Tests on hand-made rows and simulated counts with a known answer.
 
 ✅ **Done when** every analysis returns the known counts, durations and rates.
 
-- [ ] Step 1 merged
+- [x] Step 1 merged
 
 ### Phase 2 · Step 2 — Design first
 
@@ -213,7 +213,7 @@ theme <- bs_theme(version = 5, primary = "#1F6FEB", success = "#2E7D32", warning
 
 🤝 The App lead uses `DESIGN.md` for the live window.
 
-- [ ] Design approved
+- [x] Design approved
 
 ### Phase 2 · Step 3 — The app and the Live tab
 
@@ -323,7 +323,7 @@ computed in the app. A shiny::testServer test for the Live tab on a simulated da
 
 ✅ **Done when** the test passes and the Live tab updates within about a second of a new row; screenshots in the pull request.
 
-- [ ] Step 3 merged
+- [x] Step 3 merged
 
 ### Phase 2 · Step 4 — The Analysis tab and the Black Box
 
@@ -399,7 +399,7 @@ test_that("DASHBOARD: the Analysis tab lists episodes and draws the Black Box", 
 
 ✅ **Done when** the tests pass and every brief analysis and the Black Box chart work on simulated data; screenshots in the pull request.
 
-- [ ] Step 4 merged
+- [x] Step 4 merged
 
 ---
 
@@ -557,7 +557,7 @@ test_that("FATIGUE-STUDY: rmcorr finds a within-person rise hidden by people's d
 
 Also list where eating and drinking fail (which trials, which light), honestly.
 
-- [ ] Step 1 merged (TEST-FATIGUE-STUDY-2, TEST-CONDITIONS-1)
+- [x] Step 1 merged (TEST-FATIGUE-STUDY-2, TEST-CONDITIONS-1)
 
 ---
 
@@ -624,7 +624,7 @@ test_that("CHALLENGE: the Results tab counts the professor's tries live", {
 
 Add the H1 and H2 results the same way once `make_results.R` saves them.
 
-- [ ] Step 2 merged
+- [x] Step 2 merged
 
 ### Phase 6 · Step 3 — The paper
 
@@ -758,7 +758,7 @@ test_that("CHALLENGE: 8 right of 10 gives the exact interval and Beta(9, 3)", {
 
 The curve for the dashboard: `curve(dbeta(x, s$posterior["a"], s$posterior["b"]), 0, 1)`.
 
-- [ ] Step 1 merged (TEST-CHALLENGE-1)
+- [x] Step 1 merged (TEST-CHALLENGE-1)
 
 ### Phase 7 · Step 2 — The demo script and rehearsals (with everyone)
 

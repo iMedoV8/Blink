@@ -24,3 +24,16 @@ test_that("CONFIDENCE: honest probabilities sit on the diagonal", {
   expect_true(all(rel$lower <= rel$share_right & rel$share_right <= rel$upper))
   expect_equal(sum(rel$n), 2400)
 })
+
+test_that("CONFIDENCE: calibration requires real training and valid held-out reliability", {
+  rel <- data.frame(mean_prob = c(.75, .95), lower = c(.65, .70), upper = c(.85, .80),
+                    n = c(5, 4))
+  expect_true(calibration_passes(rel, .3, .6, simulated = FALSE))
+  expect_false(calibration_passes(rel, .3, .6, simulated = TRUE))
+  expect_false(calibration_passes(NULL, .3, .6, simulated = FALSE))
+  expect_false(calibration_passes(rel["mean_prob"], .3, .6, simulated = FALSE))
+  expect_false(calibration_passes(rel, .6, .6, simulated = FALSE))
+  expect_false(calibration_passes(transform(rel, n = c(5, 5)), .3, .6, simulated = FALSE))
+  expect_false(calibration_passes(transform(rel, upper = NA_real_), .3, .6, simulated = FALSE))
+  expect_false(calibration_passes(transform(rel, n = c(4, 4)), .3, .6, simulated = FALSE))
+})

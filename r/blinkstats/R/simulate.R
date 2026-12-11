@@ -22,9 +22,16 @@ sim_params <- function() {
     ear_open_mu = 0.30, ear_open_between_sd = 0.03, ear_within_sd = 0.015,
     ear_closed_mu = 0.10,
     blink_rate_per_min = 15, blink_dur_s = 0.15,
-    drowsy_closure_prob = 0.7,          # share of a drowsy episode with eyes closed
-    yaw_sd = 4, distracted_yaw = 35, phone_pitch = -25, drink_pitch = 15,
-    missing_prob = 0.02                 # frames with no face (NA features, state Unknown)
+    drowsy_blink_rate_per_min = 62, drowsy_blink_dur_s = 0.42,
+    yaw_sd = 4, distracted_yaw = 30, phone_pitch = -17, drink_pitch = 9,
+    pose_between_sd = 5,              # differences in habitual head position
+    overlap = 0.20,                   # share of risky bouts with weak visible cues
+    noise = 1,                        # multiplier for within-person measurement noise
+    object_occlusion = 0.25,          # share of object-use bouts with no visible object
+    mimic_rate = 0.012,                # Normal-time look-alike movements per second
+    missing_prob = 0.02,
+    face_loss_rate = 0.012,            # longer camera occlusions per second
+    face_loss_s = 1.0
   )
 }
 
@@ -37,10 +44,11 @@ sim_params <- function() {
 #' @param seed optional RNG seed
 #' @param states optional state per observation, including Unknown for missing faces;
 #'   its length sets the session duration when supplied
+#' @param setup_step optional set-up marker per observation (forward / blink / closed)
 #' @return list(observations, events, truth, participant_effects)
 #' @export
 simulate_session <- function(duration_s = 600, participant = "SIM01", session_id = "SIM-S01",
-                             params = sim_params(), seed = NULL, states = NULL) {
+                             params = sim_params(), seed = NULL, states = NULL, setup_step = NULL) {
   if (!is.null(seed)) set.seed(seed)
   p <- params
   n <- if (is.null(states)) as.integer(duration_s * p$hz) else length(states)
@@ -73,48 +81,68 @@ simulate_session <- function(duration_s = 600, participant = "SIM01", session_id
     state <- states
   }
 
-  # --- 2. emissions ---
+  # Cue strength and object occlusion persist for an entire bout. Some Normal
+  # movements look like risky actions, while some scripted actions are barely visible.
+  setup <- if (is.null(setup_step)) rep(NA_character_, n) else setup_step
+  bouts <- rle(state)
+  strength <- ifelse(runif(length(bouts$lengths)) < p$overlap,
+                     runif(length(bouts$lengths), .02, .30),
+                     runif(length(bouts$lengths), .65, 1.2))
+  strength <- rep(strength, bouts$lengths)
+  object_visible <- rep(runif(length(bouts$lengths)) >= p$object_occlusion, bouts$lengths)
+  cue <- state
+  mimics <- which(state == "Normal" & is.na(setup) & runif(n) < p$mimic_rate * dt)
+  for (start in mimics) {
+    i <- seq.int(start, min(n, start + round(runif(1, 1.5, 3.5) * p$hz)))
+    i <- i[state[i] == "Normal" & is.na(setup[i])]
+    cue[i] <- sample(c("Distracted", "Using Phone", "Eating", "Drinking"), 1)
+    strength[i] <- runif(1, .4, 1)
+  }
+  drowsy <- (cue == "Drowsy" & is.na(setup)) * strength
+  dist <- (cue == "Distracted") * strength
+  phone <- (cue == "Using Phone") * strength
+  drink <- (cue == "Drinking") * strength
+  eat <- (cue == "Eating") * strength
+
   ear_open <- rnorm(1, p$ear_open_mu, p$ear_open_between_sd)
-  blink_p <- p$blink_rate_per_min / 60 * dt
-  blink_len <- max(1L, round(p$blink_dur_s * p$hz))
-  closed <- logical(n)
-  starts <- which(runif(n) < blink_p)
-  for (s in starts) closed[s:min(n, s + blink_len - 1L)] <- TRUE
-  drowsy <- state == "Drowsy"
-  closed[drowsy] <- closed[drowsy] | runif(sum(drowsy)) < p$drowsy_closure_prob
+  yaw_offset <- rnorm(1, 0, p$pose_between_sd)
+  pitch_offset <- rnorm(1, 0, p$pose_between_sd)
+  blink_p <- (p$blink_rate_per_min + drowsy * (p$drowsy_blink_rate_per_min - p$blink_rate_per_min)) / 60 * dt
+  blink_s <- p$blink_dur_s + drowsy * (p$drowsy_blink_dur_s - p$blink_dur_s)
+  closed <- setup %in% "closed"
+  for (start in which(runif(n) < blink_p & !setup %in% "forward")) {
+    end <- min(n, start + max(1L, round(blink_s[start] * p$hz)) - 1L)
+    closed[start:end] <- TRUE
+  }
+  ear <- ifelse(closed, rnorm(n, p$ear_closed_mu, .02 * p$noise),
+                rnorm(n, ear_open, p$ear_within_sd * p$noise))
+  ear_l <- pmax(0, ear + rnorm(n, 0, .005))
+  ear_r <- pmax(0, ear + rnorm(n, 0, .005))
 
-  ear <- ifelse(closed, rnorm(n, p$ear_closed_mu, 0.02), rnorm(n, ear_open, p$ear_within_sd))
-  ear_l <- pmax(0, ear + rnorm(n, 0, 0.005))
-  ear_r <- pmax(0, ear + rnorm(n, 0, 0.005))
+  yaw <- yaw_offset + rnorm(n, 0, p$yaw_sd * p$noise) +
+    sample(c(-1, 1), 1) * p$distracted_yaw * dist
+  pitch <- pitch_offset + rnorm(n, 0, 5 * p$noise) +
+    p$phone_pitch * phone + p$drink_pitch * drink - 9 * drowsy
+  mar <- pmax(0, rnorm(n, .15, .045 * p$noise) +
+                (.13 + .08 * sin(2 * pi * 1.5 * seq_len(n) * dt)) * eat + .07 * drink)
+  hand_mouth <- pmax(0, rnorm(n, .55, .16 * p$noise) - .40 * pmax(eat, drink) - .12 * phone)
+  hand_ear <- pmax(0, rnorm(n, .65, .14 * p$noise) - .34 * phone)
+  hand_mouth[runif(n) < .16] <- NA_real_
+  hand_ear[runif(n) < .16] <- NA_real_
 
-  yaw <- rnorm(n, 0, p$yaw_sd)
-  dist <- state == "Distracted"
-  yaw[dist] <- sample(c(-1, 1), 1) * p$distracted_yaw + rnorm(sum(dist), 0, 6)
-  pitch <- rnorm(n, 0, 3)
-  pitch[state == "Using Phone"] <- p$phone_pitch + rnorm(sum(state == "Using Phone"), 0, 5)
-  pitch[state == "Drinking"]   <- p$drink_pitch + rnorm(sum(state == "Drinking"), 0, 4)
-  pitch[drowsy] <- pitch[drowsy] - abs(rnorm(sum(drowsy), 8, 4))       # head drooping
+  objects <- c(`Using Phone` = "cell phone", Drinking = "bottle", Eating = "sandwich")
+  obj_class <- unname(objects[cue])
+  obj_class[!object_visible | runif(n) > .65 * pmax(eat, drink, phone)] <- NA_character_
+  obj_score <- ifelse(is.na(obj_class), NA_real_, runif(n, .35, .95))
 
-  mar <- rnorm(n, 0.15, 0.03)
-  mar[state == "Eating"] <- 0.35 + 0.15 * sin(2 * pi * 1.5 * seq_len(sum(state == "Eating")) * dt)
-
-  hand_mouth <- runif(n, 0.4, 0.9)
-  hm <- state %in% c("Eating", "Drinking")
-  hand_mouth[hm] <- runif(sum(hm), 0.02, 0.12)
-  hand_ear <- runif(n, 0.4, 0.9)
-  hand_ear[state == "Using Phone"] <- runif(sum(state == "Using Phone"), 0.05, 0.4)
-
-  obj_class <- rep(NA_character_, n)
-  obj_class[state == "Using Phone"] <- "cell phone"
-  obj_class[state == "Drinking"] <- "bottle"
-  obj_class[state == "Eating"] <- "sandwich"
-  obj_score <- ifelse(is.na(obj_class), NA_real_, runif(n, 0.4, 0.95))
-
-  # --- 3. missing face frames ---
-  miss <- if (is.null(states)) runif(n) < p$missing_prob else state == "Unknown"
-  ear_l[miss] <- NA; ear_r[miss] <- NA; ear[miss] <- NA; mar[miss] <- NA
+  # Face loss leaves the measurements missing and preserves the scripted ground truth.
+  miss <- state == "Unknown" | runif(n) < p$missing_prob
+  for (start in which(is.na(setup) & runif(n) < p$face_loss_rate * dt)) {
+    miss[start:min(n, start + max(1L, round(p$face_loss_s * p$hz)) - 1L)] <- TRUE
+  }
+  ear_l[miss] <- NA; ear_r[miss] <- NA; mar[miss] <- NA
   yaw[miss] <- NA; pitch[miss] <- NA
-  observed_state <- ifelse(miss, "Unknown", state)
+  hand_mouth[miss] <- NA_real_; hand_ear[miss] <- NA_real_
 
   obs <- data.frame(
     session_id = session_id, t_ms = as.integer(round((seq_len(n) - 1) * dt * 1000)),
@@ -122,7 +150,7 @@ simulate_session <- function(duration_s = 600, participant = "SIM01", session_id
     yaw_deg = yaw, pitch_deg = pitch, hand_mouth_d = hand_mouth, hand_ear_d = hand_ear,
     obj_class = obj_class, obj_score = obj_score,
     visibility = ifelse(miss, 0, runif(n, 0.85, 1)),
-    true_state = observed_state, stringsAsFactors = FALSE
+    true_state = state, stringsAsFactors = FALSE
   )
 
   list(observations = obs,

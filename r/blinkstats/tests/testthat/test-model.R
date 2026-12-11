@@ -54,8 +54,8 @@ test_that("STAT-MODELS: R's features match the shared fixture file used by Pytho
   path <- "../../../../python_app/tests/fixtures/window_case.json"
   skip_if_not(file.exists(path))                     # the App lead adds it in their Step 3
   case <- jsonlite::fromJSON(path)
-  f <- features_of_window(case$frames, case$setup, case$fill, case$visibility_floor)
-  expect_equal(f[names(case$expected)], unlist(case$expected), tolerance = 1e-9)
+  f <- features_of_window(case$frames, case$setup, case$fill, case$visibility_floor, case$window_ms)
+  expect_equal(f, unlist(case$expected), tolerance = 1e-9)
 })
 
 test_that("CALIBRATION: the mixture finds known open and closed eye values", {
@@ -65,4 +65,26 @@ test_that("CALIBRATION: the mixture finds known open and closed eye values", {
   expect_equal(e$ear_open_mu, 0.30, tolerance = 0.1)        # within 10%
   expect_equal(e$closed_mu, 0.10, tolerance = 0.1)
   expect_true(e$ear_threshold > 0.10 && e$ear_threshold < 0.30)
+})
+
+test_that("DROWSINESS: blink rate counts completed open-closed-open blinks as Python does", {
+  case <- jsonlite::fromJSON("../../../../python_app/tests/fixtures/window_case.json")
+  rows <- case$frames[rep(1, 7), ]
+  rows$t_ms <- seq(0, 1500, by = 250)
+  rows$ear_avg <- c(.1, .1, .24, NA, .12, .28, .12)
+  case$setup$ear_threshold <- .24
+  f <- features_of_window(rows[7:1, ], case$setup, case$fill, case$visibility_floor, 2000)
+  expect_equal(unname(f[["blink_rate"]]), 30) # One completed blink; final closure never reopens.
+
+  unfinished <- rows[1:4, ]
+  unfinished$ear_avg <- c(.28, .12, .11, .10)
+  f_open <- features_of_window(unfinished, case$setup, case$fill, case$visibility_floor, 2000)
+  expect_equal(unname(f_open[["blink_rate"]]), 0)
+})
+
+test_that("CALIBRATION: population fit explains when the eye curves do not cross", {
+  set.seed(55)
+  ear <- c(rnorm(500, .25, .025), rnorm(20, .35, .024))
+  expect_error(population_values(ear, data.frame(yaw_deg = 1:3, pitch_deg = 1:3)),
+               "population.*do not cross")
 })

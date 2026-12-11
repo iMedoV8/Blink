@@ -23,7 +23,7 @@ def visible_record(t_ms, **values) -> FrameFeatures:
 
 def window_from_case(personal: dict | None = None) -> WindowFeatures:
     params = {
-        "timing": {"window_ms": 1000, "visibility_floor": CASE["visibility_floor"]},
+        "timing": {"window_ms": CASE["window_ms"], "visibility_floor": CASE["visibility_floor"]},
         "features": {"fill": CASE["fill"]},
         "population": CASE["setup"],
     }
@@ -129,3 +129,26 @@ def test_phone_hand_ear_min_uses_the_closest_hand_or_the_fill_value():
     wf.add(visible_record(100, hand_ear_d=0.3))
     wf.add(visible_record(200, hand_ear_d=0.7))
     assert wf.compute()["hand_ear_min"] == approx(0.3)
+
+
+def test_drowsiness_blink_rate_counts_completed_blinks_on_hand_made_ear():
+    wf = window_from_case(personal={**CASE["setup"], "ear_threshold": 0.24})
+    for i, ear in enumerate([0.1, 0.1, 0.24, None, 0.12, 0.28, 0.12]):
+        wf.add(visible_record(i * 100, ear_avg=ear))
+    # One completed open-closed-open blink; the trailing closure never reopens.
+    assert wf.compute()["blink_rate"] == approx(60)
+
+    unfinished = window_from_case(personal={**CASE["setup"], "ear_threshold": 0.24})
+    for i, ear in enumerate([0.28, 0.12, 0.11, 0.10]):
+        unfinished.add(visible_record(i * 100, ear_avg=ear))
+    assert unfinished.compute()["blink_rate"] == approx(0)
+
+
+def test_drowsiness_window_prunes_at_model_tick_with_uneven_frame_times():
+    wf = window_from_case(personal={**CASE["setup"], "ear_threshold": 0.24})
+    for t_ms, ear in [(0, 0.30), (200, 0.10), (400, 0.30), (600, 0.30), (800, 0.30), (950, 0.30)]:
+        wf.add(visible_record(t_ms, ear_avg=ear))
+    # At t=950 ms the 0 ms sample is inside the 1000 ms window, so 0->200->400 is one blink.
+    assert wf.compute(950)["blink_rate"] == approx(60)
+    # At t=1000 ms without a new saved frame, t=0 must be pruned to match R's (0, 1000] window.
+    assert wf.compute(1000)["blink_rate"] == approx(0)

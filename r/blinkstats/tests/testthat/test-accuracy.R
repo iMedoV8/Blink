@@ -40,13 +40,6 @@ test_that("ACCURACY: trial prediction uses the highest mean probability", {
 
 test_that("ACCURACY: the cluster bootstrap covers close to 95% (slow)", {
   skip_if_not(Sys.getenv("BLINK_SLOW_TESTS") == "1")
-  set.seed(7)
-  covered <- replicate(200, {
-    acc_p <- stats::rbeta(10, 16, 4)                  # true mean accuracy 0.8
-    trials <- data.frame(participant_code = rep(sprintf("P%02d", 1:10), each = 24),
-                         correct = stats::rbinom(240, 1, rep(acc_p, each = 24)))
-    ci <- cluster_boot_ci(trials, function(d) mean(d$correct), B = 500, seed = sample.int(1e6, 1))
-    ci[1] <= 0.8 && 0.8 <= ci[2]
-  })
+  covered <- accuracy_coverage()
   expect_gt(mean(covered), 0.85)     # with 10 people it is below 95%: report the measured value
 })

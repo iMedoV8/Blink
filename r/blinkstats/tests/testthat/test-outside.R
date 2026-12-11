@@ -74,6 +74,8 @@ test_that("STAT-MODELS: outside windows inherit the video's label and use popula
   expect_equal(result$state, rep(c("Normal", "Drowsy"), each = 3))
   expect_equal(result$t_end_ms, rep(c(1000, 1500, 2000), 2))
   expect_equal(result$ear_z, rep((0.25 - 0.35) / 0.05, 6))
+  expect_equal(names(result)[2L + seq_along(FEATURE_NAMES)], FEATURE_NAMES)
+  expect_equal(result$blink_rate, rep(0, 6))
 })
 
 test_that("STAT-MODELS: outside AUC, event recall and counts match video-level truth", {
@@ -110,17 +112,7 @@ test_that("STAT-MODELS: outside AUC, event recall and counts match video-level t
 
 test_that("STAT-MODELS: the outside AUC cluster interval covers known truth (slow)", {
   skip_if_not(Sys.getenv("BLINK_SLOW_TESTS") == "1")
-  set.seed(7)
-  # Alert ~ Beta(1, 2), drowsy X ~ Beta(2, 1). AUC = E[2X - X^2] = 5/6.
-  true_auc <- 5 / 6
-  covered <- replicate(200, {
-    videos <- data.frame(participant_code = rep(sprintf("UTA-%02d", 1:20), each = 2),
-                         state = rep(c("Normal", "Drowsy"), 20),
-                         share_drowsy = as.vector(rbind(stats::rbeta(20, 1, 2),
-                                                        stats::rbeta(20, 2, 1))))
-    ci <- cluster_boot_ci(videos, outside_auc, B = 500, seed = sample.int(1e6, 1))
-    ci[1] <= true_auc && true_auc <= ci[2]
-  })
+  covered <- outside_auc_coverage()
   coverage <- mean(covered)
   cat(sprintf("Outside AUC interval coverage: %.1f%% (%d/200)\n", 100 * coverage, sum(covered)))
   expect_gt(coverage, 0.85)

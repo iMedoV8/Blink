@@ -71,18 +71,19 @@ if (!is.null(brief$shares)) {
 ```
 
 ```{r}
-if (nrow(ev) && sum(study$valid_seconds, na.rm = TRUE) > 0) {
-  knitr::kable(rates_by_behaviour(ev, study), digits = 2, row.names = FALSE,
+rates <- rates_by_behaviour(ev, study, obs)
+if (!is.null(rates)) {
+  knitr::kable(rates, digits = 2, row.names = FALSE,
                caption = "Events per valid hour with exact Poisson intervals.")
 } else {
-  cat("No finished events are available for episode summaries.")
+  cat("No valid study time is available for episode rate summaries.")
 }
 ```
 
 ```{r}
 #| results: asis
 if (nrow(ev)) {
-  x <- episode_summary(ev[ev$behavior %in% c("Drowsy", "Distracted"), , drop = FALSE])
+  x <- episode_summary(ev[ev$behavior %in% c("Drowsy", "Distracted"), , drop = FALSE], study, obs)
   if (!is.null(x)) print(knitr::kable(x, digits = 2, row.names = FALSE, caption = "Drowsiness and distraction by session (seconds)."))
 }
 ```
@@ -97,20 +98,19 @@ if (!is.null(brief$risky_minutes)) plot_risky_minutes(brief$risky_minutes)
 if (nrow(brief$confidence)) plot_event_confidence(brief$confidence)
 ```
 
-### Session event rates by starting light
+### Event rates in dim and bright light, within each person
 
-Each rate uses the full session. The comparison groups sessions by whether their first block was bright or dim.
+Each person's valid time and events are split by the lighting of their trial blocks, and their dim-light rate is compared with their own bright-light rate (D-028): a Poisson regression with a person effect and the log of valid hours as offset, quasi-Poisson when the counts vary more than Poisson allows.
 
 ```{r}
 #| results: asis
-ss <- study[study$valid_seconds > 0 & study$lighting %in% c("bright", "dim"), , drop = FALSE]
-if (length(unique(ss$lighting)) == 2L && nrow(ss) > 2L && nrow(ev)) {
-  contrast <- lapply(unique(ev$behavior[ev$session_id %in% ss$session_id]), function(state) {
-    fit <- compare_sessions(ev, ss, state)$rate_ratios
-    data.frame(Behaviour = state, Ratio = fit[2, 1], Lower = fit[2, 2], Upper = fit[2, 3])
-  })
-  if (length(contrast)) print(knitr::kable(do.call(rbind, contrast), digits = 2,
-     caption = "Whole-session event-rate ratios by starting light, with intervals and valid-time exposure."))
+light <- suppressWarnings(compare_lighting(d$events, d$sessions, d$trials, d$observations))
+if (any(is.finite(light$rate_ratio))) {
+  print(knitr::kable(light[, c("behaviour", "rate_ratio", "lower", "upper", "n_people", "method", "note")],
+        digits = 2, col.names = c("Behaviour", "Rate ratio", "Lower", "Upper", "People", "Method", "Note"),
+        caption = "Dim ÷ bright event-rate ratio within person, with 95% intervals."))
+} else {
+  cat("Too few events in both lights to compare.")
 }
 ```
 

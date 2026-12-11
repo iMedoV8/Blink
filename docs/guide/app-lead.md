@@ -13,7 +13,7 @@ You build **Blink Live**, the app the driver sees: the database writer, the **de
 | 0 Set-up | 1 | 1 | [ ] |
 | 1 Live app v1 | 1–8 | 1–5 | [x] |
 | 5 Freeze and study | 1 | 7–9 | [ ] |
-| 7 Challenge and demo | 1–2 | 10–11 | [ ] |
+| 7 Challenge and demo | 1–2 | 10–11 | [x] |
 
 > 💡 **How to read the code blocks.** The first line names the file. `# python_app/detector.py` means "create this file"; `# add to python_app/detector.py` means "add this to the end of that file" (move its `import` lines up to the top); `# add inside class Pipeline (python_app/detector.py)` means "add these methods inside that class". Blocks without such a line show a piece to fit into existing code. Every block with a file name was run and its tests pass.
 
@@ -1766,7 +1766,7 @@ def test_challenge_row_maps_key_to_state():
 
 In `on_action`, a `challenge_N` action calls `pipeline.queue("challenge", challenge_row(...))` and starts a new `ChallengeTry`; the worker calls `attempt.add(out.probs)` at every step.
 
-- [ ] Step 1 merged
+- [x] Step 1 merged
 
 ### Phase 7 · Step 2 — Replay mode (demo backup)
 
@@ -1814,6 +1814,6 @@ A `ReplayWorker` is the `Worker` of Step 8 with the camera and `vision.process` 
 
 > ☕ **In Java terms.** `yield` makes `replay_frames` a **generator**: it hands out one `FrameFeatures` at a time, like an `Iterator` whose `next()` runs the loop one more step. Swapping the camera for a replay source behind the same pipeline is the Strategy pattern (in Spring you might choose the bean with `@Profile("replay")`).
 
-- [ ] Step 2 merged
+- [x] Step 2 merged
 
 Sources: [Python sqlite3](https://docs.python.org/3.11/library/sqlite3.html), [Qt for Python](https://doc.qt.io/qtforpython-6/), [QThread](https://doc.qt.io/qtforpython-6/PySide6/QtCore/QThread.html), [QSoundEffect](https://doc.qt.io/qtforpython-6/PySide6/QtMultimedia/QSoundEffect.html), [Python subprocess](https://docs.python.org/3.11/library/subprocess.html), [pytest fixtures](https://docs.pytest.org/en/stable/how-to/fixtures.html), [Åkerstedt & Gillberg 1990, KSS](https://doi.org/10.3109/00207459008994241).

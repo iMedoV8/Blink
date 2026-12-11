@@ -1261,7 +1261,7 @@ summary, the loop with a fake camera and clock, and the alert bound against know
 
 ✅ **Done when** `make perf PY=.venv/bin/python` prints the numbers on the demo laptop and you record them in [testing.md §4](../testing.md#4-speed-checks).
 
-- [ ] Step 1 merged; numbers recorded
+- [x] Step 1 merged (speed numbers still to record on the demo Mac in `testing.md` §4)
 
 ### Phase 3 · Step 2 — Make it fast enough
 

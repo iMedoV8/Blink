@@ -45,8 +45,10 @@ label_windows <- function(windows, trials, skip_ms = 500) {
 #' Normal time = the Normal blocks and Normal trials (statistics.md section 5); rests are left out.
 event_scores <- function(window_probs, trials, states, enter_prob, exit_prob, min_event_ms) {
   overlaps <- function(start, end, b) any(start < b$end_t_ms & end > b$start_t_ms)
-  hits <- function(a, b) sum(vapply(seq_len(nrow(a)), function(i)
-    overlaps(a$start_t_ms[i], a$end_t_ms[i], b), logical(1)))
+  matches <- function(a, b) vapply(seq_len(nrow(a)), function(i)
+    overlaps(a$start_t_ms[i], a$end_t_ms[i], b), logical(1))
+  starts_in <- function(a, b) vapply(seq_len(nrow(a)), function(i)
+    any(a$start_t_ms[i] >= b$start_t_ms & a$start_t_ms[i] < b$end_t_ms), logical(1))
   tp <- 0; n_pred <- 0; found <- 0; n_true <- 0; false_normal <- 0
   ok <- trials[trials$excluded == 0 & trials$session_id %in% window_probs$session_id, ]
   for (s in unique(window_probs$session_id)) {
@@ -56,8 +58,9 @@ event_scores <- function(window_probs, trials, states, enter_prob, exit_prob, mi
       ev <- events_from_probs(w$t_end_ms, w[[k]], enter_prob, exit_prob, min_event_ms)
       truth <- tr[tr$instructed == k, ]
       n_pred <- n_pred + nrow(ev); n_true <- n_true + nrow(truth)
-      tp <- tp + hits(ev, truth); found <- found + hits(truth, ev)
-      false_normal <- false_normal + hits(ev, tr[tr$instructed == "Normal", ])
+      correct <- matches(ev, truth)
+      tp <- tp + sum(correct); found <- found + sum(matches(truth, ev))
+      false_normal <- false_normal + sum(starts_in(ev, tr[tr$instructed == "Normal", ]))
     }
   }
   normal_hours <- sum((ok$end_t_ms - ok$start_t_ms)[ok$instructed == "Normal"]) / 3.6e6

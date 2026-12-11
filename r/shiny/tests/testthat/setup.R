@@ -6,6 +6,6 @@ root <- normalizePath("../../../..")                         # tests run in r/sh
 Sys.setenv(BLINK_ROOT = root)
 pkgload::load_all(file.path(root, "r/blinkstats"), quiet = TRUE)
 db <- tempfile(fileext = ".sqlite")
-write_sim_db(simulate_study(2, duration_s = 60, seed = 1), db,
+write_sim_db(simulate_study(2, duration_s = 120, seed = 2), db,   # a seed whose replay has events
              file.path(root, "python_app/storage/schema.sql"))
 Sys.setenv(BLINK_DB = db)

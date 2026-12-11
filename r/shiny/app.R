@@ -11,11 +11,23 @@ results_path <- Sys.getenv("BLINK_RESULTS", file.path(dirname(db_path), "results
 P_COLUMNS <- c("p_normal", "p_drowsy", "p_distracted", "p_phone", "p_eating", "p_drinking")
 STRIP_ROWS <- 650                                             # 65 s at 10 rows per second
 
-empty_blink_query <- function(sql, params) {
-  con <- blinkstats:::create_blink_db(":memory:", file.path(root, "python_app/storage/schema.sql"))
-  on.exit(DBI::dbDisconnect(con))
-  DBI::dbGetQuery(con, sql, params = params)
+empty_db <- local({                                          # built once, only when no file exists
+  con <- NULL
+  function() {
+    if (is.null(con) || !DBI::dbIsValid(con)) {
+      con <<- blinkstats:::create_blink_db(":memory:", file.path(root, "python_app/storage/schema.sql"))
+    }
+    con
+  }
+})
+empty_blink_query <- function(sql, params) DBI::dbGetQuery(empty_db(), sql, params = params)
+has_quarto <- nzchar(Sys.which("quarto"))
+font_dir <- file.path(root, "r/shiny/www/fonts")              # the bundled OFL fonts (DESIGN.md)
+if (requireNamespace("systemfonts", quietly = TRUE) && dir.exists(font_dir)) {
+  try(systemfonts::register_font("Inter", file.path(font_dir, "Inter-Variable.ttf")), silent = TRUE)
+  options(blink.font = "Inter")
 }
+options(shiny.useragg = TRUE)
 
 query <- function(sql, params = NULL) {                       # open, ask, close (read-only)
   if (!file.exists(db_path)) return(empty_blink_query(sql, params))
@@ -75,19 +87,40 @@ utc_time <- function(x) as.POSIXct(x, format = "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC"
 clock <- function(t) if (length(t) == 0 || is.na(t)) dash else format(t, "%H:%M:%S", tz = "")
 local_clock <- function(utc) clock(utc_time(utc))            # saved in UTC, shown in local time
 or_dash <- function(x) if (length(x) == 0 || is.na(x)) dash else x
+`%|NA|%` <- function(x, y) ifelse(is.na(x), y, x)
+pretty_names <- function(d) {                                 # human column names for tables
+  map <- c(state = "Behaviour", behavior = "Behaviour", behaviour = "Behaviour", n = "Trials",
+           n_trials = "Trials", n_people = "People", accuracy = "Accuracy", precision = "Precision",
+           recall = "Recall", f1 = "F1", lower = "Lower 95%", upper = "Upper 95%",
+           lower_95 = "Lower 95%", upper_95 = "Upper 95%", lighting = "Lighting",
+           support = "Trials", estimate = "Estimate")
+  hit <- tolower(names(d)) %in% names(map)
+  names(d)[hit] <- map[tolower(names(d))[hit]]
+  names(d) <- gsub("_", " ", sub("^(.)", "\\U\\1", names(d), perl = TRUE))
+  d
+}
 SEVERITY <- c(OFF = 0, INFO = 1, WARNING = 2, CRITICAL = 3)
 p_column <- function(state) P_COLUMNS[match(state, BLINK_STATES)]
 is_simulated_model <- function(version) {
   version %in% "simulated" | grepl("^(params_)?v0($|[-_])|-simulated$", version)
 }
+is_uncalibrated_model <- function(version) {
+  is_simulated_model(version) | grepl("-uncalibrated$", version)
+}
+setup_accepted <- function(setup) {
+  nrow(setup) > 0 && identical(setup$quality[1], "accepted")
+}
 is_calibrated <- function(setup, params_version) {          # fail closed (RULES.md section 3)
-  nrow(setup) > 0 && identical(setup$quality[1], "accepted") && !is.na(params_version) &&
-    !is_simulated_model(params_version)
+  setup_accepted(setup) && !is.na(params_version) && !is_uncalibrated_model(params_version)
 }
 
 field <- function(label, value, meta = NULL, meta_class = NULL) {
   div(class = "ctx-field", div(class = "ctx-label", label), div(class = "ctx-value", value),
       if (!is.null(meta)) div(class = paste("ctx-meta", meta_class), meta))
+}
+key_mark <- function(behaviour) {                            # colour key; Eating gets its outline
+  span(class = paste("key", if (identical(behaviour, "Eating")) "key-eating"),
+       style = sprintf("background:%s", BEHAVIOUR_COLOURS[[behaviour]] %||% "#8A8F98"))
 }
 nav_link <- function(id, label, icon, active = FALSE) {
   actionLink(id, tagList(lucide(icon, 20), span(label)),
@@ -105,7 +138,7 @@ live_tab <- div(class = "lab-page",
     div(class = "ctx-action",
         tags$label(`for` = "live_session", class = "ctx-label", "Change session"),
         selectInput("live_session", NULL, choices = c("Follow live (newest)" = ""), selectize = FALSE,
-                    width = "220px"))),
+                    width = "240px"))),
   div(class = "lab-content",
     uiOutput("alert"),
     uiOutput("empty"),
@@ -125,7 +158,7 @@ live_tab <- div(class = "lab-page",
     div(class = "strip-head",
         h2(class = "section-heading", "Last 65 seconds"),
         textOutput("strip_meta", container = span)),
-    div(class = "strip", plotOutput("strip", height = "300px"))))
+    div(class = "strip", plotOutput("strip", height = "360px"))))
 
 placeholder <- function(title, text) {
   div(class = "lab-page",
@@ -138,10 +171,16 @@ analysis_tab <- div(class = "lab-page",
     uiOutput("ctx_data", class = "ctx-slot"),
     uiOutput("ctx_lighting", class = "ctx-slot"),
     div(class = "ctx-slot", div(class = "ctx-field",
+      tags$label(`for` = "scope", class = "ctx-label", "Scope"),
+      selectInput("scope", NULL, choices = c("Study sessions" = "study", "All sessions" = "all"),
+                  selectize = FALSE, width = "170px"))),
+    div(class = "ctx-slot", div(class = "ctx-field",
       tags$label(`for` = "session", class = "ctx-label", "Session"),
-      selectInput("session", NULL, choices = NULL, selectize = FALSE, width = "190px"))),
+      selectInput("session", NULL, choices = NULL, selectize = FALSE, width = "275px"))),
     div(class = "ctx-action", uiOutput("example_label", inline = TRUE),
         uiOutput("report_action", inline = TRUE),
+        downloadButton("export_csv", "Event log (CSV)", class = "btn-lab",
+                       title = "The brief's 7-column event table, every session"),
         actionButton("reload", "Reload data", class = "btn-lab"))),
   div(class = "lab-content",
     div(class = "analysis-grid",
@@ -151,11 +190,12 @@ analysis_tab <- div(class = "lab-page",
       div(h2(class = "section-heading", "Episodes in this session"),
           tableOutput("episodes"),
           p(class = "caption", textOutput("episodes_caption", inline = TRUE)))),
-    h2(class = "section-heading", "Comparing sessions by starting light"),
+    h2(class = "section-heading", "Dim versus bright light, within each person"),
     uiOutput("compare"),
-    p(class = "caption", paste("Whole-session rate ratio, dim start ÷ bright start, from a Poisson regression",
-                               "with offset(log(valid hours)); quasi-Poisson if the counts vary more.",
-                               "The line at 1 means no difference. Axis 0–3; wider intervals run to the edge.")),
+    p(class = "caption", paste("Rate ratio dim ÷ bright from each person's own lighting blocks (D-028):",
+                               "Poisson regression with a person effect and offset(log(valid hours));",
+                               "quasi-Poisson if the counts vary more. Study sessions only. The line at 1",
+                               "means no difference. Axis 0–3; wider intervals run to the edge.")),
     h2(class = "section-heading", "Share of visible time"),
     tableOutput("time_share"),
     h2(class = "section-heading", "Risky time by minute"),
@@ -166,7 +206,10 @@ analysis_tab <- div(class = "lab-page",
 blackbox_tab <- div(class = "lab-page",
   div(class = "context-bar",
     h1(class = "page-title", "Black Box"),
-    uiOutput("bb_ctx_session", class = "ctx-slot"),
+    div(class = "ctx-slot", div(class = "ctx-field",
+      tags$label(`for` = "bb_session", class = "ctx-label", "Session"),
+      selectInput("bb_session", NULL, choices = NULL, selectize = FALSE, width = "275px"),
+      uiOutput("bb_ctx_session", inline = TRUE))),
     uiOutput("bb_ctx_event", class = "ctx-slot"),
     uiOutput("bb_ctx_alert", class = "ctx-slot"),
     div(class = "ctx-action", uiOutput("example_label_bb", inline = TRUE))),
@@ -178,32 +221,18 @@ blackbox_tab <- div(class = "lab-page",
           radioButtons("event", NULL, choiceNames = list(), choiceValues = list(), selected = character(0))),
       div(class = "bb-chart",
           h2(class = "section-heading", "20 seconds around the event"),
+          uiOutput("bb_empty"),
           div(class = "strip", plotOutput("blackbox", height = "520px")),
           uiOutput("bb_reason")))))
 results_tab <- div(class = "lab-page",                     # guide Phase 6 Step 2, in the DESIGN.md layout
-  div(class = "context-bar", h1(class = "page-title", "Results"), uiOutput("results_label")),
+  div(class = "context-bar", h1(class = "page-title", "Results"),
+      uiOutput("results_ctx", class = "ctx-slots"),
+      div(class = "ctx-action", uiOutput("results_label", inline = TRUE))),
   div(class = "lab-content",
-    div(class = "analysis-grid",
-      div(h2(class = "section-heading", "Accuracy (leave-one-person-out)"), tableOutput("accuracy")),
-      div(h2(class = "section-heading", "Is 80% really 80%?"), plotOutput("reliability"))),
-    textOutput("brier"),
-    h2(class = "section-heading", "Confusion matrix"),
-    tableOutput("confusion"),
-    h2(class = "section-heading", "Precision and recall by behaviour"),
-    tableOutput("by_state"),
-    h2(class = "section-heading", "Accuracy by lighting"),
-    tableOutput("conditions"),
-    uiOutput("condition_details"),
-    h2(class = "section-heading", "Personal versus population set-up"),
-    textOutput("h1"),
-    h2(class = "section-heading", "Eye closure and sleepiness"),
-    textOutput("h2"),
-    plotOutput("fatigue"),
-    h2(class = "section-heading", "Outside test"),
-    textOutput("outside"),
+    uiOutput("results_body"),
     h2(class = "section-heading", "Professor Challenge"),
     textOutput("challenge_text", container = p),
-    plotOutput("challenge_curve", height = 250)))
+    plotOutput("challenge_curve", height = "260px")))
 
 theme <- bs_theme(version = 5, bg = "#F4F6F9", fg = "#121A26", primary = "#121A26",
                   base_font = font_collection("Inter", "Segoe UI", "system-ui", "sans-serif"),
@@ -211,7 +240,8 @@ theme <- bs_theme(version = 5, bg = "#F4F6F9", fg = "#121A26", primary = "#121A2
                   "border-radius" = "0", "enable-rounded" = FALSE, "enable-shadows" = FALSE)
 
 ui <- page(theme = theme, title = "Blink Lab", lang = "en",
-  tags$head(tags$link(rel = "stylesheet", href = "blink.css"),
+  useBusyIndicators(spinners = FALSE, pulse = TRUE),
+  tags$head(tags$link(rel = "stylesheet", href = paste0("blink.css?v=", as.integer(file.mtime(file.path(root, "r/shiny/www/blink.css"))))),
             tags$script(HTML(paste0(
               "$(document).on('click', '.lab-nav-link', function () {",
               "  $('.lab-nav-link').removeClass('active'); $(this).addClass('active'); });")))),
@@ -236,13 +266,33 @@ server <- function(input, output, session) {
   observeEvent(input$go_results, nav_select("page", "results"))
   observeEvent(input$go_blackbox, nav_select("page", "blackbox"))
 
-  latest <- reactivePoll(1000, session,                      # check every second
-    checkFunc = function() query("SELECT MAX(observation_id) AS id FROM observations")$id,
-    valueFunc = function() query("SELECT * FROM observations ORDER BY observation_id DESC LIMIT 600"))
-
-  refresh_status <- reactiveTimer(1000, session)
+  # One cheap check a second. The Live tab redraws only when the database really changed.
+  db_sig <- reactivePoll(1000, session,
+    checkFunc = function() {
+      if (!file.exists(db_path)) return("no database")
+      wal <- paste0(db_path, "-wal")
+      finfo <- file.info(c(db_path, wal))
+      stamp <- paste(ifelse(is.na(finfo$size), -1, finfo$size),
+                     ifelse(is.na(finfo$mtime), -1, as.numeric(finfo$mtime)), collapse = ":")
+      paste(c(stamp, unlist(query(paste(
+        "SELECT (SELECT MAX(observation_id) FROM observations) AS o,",
+        "(SELECT COUNT(*) || ':' || IFNULL(MAX(event_id), 0) || ':' ||",
+        " IFNULL(SUM(end_t_ms IS NULL), 0) || ':' || IFNULL(SUM(end_t_ms), 0) || ':' ||",
+        " IFNULL(SUM(alert_acknowledged), 0) || ':' || IFNULL(SUM(sound_played), 0) || ':' ||",
+        " IFNULL(ROUND(SUM(peak_prob), 4), 0) FROM events) AS e,",
+        "(SELECT group_concat(alert_level) FROM events WHERE end_t_ms IS NULL) AS a,",
+        "(SELECT group_concat(session_id || IFNULL(ended_utc, '-') || IFNULL(params_version, '-'))",
+        " FROM sessions) AS s,",
+        "(SELECT COUNT(*) || ':' || IFNULL(group_concat(quality), '-') FROM calibrations) AS c")))),
+        collapse = "|")
+    },
+    valueFunc = function() Sys.time())
+  latest <- reactive({
+    db_sig()
+    query("SELECT * FROM observations ORDER BY observation_id DESC LIMIT 1")
+  })
   sessions <- reactive({
-    refresh_status()
+    db_sig()
     query("SELECT * FROM sessions ORDER BY started_utc DESC, session_id DESC")
   })
   known_ids <- reactiveVal(character())
@@ -251,7 +301,9 @@ server <- function(input, output, session) {
     if (identical(ids, isolate(known_ids()))) return()
     known_ids(ids)
     keep <- isolate(input$live_session)
-    updateSelectInput(session, "live_session", choices = c("Follow live (newest)" = "", ids),
+    labels <- sprintf("%s · %s", ids, sessions()$session_type)
+    updateSelectInput(session, "live_session",
+                      choices = c("Follow live (newest)" = "", setNames(ids, labels)),
                       selected = if (!is.null(keep) && keep %in% ids) keep else "")
   })
   shown_id <- reactive({
@@ -266,12 +318,12 @@ server <- function(input, output, session) {
   })
   this_session <- reactive(sessions()[sessions()$session_id %in% shown_id(), ][1, ])
   setup <- reactive({
-    refresh_status()
+    db_sig()
     query("SELECT * FROM calibrations WHERE session_id = ? ORDER BY calibration_id DESC LIMIT 1",
           params = list(shown_id() %||% ""))
   })
   events <- reactive({
-    refresh_status()
+    db_sig()
     query(paste("SELECT * FROM events WHERE session_id = ?",
                 "ORDER BY (end_t_ms IS NULL) DESC, start_t_ms DESC LIMIT 8"),
           params = list(shown_id() %||% ""))
@@ -288,8 +340,9 @@ server <- function(input, output, session) {
   output$empty <- renderUI({
     if (nrow(rows()) > 0) return(NULL)
     div(class = "empty-note",
-        p(strong("No rows saved yet."), " Start Blink Live, or feed simulated rows with ",
-          tags$code("Rscript r/shiny/dev/feed_sim.R"), "."))
+        p(strong("No rows saved yet."), " Start Blink Live and press S, or build example data with ",
+          tags$code("make demo"), " and open Blink Lab with ",
+          tags$code("BLINK_DB=data/demo/study.sqlite"), "."))
   })
 
   # ---- Context bar ----
@@ -297,14 +350,22 @@ server <- function(input, output, session) {
     s <- this_session()
     if (is.na(s$session_id)) return(field("Session", dash))
     running <- is.na(s$ended_utc)
-    mins <- if (nrow(rows())) round(max(rows()$t_ms) / 60000) else 0
+    last_ms <- if (nrow(rows())) max(rows()$t_ms) else 0
+    mins <- round(last_ms / 60000)
+    last_row <- utc_time(s$started_utc) + last_ms / 1000
+    quiet_s <- as.numeric(difftime(Sys.time(), last_row, units = "secs"))
+    stale <- running && isTRUE(quiet_s > 60)                  # never ended, but no rows for a minute
+    pill <- if (stale) "not ended" else if (running) "recording" else "ended"
     field("Session",
           tagList(span(class = "mono", s$session_id),
-                  span(class = paste("pill", if (running) "pill-live" else "pill-ended"),
-                       if (running) "recording" else "ended")),
-          sprintf("%s · started %s · %s %d min", s$session_type,
-                  local_clock(s$started_utc),
-                  if (running) "running" else "lasted", mins))
+                  span(class = paste("pill", if (running && !stale) "pill-live" else "pill-ended"), pill)),
+          if (stale) {
+            sprintf("%s · started %s · no rows since %s", s$session_type, local_clock(s$started_utc),
+                    clock(last_row))
+          } else {
+            sprintf("%s · started %s · %s %d min", s$session_type, local_clock(s$started_utc),
+                    if (running) "running" else "lasted", mins)
+          })
   })
   output$ctx_participant <- renderUI({
     field("Participant", span(class = "mono", or_dash(this_session()$participant_code)),
@@ -322,9 +383,16 @@ server <- function(input, output, session) {
   })
   output$ctx_params <- renderUI({
     v <- this_session()$params_version
-    field("Params", span(class = "mono", if (is.na(v)) dash else v),
-          if (calibrated()) "personal values"
-          else paste0(if (is_simulated_model(v)) "simulated data · " else "", "UNCALIBRATED"),
+    meta <- if (calibrated()) {
+      "personal values"
+    } else if (is_simulated_model(v)) {
+      "simulated data · UNCALIBRATED"
+    } else if (!is.na(v) && grepl("-uncalibrated$", v)) {
+      "reliability check not passed · UNCALIBRATED"
+    } else {
+      "UNCALIBRATED"
+    }
+    field("Params", span(class = "mono", if (is.na(v)) dash else v), meta,
           if (!calibrated()) "warn-text")
   })
 
@@ -347,7 +415,10 @@ server <- function(input, output, session) {
   })
 
   # ---- State block ----
-  output$state <- renderText(rows()$primary_state[1])
+  output$state <- renderText({
+    s <- rows()$primary_state[1]
+    if (length(s) == 0 || is.na(s)) "No rows yet" else s
+  })
   output$state_icon <- renderUI(state_icon(rows()$primary_state[1], 40))
   output$state_numbers <- renderUI({
     r <- rows()
@@ -370,8 +441,12 @@ server <- function(input, output, session) {
                                       paste("Personal set-up", this_session()$participant_code)),
           span(sprintf("params %s", v)))
     } else {
-      div(class = "calibration", span(class = "badge badge-warn", "UNCALIBRATED"),
-          span(sprintf("params %s · population values", if (is.na(v)) dash else v)))
+      detail <- if (setup_accepted(setup())) {
+        sprintf("personal set-up accepted · params %s", if (is.na(v)) dash else v)
+      } else {
+        sprintf("params %s · population values", if (is.na(v)) dash else v)
+      }
+      div(class = "calibration", span(class = "badge badge-warn", "UNCALIBRATED"), span(detail))
     }
   })
   output$probs <- renderUI({
@@ -403,7 +478,7 @@ server <- function(input, output, session) {
                else span(class = paste0("alert-", tolower(e$alert_level)), e$alert_level)
       ack <- if (e$alert_level == "OFF") dash else if (e$alert_acknowledged == 1) "yes" else "not yet"
       tags$tr(class = if (open[i]) "open",
-        tags$td(span(class = "key", style = sprintf("background:%s", BEHAVIOUR_COLOURS[[e$behavior]])),
+        tags$td(key_mark(e$behavior),
                 span(class = "behaviour", e$behavior)),
         tags$td(class = "mono", local_clock(e$start_utc)),
         tags$td(class = "mono num", if (open[i]) fmt_s(now_ms() - e$start_t_ms) else fmt_s(e$duration_ms)),
@@ -425,7 +500,7 @@ server <- function(input, output, session) {
     r <- rows()
     req(nrow(r) > 1)
     plot_recording_strip(r, events())
-  }, res = 96, bg = "#FFFFFF")
+  }, res = 110, bg = "#FFFFFF")
   # ---- Analysis and Black Box (guide Phase 2 Step 4) ----
   data <- eventReactive(input$reload, {
     if (file.exists(db_path)) return(load_blink(db_path))
@@ -433,17 +508,53 @@ server <- function(input, output, session) {
                 "calibrations", "challenge")
     setNames(lapply(tables, function(table) query(paste("SELECT * FROM", table))), tables)
   }, ignoreNULL = FALSE)  # once, and on Reload
-  observe(updateSelectInput(session, "session", choices = data()$sessions$session_id))
-  session_events <- reactive({                                # the chosen session's events, newest first
+  scope_types <- reactive({                                   # study sessions, or every type
+    types <- unique(stats::na.omit(data()$sessions$session_type))
+    if (identical(input$scope, "all") || !"study" %in% types) types else "study"
+  })
+  observe({                                                   # no study yet: start on "All sessions"
+    if (!"study" %in% data()$sessions$session_type) {
+      updateSelectInput(session, "scope", selected = "all")
+    }
+  })
+  session_choices <- function(ss, n_events) {
+    ss <- ss[order(ss$started_utc, ss$session_id, decreasing = TRUE), ]
+    setNames(ss$session_id, sprintf("%s · %s · %d events", ss$session_id, ss$session_type,
+                                    as.integer(n_events[ss$session_id] %|NA|% 0L)))
+  }
+  observe({                                                   # newest first; Reload keeps the choice
+    d <- data()
+    n <- table(d$events$session_id)
+    choices <- session_choices(d$sessions, n)
+    keep <- isolate(input$session)
+    updateSelectInput(session, "session", choices = choices,
+                      selected = if (!is.null(keep) && keep %in% choices) keep else unname(choices[1]))
+    with_events <- choices[choices %in% names(n)]
+    keep_bb <- isolate(input$bb_session)
+    updateSelectInput(session, "bb_session", choices = choices,
+                      selected = if (!is.null(keep_bb) && keep_bb %in% choices) keep_bb
+                                 else unname(c(with_events, choices)[1]))
+  })
+  default_bb_session <- reactive({
+    s <- data()$sessions
+    if (nrow(s) == 0) return(character(0))
+    ev_counts <- table(data()$events$session_id)[s$session_id]
+    with_events <- s$session_id[!is.na(ev_counts) & ev_counts > 0]
+    unname(c(with_events, s$session_id)[1])
+  })
+  bb_session_id <- reactive({
+    if (!is.null(input$bb_session) && nzchar(input$bb_session)) input$bb_session else default_bb_session()
+  })
+  session_events <- reactive({                                # the Black Box session's events, newest first
     ev <- data()$events
-    ev <- ev[ev$session_id %in% input$session, ]
+    ev <- ev[ev$session_id %in% bb_session_id(), ]
     ev[order(-ev$start_t_ms), ]
   })
   observe({
     ev <- session_events()
     labels <- lapply(seq_len(nrow(ev)), function(i) tagList(
       span(class = "mono bb-time", local_clock(ev$start_utc[i])),
-      span(class = "key", style = sprintf("background:%s", BEHAVIOUR_COLOURS[[ev$behavior[i]]])),
+      key_mark(ev$behavior[i]),
       span(class = "bb-behaviour", ev$behavior[i]),
       span(class = "mono bb-length", if (is.na(ev$duration_ms[i])) "open" else fmt_s(ev$duration_ms[i]))))
     updateRadioButtons(session, "event", choiceNames = labels, choiceValues = ev$event_id,
@@ -462,6 +573,7 @@ server <- function(input, output, session) {
   output$example_label_bb <- renderUI(example_label())
   scope_line <- reactive({
     ss <- data()$sessions
+    ss <- ss[ss$session_type %in% scope_types(), , drop = FALSE]
     sprintf("%d sessions · %d people · %.1f valid hours", nrow(ss),
             length(unique(stats::na.omit(ss$participant_code))), sum(ss$valid_seconds, na.rm = TRUE) / 3600)
   })
@@ -475,44 +587,82 @@ server <- function(input, output, session) {
 
   brief_time <- reactive({
     d <- data()
-    brief_time_summary(d$observations, d$events[!is.na(d$events$end_t_ms), ], d$sessions)
+    brief_time_summary(d$observations, d$events[!is.na(d$events$end_t_ms), ], d$sessions,
+                       session_type = scope_types())
   })
   output$time_share <- renderTable({
     d <- brief_time()$shares
-    validate(need(nrow(d) %||% 0L, "No visible observations saved yet."))
+    validate(need(NROW(d) > 0, "No visible observations saved yet."))
     data.frame(Behaviour = d$behavior, Percent = 100 * d$share,
                Lower = 100 * d$left, Upper = 100 * d$right,
                Sessions = d$n_sessions, People = d$n_people)
   }, digits = 1)
   output$risk_minutes <- renderPlot({
     d <- brief_time()$risky_minutes
-    validate(need(nrow(d) %||% 0L, "No visible observations saved yet."))
-    plot_risky_minutes(d)
-  })
+    validate(need(NROW(d) > 0, "No visible observations saved yet."))
+    plot_risky_minutes(d) + theme_blink(12)
+  }, res = 110)
   output$confidence_by_behaviour <- renderPlot({
     d <- brief_time()$confidence
-    validate(need(nrow(d) > 0, "No finished events with probabilities yet."))
+    validate(need(NROW(d) > 0, "No finished events with probabilities yet."))
     plot_event_confidence(d)
+  }, res = 110)
+  built_pdfs <- character()
+  session$onSessionEnded(function() unlink(built_pdfs))
+  report_task <- ExtendedTask$new(function(session_id) {
+    render_session_report_async(root, db_path, session_id)
+  })
+  observeEvent(input$prepare_report, {
+    req(has_quarto, input$session %in% data()$sessions$session_id)
+    report_task$invoke(input$session)
   })
   output$report_action <- renderUI({
     req(input$session %in% data()$sessions$session_id)
-    downloadButton("session_report", "Download session PDF", class = "btn-lab")
+    if (!has_quarto) {
+      return(tags$button(class = "btn btn-lab", disabled = NA, type = "button",
+                         title = "Needs Quarto on this computer (quarto.org), then restart Blink Lab",
+                         "Download session PDF"))
+    }
+    st <- report_task$status()
+    if (identical(st, "running")) {
+      return(tags$button(class = "btn btn-lab", disabled = NA, type = "button",
+                         "Building session PDF…"))
+    }
+    if (identical(st, "success")) {
+      res <- report_task$result()
+      if (identical(res$session_id, input$session) && file.exists(res$path)) {
+        built_pdfs <<- unique(c(built_pdfs, res$path))
+        return(downloadButton("session_report", "Save session PDF", class = "btn-lab"))
+      }
+    }
+    actionButton("prepare_report", "Download session PDF", class = "btn-lab")
   })
+  output$export_csv <- downloadHandler(
+    filename = function() "blink-event-log.csv",
+    content = function(file) utils::write.csv(query("SELECT * FROM brief_export"), file,
+                                              row.names = FALSE, na = ""),
+    contentType = "text/csv"
+  )
   output$session_report <- downloadHandler(
     filename = function() paste0("blink-", input$session, ".pdf"),
     content = function(file) {
-      req(input$session %in% data()$sessions$session_id)
-      render_session_report(root, db_path, input$session, file)
+      req(identical(report_task$status(), "success"))
+      res <- report_task$result()
+      req(identical(res$session_id, input$session), file.exists(res$path))
+      file.copy(res$path, file, overwrite = TRUE)
     },
     contentType = "application/pdf"
   )
 
   output$episodes <- renderTable({
     req(input$session)
-    ev <- data()$events[data()$events$session_id == input$session, ]
+    d <- data()
+    ev <- d$events[d$events$session_id == input$session, ]
     ev <- ev[!is.na(ev$duration_ms), ]                         # open events have no length yet
-    validate(need(nrow(ev) > 0, "No ended episodes in this session."))
-    s <- episode_summary(ev)
+    ss <- d$sessions[d$sessions$session_id == input$session, ]
+    obs <- d$observations[d$observations$session_id == input$session, ]
+    s <- if (nrow(ev)) episode_summary(ev, ss, obs, session_type = ss$session_type) else NULL
+    validate(need(NROW(s) > 0, "No ended episodes in this session."))
     data.frame(Session = s$session_id, Behaviour = s$behavior, Episodes = s$n,
                "Median (s)" = s$median_s, "Q1 (s)" = s$q1_s, "Q3 (s)" = s$q3_s, check.names = FALSE)
   }, digits = 1, align = "llrrrr")
@@ -530,7 +680,7 @@ server <- function(input, output, session) {
     pos <- function(x) sprintf("%.2f%%", 100 * min(max(x / axis_max, 0), 1))
     colour <- BEHAVIOUR_COLOURS[[label]]
     div(class = "interval-row",
-        span(class = "ir-name", span(class = "key", style = sprintf("background:%s", colour)), label),
+        span(class = "ir-name", key_mark(label), label),
         span(class = "ir-n mono", n),
         div(class = "ir-axis",
             if (!is.null(ref)) div(class = "ir-ref", style = sprintf("left:%s", pos(ref))),
@@ -541,10 +691,8 @@ server <- function(input, output, session) {
   }
   output$rates <- renderUI({
     ev <- data()$events
-    validate(need(nrow(ev) > 0, "No events saved yet."),
-             need(sum(data()$sessions$valid_seconds, na.rm = TRUE) > 0, "No valid time recorded yet."))
-    r <- rates_by_behaviour(ev, data()$sessions)
-    validate(need(NROW(r) > 0L, "No events in sessions with recorded valid time."))
+    r <- rates_by_behaviour(ev, data()$sessions, data()$observations, session_type = scope_types())
+    validate(need(NROW(r) > 0L, "No sessions of this scope with recorded valid time."))
     r <- r[order(match(r$behavior, BLINK_STATES)), ]
     axis_max <- max(1, ceiling(max(r$upper)))
     tagList(
@@ -559,48 +707,47 @@ server <- function(input, output, session) {
     "Poisson interval (poisson.test). ", scope_line(), "."))
 
   output$compare <- renderUI({
-    ev <- data()$events
-    ss <- data()$sessions
-    validate(need(length(unique(stats::na.omit(ss$lighting))) >= 2,
-                  "Needs sessions in both lighting set-ups."))
-    rows <- lapply(intersect(BLINK_STATES, unique(ev$behavior)), function(b) {
-      rr <- tryCatch(suppressWarnings(compare_sessions(ev, ss, b)$rate_ratios),
-                     error = function(e) NULL)
-      if (is.null(rr) || nrow(rr) < 2) return(NULL)
-      data.frame(behavior = b, ratio = rr[2, 1], lower = rr[2, 2], upper = rr[2, 3])
-    })
-    d <- do.call(rbind, rows)
-    validate(need(!is.null(d), "No behaviour has enough events to compare."))
+    d <- data()
+    validate(need(any(d$sessions$session_type %in% "study"),
+                  "Needs study sessions: each one has a dim and a bright block."))
+    r <- suppressWarnings(compare_lighting(d$events, d$sessions, d$trials, d$observations))
+    r <- r[is.finite(r$rate_ratio), , drop = FALSE]
+    validate(need(nrow(r) > 0, "No behaviour has enough events in both lights to compare."))
     axis_max <- 3                                             # as the still: marks past 3 run to the edge
     tagList(
-      div(class = "interval-row interval-head", span("Behaviour"), span(class = "ir-n", ""),
+      div(class = "interval-row interval-head", span("Behaviour"), span(class = "ir-n", "People"),
           span(sprintf("Rate ratio dim ÷ bright, 95%% interval (axis 0–%d)", axis_max)),
           span()),
-      lapply(seq_len(nrow(d)), function(i) interval_row(
-        d$behavior[i], "", d$ratio[i], d$lower[i], d$upper[i], axis_max,
-        sprintf("%s  [%s, %s]", fmt_num(d$ratio[i], 1), fmt_num(d$lower[i], 1),
-                if (is.finite(d$upper[i])) fmt_num(d$upper[i], 1) else "∞"), ref = 1)))
+      lapply(seq_len(nrow(r)), function(i) interval_row(
+        r$behaviour[i], r$n_people[i], r$rate_ratio[i], r$lower[i], r$upper[i], axis_max,
+        sprintf("%s  [%s, %s]", fmt_num(r$rate_ratio[i], 1), fmt_num(r$lower[i], 1),
+                if (is.finite(r$upper[i])) fmt_num(r$upper[i], 1) else "∞"), ref = 1)))
   })
 
-  chosen_event <- reactive({
+  chosen_event <- reactive({                                  # never an all-NA row or another session's event
     req(input$event)
-    d <- data()
-    d$events[d$events$event_id == input$event, ][1, ]
+    ev <- session_events()
+    e <- ev[ev$event_id %in% input$event, ]
+    req(nrow(e) > 0)
+    e[1, ]
   })
   output$bb_list_meta <- renderText({
-    req(input$session)
-    sprintf("%s · %d events · newest first", input$session, nrow(session_events()))
+    req(input$bb_session)
+    sprintf("%d events · newest first", nrow(session_events()))
+  })
+  output$bb_empty <- renderUI({
+    if (is.null(input$bb_session) || nrow(session_events()) > 0) return(NULL)
+    div(class = "empty-note", p(strong("No events in this session."),
+                                " Pick a session that lists events, or record one with Blink Live."))
   })
   output$blackbox <- renderPlot({
-    req(input$event)
-    d <- data()
-    black_box_plot(d$observations, d$events[d$events$event_id == input$event, ])
-  }, res = 96, bg = "#FFFFFF")
+    e <- chosen_event()
+    black_box_plot(data()$observations, e)
+  }, res = 110, bg = "#FFFFFF")
   output$bb_ctx_session <- renderUI({
-    s <- data()$sessions[data()$sessions$session_id %in% input$session, ][1, ]
-    field("Session", span(class = "mono", or_dash(s$session_id)),
-          sprintf("%s · %s · params %s", or_dash(s$session_type),
-                  or_dash(s$participant_code), or_dash(s$params_version)))
+    s <- data()$sessions[data()$sessions$session_id %in% input$bb_session, ][1, ]
+    div(class = "ctx-meta", sprintf("%s · %s · params %s", or_dash(s$session_type),
+                                    or_dash(s$participant_code), or_dash(s$params_version)))
   })
   output$bb_ctx_event <- renderUI({
     e <- chosen_event()
@@ -635,34 +782,92 @@ server <- function(input, output, session) {
       })
   })
   # ---- Results (guide Phase 6 Step 2) ----
-  result_file <- reactivePoll(1000, session,
+  result_file <- reactivePoll(2000, session,
     checkFunc = function() file.info(results_path)$mtime,
     valueFunc = function() if (file.exists(results_path)) readRDS(results_path))
   results <- reactive({
-    validate(need(!is.null(result_file()), "No results yet. Run make_results.R."))
+    req(!is.null(result_file()))
     result_file()
   })
-  output$accuracy <- renderTable({
-    r <- results()
-    data.frame(trials = r$n_trials, people = r$n_people, accuracy = r$accuracy$accuracy,
-               lower_95 = r$accuracy_ci[[1]], upper_95 = r$accuracy_ci[[2]])
+  output$results_ctx <- renderUI({
+    r <- result_file()
+    if (is.null(r)) {
+      return(tagList(field("Tested on", "Not run yet", "nothing tested yet"),
+                     field("Unit", "Trial", "no trials yet"),
+                     field("Model", "Multinomial logistic", "six states, one row per state")))
+    }
+    tagList(field("Tested on", sprintf("%d people", r$n_people), "leave-one-person-out"),
+            field("Unit", "Trial", sprintf("%d trials", r$n_trials)),
+            field("Model", "Multinomial logistic",
+                  if (isTRUE(r$simulated)) "simulated study" else "study data"))
   })
   output$results_label <- renderUI({
-    if (isTRUE(results()$simulated)) span(class = "example-label", "Simulated data")
+    if (isTRUE(result_file()$simulated)) span(class = "example-label", "Example data, not a result")
   })
-  output$reliability <- renderPlot(plot_reliability(results()$reliability))
+  output$results_body <- renderUI({
+    if (is.null(result_file())) {
+      return(div(class = "empty-state",
+        lucide("info", 28, "#647184"),
+        h2("No results yet"),
+        p("Results are computed once, in R, by make_results.R and saved next to the database",
+          "(results.rds). This tab only reads that file."),
+        tags$pre(class = "empty-command", "make demo        # simulated example\nRscript r/blinkstats/inst/scripts/make_results.R --db=data/blink.sqlite"),
+        p(class = "caption", "Accuracy is only shown when it comes from leave-one-person-out testing.")))
+    }
+    tagList(
+      div(class = "analysis-grid",
+        div(h2(class = "section-heading", "Accuracy (leave-one-person-out)"),
+            uiOutput("accuracy"),
+            div(class = "table-scroll", tableOutput("by_state")),
+            p(class = "caption", textOutput("accuracy_caption", inline = TRUE))),
+        div(h2(class = "section-heading", "Is 80% really 80%?"),
+            plotOutput("reliability", height = "320px"),
+            p(class = "caption", textOutput("brier", inline = TRUE)))),
+      h2(class = "section-heading", "Confusion matrix"),
+      p(class = "caption caption-top", "Rows: what the person acted. Columns: what Blink said. One count per trial."),
+      div(class = "table-scroll", tableOutput("confusion")),
+      h2(class = "section-heading", "Accuracy by lighting"),
+      div(class = "table-scroll", tableOutput("conditions")),
+      uiOutput("condition_details"),
+      div(class = "analysis-grid",
+        div(h2(class = "section-heading", "Personal versus population set-up (H1)"),
+            p(class = "result-text", textOutput("h1", inline = TRUE))),
+        div(h2(class = "section-heading", "Outside test"),
+            p(class = "result-text", textOutput("outside", inline = TRUE)))),
+      h2(class = "section-heading", "Eye closure and sleepiness (H2)"),
+      p(class = "result-text", textOutput("h2", inline = TRUE)),
+      plotOutput("fatigue", height = "300px"))
+  })
+  output$accuracy <- renderUI({
+    r <- results()
+    ci <- r$accuracy_ci
+    div(class = "key-numbers",
+        div(class = "key-number", div(class = "mono", fmt_num(r$accuracy$accuracy)),
+            div(class = "key-label", "accuracy")),
+        div(class = "key-number", div(class = "mono", sprintf("%s–%s", fmt_num(ci[[1]]), fmt_num(ci[[2]]))),
+            div(class = "key-label", "95% interval (people resampled)")),
+        div(class = "key-number", div(class = "mono", r$n_people), div(class = "key-label", "people")),
+        div(class = "key-number", div(class = "mono", r$n_trials), div(class = "key-label", "trials")))
+  })
+  output$accuracy_caption <- renderText(paste(
+    "Each person is tested on a model fitted without them; the interval is a cluster bootstrap",
+    "over people, never over frames."))
+  output$reliability <- renderPlot(plot_reliability(results()$reliability) + theme_blink(12),
+                                   res = 110, bg = "#FFFFFF")
   output$brier <- renderText({
     r <- results()
     sprintf("Brier score %.3f · no-skill reference %.3f · %d trials with usable scores",
             r$brier, r$brier_no_skill, r$n_trials - r$n_unknown)
   })
-  output$confusion <- renderTable(as.matrix(unclass(results()$accuracy$confusion)), rownames = TRUE)
-  output$by_state <- renderTable(results()$accuracy$by_state)
+  output$confusion <- renderTable(as.matrix(unclass(results()$accuracy$confusion)), rownames = TRUE,
+                                  na = dash)
+  output$by_state <- renderTable(pretty_names(as.data.frame(results()$accuracy$by_state)),
+                                 digits = 2, na = dash)
   output$conditions <- renderTable({
     d <- results()$conditions$by_light
     validate(need(!is.null(d), "Lighting results are unavailable."))
-    d
-  })
+    pretty_names(as.data.frame(d))
+  }, digits = 2, na = dash)
   output$condition_details <- renderUI({
     d <- results()$conditions$misses
     if (is.null(d) || !nrow(d)) return(NULL)
@@ -674,25 +879,25 @@ server <- function(input, output, session) {
     h <- results()$h1
     sprintf(paste("%d people (%d zero differences). Personal minus population:",
                   "%.2f false alarms per Normal hour (95%% interval %.2f to %.2f);",
-                  "mean recall difference %.2f to %.2f (95%% interval). %s"),
+                  "recall difference 95%% interval %.2f to %.2f. %s"),
             h$n_people, h$n_zero, h$mean_false_diff, h$false_diff_ci[1], h$false_diff_ci[2],
             h$recall_diff_ci[1], h$recall_diff_ci[2], h1_test_note(h))
   })
   output$h2 <- renderText({
     h <- results()$h2
-    if (is.null(h) || !is.finite(h$r)) return("Insufficient drive ratings for H2.")
+    if (is.null(h) || !is.finite(h$r)) return("Not enough drive ratings for H2.")
     sprintf(paste("Within-person correlation %.2f (95%% interval %.2f to %.2f, p = %.3g),",
-                  "%d ratings from %d people, %d ratings omitted. Time on task can affect both measures."),
+                  "%d ratings from %d people, %d ratings left out. Time on task can raise both."),
             h$r, h$ci[1], h$ci[2], h$p, h$n_ratings, h$n_people, h$n_dropped)
   })
   output$fatigue <- renderPlot({
     h <- results()$h2
     validate(need(!is.null(h) && is.finite(h$r), "No H2 plot available."))
-    plot_fatigue(h)
-  })
+    plot_fatigue(h) + theme_blink(12)
+  }, res = 110, bg = "#FFFFFF")
   output$outside <- renderText({
     o <- results()$outside
-    if (is.null(o)) return("Outside test has not been measured.")
+    if (is.null(o)) return("The outside test has not been measured.")
     sprintf(paste("%d videos from %d people. AUC %.2f (95%% interval %.2f to %.2f).",
                   "Drowsy videos with a Drowsy event %.1f%%; alert videos %.1f%%."),
             o$n_videos, o$n_people, o$auc, o$auc_ci[1], o$auc_ci[2],
@@ -706,7 +911,9 @@ server <- function(input, output, session) {
     valueFunc = function() query(paste("SELECT *", challenge_scope, "ORDER BY try_id")))
   output$challenge_text <- renderText({
     t <- tries()
-    req(nrow(t) > 0)
+    if (nrow(t) == 0) {
+      return("No tries yet. Start Blink Live with --session-type challenge and label each try with 1–6.")
+    }
     s <- challenge_score(t$instructed == t$predicted)
     sprintf("%d of %d right (%.0f%%); 95%% interval %.0f%% to %.0f%%",
             sum(t$instructed == t$predicted), nrow(t), 100 * s$accuracy,
@@ -716,9 +923,20 @@ server <- function(input, output, session) {
     t <- tries()
     req(nrow(t) > 0)
     s <- challenge_score(t$instructed == t$predicted)
-    curve(dbeta(x, s$posterior[["a"]], s$posterior[["b"]]), 0, 1, lwd = 2,
-          xlab = "Blink's accuracy", ylab = "How much we believe it")
-  })
+    a <- s$posterior[["a"]]
+    b <- s$posterior[["b"]]
+    d <- data.frame(x = seq(0, 1, length.out = 401))
+    d$y <- stats::dbeta(d$x, a, b)
+    ci <- stats::qbeta(c(0.025, 0.975), a, b)
+    ggplot2::ggplot(d, ggplot2::aes(x, y)) +
+      ggplot2::geom_area(data = d[d$x >= ci[1] & d$x <= ci[2], ], fill = "#121A26", alpha = 0.08) +
+      ggplot2::geom_line(colour = "#121A26", linewidth = 0.8) +
+      ggplot2::geom_vline(xintercept = s$accuracy, colour = "#647184", linetype = "dashed") +
+      ggplot2::scale_x_continuous(labels = function(x) paste0(round(100 * x), "%")) +
+      ggplot2::labs(x = "Blink's accuracy on the professor's tries",
+                    y = "Belief (Beta posterior, flat prior)") +
+      theme_blink(12)
+  }, res = 110, bg = "#FFFFFF")
 }  # end of server
 
 shinyApp(ui, server)

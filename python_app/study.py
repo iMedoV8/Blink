@@ -163,6 +163,18 @@ class TrialRunner:
         if self.start_ms is not None:
             self.excluded = True
 
+    def finish_if_completed(self, t_ms: int) -> None:
+        """Save the active trial if its action finished and only its rest remained."""
+        if self.index >= len(self.order) or self.start_ms is None:
+            return
+        trial = self.order[self.index]
+        if t_ms - self.start_ms >= trial["duration_ms"]:
+            self._finish(trial, self.start_ms)
+            self.index += 1
+            if trial.get("note") != "normal block":
+                self.acted_index += 1
+            self.start_ms, self.excluded = None, False
+
     def _finish(self, trial: dict, start_ms: int) -> None:
         self.rows.append(
             {

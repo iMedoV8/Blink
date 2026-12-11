@@ -44,9 +44,67 @@ create_blink_db <- function(path, schema = "python_app/storage/schema.sql") {
   con
 }
 
+# Apply an exported Blink model to simulated measurements. The latent states are
+# available to the simulator and trial table, while SQLite logs the model's answer.
+write_sim_replay <- function(con, obs, started, model, me = model$population,
+                             event_tag = "", alert_level = "INFO") {
+  id <- obs$session_id[1]
+  active <- if (is.null(obs$setup_step)) rep(TRUE, nrow(obs)) else is.na(obs$setup_step)
+  timing <- model$timing
+  times <- seq(0, max(obs$t_ms), by = timing$step_ms)
+  features <- window_features(obs[active, , drop = FALSE], me, model$features$fill, timing)
+  prob <- matrix(NA_real_, length(times), length(model$states),
+                 dimnames = list(NULL, model$states))
+  if (!is.null(features)) {
+    idx <- match(features$t_end_ms, times)
+    sampled <- obs$visibility[findInterval(features$t_end_ms, obs$t_ms)]
+    good <- which(!is.na(sampled) & sampled > 0)
+    if (length(good)) {
+      prob[idx[good], ] <- t(apply(as.matrix(features[good, model$features$names]), 1, function(x)
+        softmax_probs(x, model$features$center, model$features$scale,
+                      model$model$intercept, model$model$coefficients)))
+    }
+  }
+
+  frame_prob <- prob[findInterval(obs$t_ms, times), , drop = FALSE]
+  frame_prob[!active | is.na(obs$visibility) | obs$visibility <= 0, ] <- NA_real_
+  obs$primary_state <- model$states[max.col(frame_prob, ties.method = "first")]
+  obs$primary_state[is.na(obs$primary_state)] <- "Unknown"
+  obs[c("p_normal", "p_drowsy", "p_distracted", "p_phone", "p_eating", "p_drinking")] <-
+    as.data.frame(frame_prob[, BLINK_STATES, drop = FALSE])
+  obs$alert_level <- "OFF"
+  obs$true_state <- NULL
+  DBI::dbAppendTable(con, "observations", obs)
+
+  settings <- model$events
+  events <- do.call(rbind, lapply(setdiff(model$states, "Normal"), function(state) {
+    ev <- events_from_probs(times, prob[, state], settings$enter_prob, settings$exit_prob,
+                            settings$min_event_ms)
+    if (!nrow(ev)) return(NULL)
+    ev$behavior <- state
+    ev$peak_prob <- vapply(seq_len(nrow(ev)), function(i) {
+      inside <- times >= ev$start_t_ms[i] & times <= ev$end_t_ms[i]
+      max(prob[inside, state], na.rm = TRUE)
+    }, numeric(1))
+    ev
+  }))
+  if (is.null(events)) return(invisible(NULL))
+  events <- events[order(events$start_t_ms), ]
+  events$session_id <- id
+  events$event_id <- sprintf("%s%s-E%04d", id, event_tag, seq_len(nrow(events)))
+  origin <- as.POSIXct(started, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+  events$start_utc <- format(origin + events$start_t_ms / 1000, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+  events$duration_ms <- events$end_t_ms - events$start_t_ms
+  events$params_version <- model$params_version
+  events$alert_level <- alert_level
+  DBI::dbAppendTable(con, "events", events)
+}
+
 #' Write a simulate_study() result into a real database file (for tests and the dashboard)
 #' @export
-write_sim_db <- function(sim, path, schema = "python_app/storage/schema.sql") {
+write_sim_db <- function(sim, path, schema = "python_app/storage/schema.sql",
+                         model = jsonlite::fromJSON(file.path(dirname(schema), "..", "..",
+                                                              "models", "params_v0.json"))) {
   con <- create_blink_db(path, schema)
   on.exit(DBI::dbDisconnect(con))
   obs <- sim$observations
@@ -60,18 +118,11 @@ write_sim_db <- function(sim, path, schema = "python_app/storage/schema.sql") {
     valid_seconds = vapply(ids, function(s) sum(obs$visibility[obs$session_id == s] > 0) * step_s,
                            numeric(1), USE.NAMES = FALSE),
     params_version = "simulated"))
-  obs$primary_state <- obs$true_state      # stand-in: the simulator's truth plays the model's answer
-  obs$alert_level <- "OFF"
-  obs$true_state <- NULL
-  DBI::dbAppendTable(con, "observations", obs)
-  ev <- sim$events
-  ev$event_id <- sprintf("%s-E%04d", ev$session_id,
-                         stats::ave(seq_len(nrow(ev)), ev$session_id, FUN = seq_along))
-  ev$start_utc <- format(as.POSIXct("2027-01-01 09:00:00", tz = "UTC") + ev$start_t_ms / 1000,
-                         "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
-  ev$peak_prob <- stats::runif(nrow(ev), 0.6, 1)   # stand-in until a model runs on these data
-  ev$params_version <- rep("simulated", nrow(ev))
-  DBI::dbAppendTable(con, "events", ev)
+  DBI::dbWithTransaction(con, {
+    for (s in split(obs, obs$session_id)) {
+      write_sim_replay(con, s, "2027-01-01T09:00:00Z", model)
+    }
+  })
   invisible(path)
 }
 
@@ -79,20 +130,16 @@ write_sim_db <- function(sim, path, schema = "python_app/storage/schema.sql") {
 #' @export
 write_sim_study_db <- function(path, n_people = 6, seed = 1,
                                settings = yaml::read_yaml("r/blinkstats/inst/config/settings.yml"),
-                               trial_scale = 1) {
+                               trial_scale = 1, params = sim_params(),
+                               model = jsonlite::fromJSON("models/params_v0.json")) {
   stopifnot(length(trial_scale) == 1L, is.finite(trial_scale), trial_scale > 0)
-  params <- sim_params()
   params$hz <- settings$timing$observation_hz
-  closed_params <- params
-  closed_params$drowsy_closure_prob <- 1
   frames <- function(ms) round(ms * trial_scale * params$hz / 1000)
   to_ms <- function(n) as.integer(round(n * 1000 / params$hz))
   setup_steps <- c("forward", "blink", "closed")
   setup_n <- frames(unlist(settings$timing$setup_ms[setup_steps]))
   setup <- rep(setup_steps, setup_n)
   setup_states <- rep(c("Normal", "Normal", "Drowsy"), setup_n)
-  closed <- setup == "closed"
-  ear_columns <- c("ear_l", "ear_r", "ear_avg")
   started <- "2027-01-01T09:00:00Z"
   people <- seq_len(n_people)
   orders <- lapply(people, make_order, settings = settings, seed = seed)
@@ -112,19 +159,12 @@ write_sim_study_db <- function(path, n_people = 6, seed = 1,
       end <- start + trial_n
       trials_and_rests <- rep(as.vector(rbind(order$instructed, "Normal")),
                              as.vector(rbind(trial_n, rest_n)))
+      steps <- c(setup, rep(NA_character_, length(trials_and_rests)))
       obs <- simulate_session(participant = code, session_id = session, params = params,
-                              states = c(setup_states, trials_and_rests))$observations
-      # Use the simulator's closed-eye emissions for every frame of the closed step.
-      if (any(closed)) {
-        closed_obs <- simulate_session(params = closed_params,
-                                       states = rep("Drowsy", sum(closed)))$observations
-        obs[which(closed), ear_columns] <- closed_obs[ear_columns]
-      }
-      obs$setup_step <- c(setup, rep(NA_character_, length(trials_and_rests)))
+                              states = c(setup_states, trials_and_rests), setup_step = steps)$observations
+      obs$setup_step <- steps
       fit <- fit_setup(obs[!is.na(obs$setup_step), ])
-      obs$primary_state <- obs$true_state
-      obs$true_state <- NULL
-      obs$alert_level <- "OFF"
+      me <- if (fit$quality == "accepted") fit else model$population
 
       DBI::dbAppendTable(con, "participants", data.frame(participant_code = code, consent = 1L))
       # Sessions store one lighting value, so use the first block; trials carry both lights.
@@ -132,7 +172,7 @@ write_sim_study_db <- function(path, n_people = 6, seed = 1,
         session_id = session, participant_code = code, session_type = "study",
         lighting = order$lighting[1], started_utc = started,
         valid_seconds = sum(obs$visibility > 0) / params$hz, params_version = "simulated"))
-      DBI::dbAppendTable(con, "observations", obs)
+      write_sim_replay(con, obs, started, model, me)
       DBI::dbAppendTable(con, "calibrations", data.frame(
         participant_code = code, session_id = session, created_utc = started, fit))
       DBI::dbAppendTable(con, "trials", data.frame(

@@ -68,3 +68,15 @@ def test_stat_models_rejects_unusable_runtime_values(tmp_path, section, field, v
     params, status = load_params(write(tmp_path, p))
     assert params is None
     assert status.startswith("UNCALIBRATED")
+
+
+def test_confidence_real_params_that_fail_the_reliability_check_are_not_called_simulated(tmp_path):
+    import json
+
+    p = json.loads(Path("models/params_v0.json").read_text())
+    p.update(trained_on="study, 10 people", calibrated=False, params_version="v1")
+    path = tmp_path / "params_v1.json"
+    path.write_text(json.dumps(p))
+    params, status = load_params(path)
+    assert params is not None
+    assert status == "UNCALIBRATED: reliability check not passed (v1)"

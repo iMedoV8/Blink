@@ -19,7 +19,7 @@ These rules apply to everyone. Where this file and another document differ, stop
 - A test names the requirement it checks: `test_event_log_brief_export_has_the_seven_brief_columns` in Python, `test_that("ANALYSIS: episodes are counted once", …)` in R. The full list is `docs/testing.md`.
 - **Statistical code is tested against known truth:** simulated data (`r/blinkstats/R/simulate.R`) or hand-made rows whose answer is known. A new interval method also gets a coverage check (about 95% over repeated simulations).
 - Python measurement code is tested on hand-made face points with hand-computed answers.
-- Where Python and R compute the same thing (the ten features, the model's probabilities), a test checks they agree.
+- Where Python and R compute the same thing (the window features, the model's probabilities), a test checks they agree.
 - No real participant data in tests or fixtures, ever. Tests never open the camera or use the network.
 - Every change to a screen ships screenshots.
 

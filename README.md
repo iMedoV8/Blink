@@ -66,6 +66,8 @@ Blink Lab opens on port 3838 and follows the latest Live observations. Both apps
 
 Choose a session in Lab's Analysis page to download its PDF. Install the Quarto CLI for PDF export. In Live, `--session-type challenge` enables labels 1–6 in params order. For an offline replay, use `--replay SESSION_ID` and point `--db` at the source measurements.
 
+When macOS offers an iPhone as a webcam, append `--camera-device "MacBook Air Camera"` to select the laptop webcam by its exact name. Use your Mac's camera name. OpenCV versions without camera-name support accept a numeric capture index.
+
 ## Run the simulated study
 
 ```bash

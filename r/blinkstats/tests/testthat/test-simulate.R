@@ -31,6 +31,8 @@ test_that("SIMULATOR: a given state timeline is followed", {
   missing <- states == "Unknown"
   expect_true(all(sim$observations$visibility[missing] == 0))
   expect_true(all(is.na(sim$observations$ear_avg[missing])))
+  expect_true(all(is.na(sim$observations$hand_mouth_d[missing])))
+  expect_true(all(is.na(sim$observations$hand_ear_d[missing])))
 })
 
 test_that("SIMULATOR: the simulated study database has study sessions, set-up rows, calibrations and trials", {
@@ -71,4 +73,14 @@ test_that("SIMULATOR: the simulated study database has study sessions, set-up ro
     expect_equal(trials$start_t_ms[-1] - head(trials$end_t_ms, -1), head(order$rest_ms, -1) * scale)
     expect_true(all(trials$excluded == 0))
   }
+})
+
+test_that("DROWSINESS: simulated Drowsy has more and longer closures than Normal", {
+  obs <- simulate_session(seed = 12, states = rep(c("Normal", "Drowsy"), each = 6000))$observations
+  closed <- lapply(split(obs, obs$true_state), function(d) {
+    runs <- rle(d$ear_avg < .20)
+    runs$lengths[which(runs$values)]
+  })
+  expect_gt(length(closed$Drowsy), length(closed$Normal))
+  expect_gt(mean(closed$Drowsy), mean(closed$Normal))
 })

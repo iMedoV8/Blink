@@ -111,3 +111,82 @@ def test_monitoring_process_keeps_the_bottle_with_or_without_a_face():
         assert f.face_visible is face_visible
         assert f.obj_class == "bottle"
         assert f.obj_score == approx(0.6)
+
+
+def test_monitoring_live_face_overlay_uses_normalized_facemesh_contours():
+    # These are the four MediaPipe contours, walked in image order.
+    oval = (
+        10,
+        338,
+        297,
+        332,
+        284,
+        251,
+        389,
+        356,
+        454,
+        323,
+        361,
+        288,
+        397,
+        365,
+        379,
+        378,
+        400,
+        377,
+        152,
+        148,
+        176,
+        149,
+        150,
+        136,
+        172,
+        58,
+        132,
+        93,
+        234,
+        127,
+        162,
+        21,
+        54,
+        103,
+        67,
+        109,
+    )
+    right = (33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246)
+    left = (263, 249, 390, 373, 374, 380, 381, 382, 362, 398, 384, 385, 386, 387, 388, 466)
+    lips = (
+        61,
+        146,
+        91,
+        181,
+        84,
+        17,
+        314,
+        405,
+        321,
+        375,
+        291,
+        409,
+        270,
+        269,
+        267,
+        0,
+        37,
+        39,
+        40,
+        185,
+    )
+    result = face_result([(i, i / 2) for i in range(478)])
+    result.face_landmarks[0][10].x = -0.02
+    result.face_landmarks[0][10].y = 1.02
+    vision = Vision(FakeLandmarker(result))
+    vision.process(Frame(IMAGE, t_ms=100))
+    expected = ((0.0, 1.0),) + tuple((i / 640, i / 960) for i in (oval + right + left + lips)[1:])
+    assert len(vision.last_face_points) == 88
+    for actual, point in zip(vision.last_face_points, expected, strict=True):
+        assert actual == approx(point)
+
+    vision.face = FakeLandmarker(NO_FACE)
+    vision.process(Frame(IMAGE, t_ms=200))
+    assert vision.last_face_points is None

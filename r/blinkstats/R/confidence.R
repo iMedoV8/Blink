@@ -34,3 +34,27 @@ plot_reliability <- function(rel) {
     ggplot2::coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
     ggplot2::labs(x = "Blink's probability", y = "Share that was right")
 }
+
+#' Calibration needs real data, held-out Brier skill and supported reliability bins on the diagonal.
+calibration_passes <- function(rel, brier, brier_no_skill, simulated) {
+  if (!identical(simulated, FALSE) || !is.data.frame(rel) || nrow(rel) == 0L ||
+      !all(c("n", "mean_prob", "lower", "upper") %in% names(rel)) || !all(is.finite(rel$n)) ||
+      !isTRUE(is.finite(brier) & is.finite(brier_no_skill) & brier < brier_no_skill)) {
+    return(FALSE)
+  }
+  bins <- rel[rel$n >= 5, , drop = FALSE]
+  if (nrow(bins) == 0L) return(FALSE)
+  isTRUE(all(is.finite(bins$lower) & is.finite(bins$upper) &
+               bins$lower <= bins$mean_prob & bins$mean_prob <= bins$upper))
+}
+
+#' Reliability and Brier skill on held-out trials with valid probabilities.
+trial_confidence <- function(pred, states) {
+  known <- pred[pred$predicted != "Unknown", , drop = FALSE]
+  if (nrow(known) == 0L) return(list(reliability = NULL, brier = NA_real_, no_skill = NA_real_))
+  list(reliability = reliability_table(apply(as.matrix(known[states]), 1, max),
+                                       known$predicted == known$instructed,
+                                       known$participant_code),
+       brier = brier_score(known, known$instructed, states),
+       no_skill = brier_no_skill(known$instructed, states))
+}
