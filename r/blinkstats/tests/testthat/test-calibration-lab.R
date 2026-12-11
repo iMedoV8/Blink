@@ -1,0 +1,73 @@
+test_that("CALIBRATION: calibration_summary recovers bimodal EAR mixture and head safe zone", {
+  set.seed(42)
+  n_fwd <- 100L; n_blink <- 100L; n_closed <- 35L
+  setup_obs <- data.frame(
+    session_id = "S-CAL",
+    t_ms = seq(0, by = 100, length.out = n_fwd + n_blink + n_closed),
+    setup_step = c(rep("forward", n_fwd), rep("blink", n_blink), rep("closed", n_closed)),
+    ear_avg = c(stats::rnorm(n_fwd, 0.30, 0.02),
+                ifelse(seq_len(n_blink) %% 10L == 0L, stats::rnorm(n_blink, 0.11, 0.015),
+                       stats::rnorm(n_blink, 0.30, 0.02)),
+                stats::rnorm(n_closed, 0.11, 0.015)),
+    yaw_deg = c(stats::rnorm(n_fwd, 2.0, 3.0), rep(2.0, n_blink + n_closed)),
+    pitch_deg = c(stats::rnorm(n_fwd, -1.5, 2.5), rep(-1.5, n_blink + n_closed))
+  )
+  params <- load_blink_params(normalizePath("../../../..", mustWork = FALSE))
+  cal <- calibration_summary(setup_obs, cal_row = NULL, params = params)
+
+  expect_equal(cal$quality, "accepted")
+  expect_true(cal$ear_threshold > 0.15 && cal$ear_threshold < 0.24)
+  expect_equal(cal$open_weight + cal$closed_weight, 1, tolerance = 1e-6)
+  expect_true(nrow(cal$head_ellipse) >= 50L)
+  expect_s3_class(plot_calibration_ear(cal), "ggplot")
+  expect_s3_class(plot_calibration_head(cal), "ggplot")
+})
+
+test_that("CALIBRATION: calibration_summary handles sessions without set-up rows cleanly", {
+  obs <- data.frame(
+    session_id = "S-NOSETUP", t_ms = seq(0, 2000, by = 100),
+    setup_step = NA_character_, ear_avg = rep(0.28, 21),
+    yaw_deg = rep(0, 21), pitch_deg = rep(0, 21)
+  )
+  params <- load_blink_params(normalizePath("../../../..", mustWork = FALSE))
+  cal <- calibration_summary(obs, cal_row = NULL, params = params)
+  expect_equal(cal$quality, "not_run")
+  expect_equal(cal$n_setup_frames, 0L)
+  expect_s3_class(plot_calibration_ear(cal), "ggplot")
+  expect_s3_class(plot_calibration_head(cal), "ggplot")
+})
+
+test_that("CALIBRATION: counterfactual replay shows personal set-up avoids false Drowsy events on narrow-eyed driver", {
+  params <- load_blink_params(normalizePath("../../../..", mustWork = FALSE))
+  # Build a 12-second Normal monitoring segment for a naturally narrow-eyed driver
+  # whose open EAR is ~0.155 (just below population threshold ~0.160, well above personal 0.11).
+  t_ms <- seq(0, 12000, by = 100)
+  obs <- data.frame(
+    session_id = "S-CF",
+    t_ms = t_ms,
+    setup_step = NA_character_,
+    ear_avg = rep(0.152, length(t_ms)),
+    mar = rep(0.20, length(t_ms)),
+    yaw_deg = rep(params$population$yaw_mu, length(t_ms)),
+    pitch_deg = rep(params$population$pitch_mu, length(t_ms)),
+    hand_mouth_d = rep(NA_real_, length(t_ms)),
+    hand_ear_d = rep(NA_real_, length(t_ms)),
+    obj_class = rep(NA_character_, length(t_ms)),
+    obj_score = rep(NA_real_, length(t_ms)),
+    visibility = rep(1.0, length(t_ms))
+  )
+  personal <- list(
+    ear_threshold = 0.11,
+    ear_open_mu = 0.155,
+    ear_open_sd = 0.02,
+    yaw_mu = params$population$yaw_mu,
+    yaw_sd = params$population$yaw_sd,
+    pitch_mu = params$population$pitch_mu,
+    pitch_sd = params$population$pitch_sd
+  )
+  cf <- counterfactual_calibration_replay(obs, personal, params)
+  expect_true(cf$has_monitoring)
+  expect_gt(cf$population_total, cf$personal_total)
+  expect_equal(cf$personal_total, 0L)
+  expect_gt(cf$by_behaviour$population[cf$by_behaviour$behaviour == "Drowsy"], 0L)
+})

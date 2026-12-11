@@ -78,7 +78,8 @@ fit_ear_mixture <- function(ear) {
     stop("the fitted eye-openness curves do not cross between their means", call. = FALSE)
   }
   list(ear_threshold = stats::uniroot(crossing, limits)$root,
-       ear_open_mu = mu[o], ear_open_sd = sd[o], closed_mu = mu[c_], closed_sd = sd[c_])
+       ear_open_mu = mu[o], ear_open_sd = sd[o], closed_mu = mu[c_], closed_sd = sd[c_],
+       open_weight = w[o], closed_weight = w[c_])
 }
 
 #' Population set-up values: the fallback, and the "fixed" comparison for H1

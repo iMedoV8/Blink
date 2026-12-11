@@ -750,6 +750,7 @@ class Worker(QThread):
                 None,
                 sound_on=self.pipeline.sound_on,
                 measurements=(measurements.ear_avg, measurements.yaw_deg, measurements.pitch_deg),
+                hud_bounds=self.pipeline.hud_bounds(),
             )
         self._emit_frame(
             replace(
