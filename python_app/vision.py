@@ -8,7 +8,7 @@ import cv2
 import mediapipe as mp
 import numpy as np
 
-from python_app.landmarks import LEFT_EYE, RIGHT_EYE
+from python_app.landmarks import FACE_OVERLAY_INDICES, LEFT_EYE, RIGHT_EYE
 from python_app.measures import ear, ear_avg, hand_distances, head_angles, mar
 
 # YOLO class names Blink cares about, and the group each belongs to. The App and Model leads
@@ -45,6 +45,25 @@ class FrameFeatures:
     obj_class: str | None  # YOLO class name, e.g. "cell phone"
     obj_score: float | None
 
+    @classmethod
+    def missing(cls, t_ms: int, obj_class=None, obj_score=None) -> "FrameFeatures":
+        return cls(
+            t_ms=t_ms,
+            face_visible=False,
+            visibility=0.0,
+            ear_l=None,
+            ear_r=None,
+            ear_avg=None,
+            mar=None,
+            yaw_deg=None,
+            pitch_deg=None,
+            roll_deg=None,
+            hand_mouth_d=None,
+            hand_ear_d=None,
+            obj_class=obj_class,
+            obj_score=obj_score,
+        )
+
 
 def to_mp_image(bgr: np.ndarray) -> mp.Image:
     """OpenCV gives BGR colours; MediaPipe wants an RGB mp.Image."""
@@ -57,6 +76,8 @@ class Vision:
         self.face = face  # MediaPipe FaceLandmarker
         self.hands = hands  # MediaPipe HandLandmarker
         self.objects = objects  # ObjectDetector
+        # Display-only coordinates. FrameFeatures is also used for persistent exports.
+        self.last_face_points: tuple[tuple[float, float], ...] | None = None
 
     @classmethod
     def create(cls, model_dir="python_app/models", yolo_every_n=1):
@@ -112,28 +133,16 @@ class Vision:
         """Every measurement for one camera frame. Missing parts are None, never 0."""
         h, w = frame.image.shape[:2]
         image = to_mp_image(frame.image)
+        self.last_face_points = None
         face = self.face_points(image, frame.t_ms, w, h)
         hands = self.hand_points(image, frame.t_ms, w, h)
         obj = self.objects.detect(frame.image) if self.objects else None
         obj_class, obj_score = obj if obj else (None, None)
         if face is None:
-            return FrameFeatures(
-                t_ms=frame.t_ms,
-                face_visible=False,
-                visibility=0.0,
-                ear_l=None,
-                ear_r=None,
-                ear_avg=None,
-                mar=None,
-                yaw_deg=None,
-                pitch_deg=None,
-                roll_deg=None,
-                hand_mouth_d=None,
-                hand_ear_d=None,
-                obj_class=obj_class,
-                obj_score=obj_score,
-            )
+            return FrameFeatures.missing(frame.t_ms, obj_class, obj_score)
         pts, matrix = face
+        normalized = (pts[FACE_OVERLAY_INDICES, :] / (w, h)).clip(0.0, 1.0).tolist()
+        self.last_face_points = tuple((x, y) for x, y in normalized)
         left, right = ear(pts, LEFT_EYE), ear(pts, RIGHT_EYE)
         yaw, pitch, roll = head_angles(matrix)
         mouth_d, ear_d = hand_distances(pts, hands)

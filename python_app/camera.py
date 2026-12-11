@@ -27,23 +27,33 @@ class Camera:
         import cv2
 
         if device.isdecimal():
-            return cls(cv2.VideoCapture(int(device)))
-
-        enumerate_devices = getattr(cv2.videoio_registry, "enumerateDevices", None)
-        if enumerate_devices is None:
-            raise RuntimeError("This OpenCV version needs a numeric --camera-device index.")
-        for camera in enumerate_devices():
-            if camera.cam_name == device:
-                return cls(cv2.VideoCapture(camera.cam_idx, camera.backend))
-        raise RuntimeError(f'Camera "{device}" is unavailable.')
+            source = cv2.VideoCapture(int(device))
+        else:
+            enumerate_devices = getattr(cv2.videoio_registry, "enumerateDevices", None)
+            if enumerate_devices is None:
+                raise RuntimeError("This OpenCV version needs a numeric --camera-device index.")
+            for camera in enumerate_devices():
+                if camera.cam_name == device:
+                    source = cv2.VideoCapture(camera.cam_idx, camera.backend)
+                    break
+            else:
+                raise RuntimeError(f'Camera "{device}" is unavailable.')
+        if not source.isOpened():
+            source.release()
+            raise RuntimeError(f'Camera "{device}" could not be opened.')
+        return cls(source)
 
     def read(self) -> Frame | None:
         ok, image = self._source.read()
-        if not ok:  # no picture: camera unplugged or busy
+        if not ok or image is None:  # no picture: camera unplugged or busy
             self.lost = True
             return None  # None, never a black frame: missing is missing
         self.lost = False
-        return Frame(image=image, t_ms=(time.monotonic_ns() - self._t0) // 1_000_000)
+        return Frame(image=image, t_ms=self.elapsed_ms())
+
+    def elapsed_ms(self) -> int:
+        """The capture clock keeps running when no picture is available."""
+        return (time.monotonic_ns() - self._t0) // 1_000_000
 
     def close(self) -> None:
         self._source.release()

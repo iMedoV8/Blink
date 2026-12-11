@@ -213,10 +213,15 @@ def make_worker(tmp_path, monkeypatch, times, participant="P07", session_type="s
     return worker
 
 
+def start_and_consume(worker):
+    worker.result.connect(lambda _: worker.frame_consumed())
+    worker.on_action("start")
+
+
 def test_calibration_worker_runs_r_after_the_setup_rows_are_saved(tmp_path, monkeypatch):
     def run_calibration(db_path, session_id):
-        assert session_id == SESSION_ID
         with closing(connect(db_path)) as conn:
+            assert conn.execute("SELECT session_id FROM sessions").fetchone() == (session_id,)
             before_fit = conn.execute(
                 "SELECT t_ms, setup_step FROM observations WHERE session_id = ? ORDER BY t_ms",
                 (session_id,),
@@ -229,6 +234,17 @@ def test_calibration_worker_runs_r_after_the_setup_rows_are_saved(tmp_path, monk
     worker = make_worker(
         tmp_path, monkeypatch, (0, 100, 200, 300, 400), run_calibration=run_calibration
     )
+    camera = worker.make_camera()
+    read = camera.read
+
+    def read_after_fit():
+        next_frame = read()
+        if next_frame.t_ms == 400:
+            worker.calibration_future.result(timeout=2)
+        return next_frame
+
+    monkeypatch.setattr(camera, "read", read_after_fit)
+    start_and_consume(worker)
     results, outcomes = [], []
     worker.result.connect(results.append)
     worker.setup_done.connect(outcomes.append)
@@ -259,6 +275,7 @@ def test_experiment_worker_saves_trials_and_x_flags_the_current_one(tmp_path, mo
     )
     monkeypatch.chdir(tmp_path)
     worker = make_worker(tmp_path, monkeypatch, (0, 100, 200, 300, 350, 400, 500))
+    start_and_consume(worker)
     results = []
 
     def flag_during_rest(result):
@@ -288,8 +305,9 @@ def test_experiment_worker_saves_trials_and_x_flags_the_current_one(tmp_path, mo
 def test_experiment_worker_notices_missing_participant_or_order(tmp_path, monkeypatch, participant):
     monkeypatch.chdir(tmp_path)
     worker = make_worker(tmp_path, monkeypatch, (0,), participant=participant)
+    start_and_consume(worker)
     notices, results = [], []
-    worker.notice.connect(notices.append)
+    worker.key_feedback.connect(notices.append)
     worker.result.connect(results.append)
     worker.actions.put("trials")
     worker.run()
@@ -382,6 +400,7 @@ def test_fatigue_study_worker_prompts_only_at_four_drive_slots(tmp_path, monkeyp
     (order_dir / "P07.csv").write_text(ORDER_HEADER + "1,Normal,bright,100,0,\n")
     monkeypatch.chdir(tmp_path)
     worker = make_worker(tmp_path, monkeypatch, (0, 50, 100, 300_100, 600_100, 900_100, 1_200_100))
+    start_and_consume(worker)
     due = []
     worker.kss_due.connect(due.append)
     worker.actions.put("trials")
@@ -391,6 +410,7 @@ def test_fatigue_study_worker_prompts_only_at_four_drive_slots(tmp_path, monkeyp
 
 def test_challenge_worker_saves_one_try_per_label_key(tmp_path, monkeypatch):
     worker = make_worker(tmp_path, monkeypatch, (0, 500, 600, 700), session_type="challenge")
+    start_and_consume(worker)
     worker.result.connect(lambda out: worker.on_action("challenge_1") if out.t_ms == 500 else None)
     worker.run()
     with closing(connect(worker.db_path)) as conn:

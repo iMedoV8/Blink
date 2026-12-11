@@ -2,19 +2,24 @@
 
 import argparse
 import re
+import sqlite3
 import sys
 from collections import deque
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from queue import Empty, SimpleQueue
+from threading import Lock
+from time import monotonic
 
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import QObject, QThread, Signal, Slot
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from python_app import study
 from python_app.camera import Camera, FpsCounter
-from python_app.detector import Pipeline, Prompt, load_params
+from python_app.detector import Pipeline, Prompt, StepResult, load_params
 from python_app.storage.db import (
     DEFAULT_DB,
     add_participant,
@@ -23,16 +28,40 @@ from python_app.storage.db import (
     init_db,
     start_session,
 )
+from python_app.vision import FrameFeatures, Vision
 from python_app.window import DISCLAIMER, BlinkWindow
 
 PARAMS_FILE = "models/params_v0.json"  # change to the newest version when it exists
 ORDER_DIR = Path("data/orders")
+CHALLENGE_ACTIONS = {f"challenge_{label}": label for label in range(1, 7)}
+
+
+class FrameHandoff:
+    """Allow at most one display result to wait for the GUI."""
+
+    def __init__(self):
+        self._lock = Lock()
+        self._pending = False
+
+    def try_acquire(self) -> bool:
+        with self._lock:
+            if self._pending:
+                return False
+            self._pending = True
+            return True
+
+    def consumed(self) -> None:
+        with self._lock:
+            self._pending = False
 
 
 class Worker(QThread):
-    """The second line of work: camera -> measurements -> model -> rows. Never touches widgets."""
+    """Own the camera, measurements, session state and database connection."""
 
-    result = Signal(object)  # a StepResult, or None when the camera is lost
+    result = Signal(object)  # StepResult
+    status = Signal(str, str)
+    checks = Signal(dict)
+    key_feedback = Signal(str)
     setup_done = Signal(str)
     notice = Signal(str)
     kss_due = Signal(int)
@@ -45,6 +74,7 @@ class Worker(QThread):
         db_path,
         session,
         *,
+        camera_device="0",
         run_calibration=study.run_calibration,
     ):
         super().__init__()
@@ -53,80 +83,265 @@ class Worker(QThread):
         self.pipeline = pipeline
         self.db_path = db_path
         self.session = session
+        self.camera_device = camera_device
         self.run_calibration = run_calibration
-        self.actions: SimpleQueue[str] = SimpleQueue()
+        self.actions: SimpleQueue[str | tuple[str, int, int]] = SimpleQueue()
+        self.handoff = FrameHandoff()
+        self.pending_opened: list[str] = []
+        self.pending_sound = False
+        self.recording = False
+        self.camera_ok = self.vision_ok = self.database_writable = False
+        self.session_origin_ms = 0
+        self.last_flush = 0
         self.setup_started: int | None = None
         self.setup_confirmation: Prompt | None = None
+        self.calibration = ThreadPoolExecutor(max_workers=1, thread_name_prefix="blink-calibration")
+        self.calibration_future: Future | None = None
+        self.calibration_started = 0.0
+        self.calibration_session_id: str | None = None
         self.trials: study.TrialRunner | None = None
         self.saved_trials = 0
         self.kss_schedule: deque[int] = deque()
+        self.kss_pending: int | None = None
         self.challenge_count = 0
-        self.challenge = (
-            study.ChallengeTry(pipeline.p["states"])
-            if session["session_type"] == "challenge"
-            else None
-        )
+        self.challenge: study.ChallengeTry | None = None
 
+    @property
+    def kss_allowed(self) -> bool:
+        return self.recording and self.session["session_type"] == "study"
+
+    @Slot(str)
     def on_action(self, name: str) -> None:
         """Receive a window action without changing the worker's study state."""
         self.actions.put(name)
 
-    def _drain_actions(self, t_ms: int) -> None:
+    @Slot()
+    def frame_consumed(self) -> None:
+        self.handoff.consumed()
+
+    def submit_kss(self, due_ms: int, score: int) -> None:
+        """Queue a dialog rating for validation against the active session and due time."""
+        if self.kss_allowed:
+            self.actions.put((self.pipeline.session_id, due_ms, score))
+        else:
+            self.on_action("kss")
+
+    def _emit_checks(self) -> None:
+        self.checks.emit(
+            {
+                "camera": {"ok": self.camera_ok, "device": self.camera_device},
+                "params": {
+                    "version": self.pipeline.p["params_version"],
+                    "calibrated": self.pipeline.p["calibrated"],
+                },
+                "vision": self.vision_ok,
+                "database": {"path": str(self.db_path), "writable": self.database_writable},
+                "session_type": self.session["session_type"],
+            }
+        )
+
+    def _emit_mode(self) -> None:
+        if self.recording:
+            self.status.emit("recording", f"Recording · {self.pipeline.session_id}")
+        else:
+            message = (
+                "Ready · press S to start the session"
+                if self.camera_ok
+                else "Ready · camera unavailable"
+            )
+            self.status.emit("ready", message)
+
+    def _emit_frame(self, out: StepResult) -> None:
+        # Preserve one-shot notifications when intermediate pictures are dropped.
+        self.pending_opened.extend(out.opened)
+        self.pending_sound = out.sound_on and (out.play_sound or self.pending_sound)
+        if self.handoff.try_acquire():
+            result = replace(out, opened=self.pending_opened, play_sound=self.pending_sound)
+            self.pending_opened, self.pending_sound = [], False
+            self.result.emit(result)
+
+    def _start_recording(self, capture_ms: int, conn) -> None:
+        participant = self.session["participant"]
+        started = datetime.now(UTC)
+        candidate = started
+        try:
+            if participant:
+                add_participant(conn, participant)
+            while True:
+                session_id = f"S{candidate:%Y%m%d%H%M%S}"
+                try:
+                    start_session(
+                        conn,
+                        session_id,
+                        self.session["session_type"],
+                        participant,
+                        self.session["lighting"],
+                        self.session["camera_angle"],
+                        self.session["params_version"],
+                    )
+                except sqlite3.IntegrityError as error:
+                    conn.rollback()
+                    if error.sqlite_errorcode not in (
+                        sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY,
+                        sqlite3.SQLITE_CONSTRAINT_UNIQUE,
+                    ):
+                        raise
+                    candidate += timedelta(seconds=1)
+                else:
+                    break
+        except sqlite3.Error as error:
+            self.key_feedback.emit(f"S: could not start the session ({error})")
+            return
+        previous = self.pipeline
+        self.pipeline = Pipeline(previous.p, session_id, started, personal=previous.window.me)
+        self.pipeline.sound_on = previous.sound_on
+        self.session_origin_ms, self.last_flush = capture_ms, 0
+        self.recording = True
+        if self.session["session_type"] == "challenge":
+            self.challenge = study.ChallengeTry(self.pipeline.p["states"])
+        self._emit_mode()
+
+    def _stop_recording(self, conn) -> None:
+        self.pipeline.stop(self.pipeline.prev_t_ms or 0)
+        self.pipeline.flush(conn)
+        end_session(conn, self.pipeline.session_id, self.pipeline.valid_ms / 1000)
+        self.recording = False
+        self.setup_started = self.setup_confirmation = self.pipeline.setup_step = None
+        self.calibration_session_id = None  # an in-flight fit belongs to the session just saved
+        self.trials, self.saved_trials = None, 0
+        self.kss_schedule.clear()
+        self.kss_pending = None
+        self.challenge, self.challenge_count = None, 0
+        self.pending_opened, self.pending_sound = [], False
+
+    def _drain_actions(self, capture_ms: int, conn) -> None:
         while True:
             try:
                 action = self.actions.get_nowait()
             except Empty:
                 return
-            if action == "acknowledge":
-                self.pipeline.acknowledge()
+            t_ms = capture_ms - self.session_origin_ms
+            if isinstance(action, tuple):
+                self._save_kss(*action)
+            elif action == "start":
+                if self.recording:
+                    self.key_feedback.emit("S: a session is already recording")
+                elif not self.camera_ok:
+                    self.key_feedback.emit("S: the camera is unavailable")
+                elif not self.database_writable:
+                    self.key_feedback.emit("S: the database is not writable")
+                else:
+                    self._start_recording(capture_ms, conn)
+            elif action == "stop":
+                if self.recording:
+                    self._stop_recording(conn)
+                    self._emit_mode()
+                else:
+                    self.key_feedback.emit("S: no session is recording")
+            elif action == "acknowledge":
+                if not self.recording or not self.pipeline.acknowledge():
+                    self.key_feedback.emit("Space: no warning to acknowledge")
             elif action == "mute":
                 self.pipeline.sound_on = not self.pipeline.sound_on
-            elif self.challenge is not None and action in {f"challenge_{i}" for i in range(1, 7)}:
-                states = self.pipeline.p["states"]
-                predicted = self.challenge.predicted()
-                self.challenge_count += 1
-                self.pipeline.queue(
-                    "challenge",
-                    {
-                        "session_id": self.pipeline.session_id,
-                        "t_ms": t_ms,
-                        "instructed": states[int(action[-1]) - 1],
-                        "predicted": predicted,
-                    },
-                )
-                self.notice.emit(f"Try {self.challenge_count} saved · Blink guessed {predicted}")
-                self.challenge = study.ChallengeTry(states)
+                if not self.pipeline.sound_on:
+                    self.pending_sound = False
+                self.key_feedback.emit("Sound on" if self.pipeline.sound_on else "Sound off")
+            elif action == "kss":
+                if self.session["session_type"] != "study":
+                    self.key_feedback.emit("K: sleepiness ratings are saved only in study sessions")
+                elif not self.kss_allowed or self.kss_pending is None:
+                    self.key_feedback.emit("K: no sleepiness rating is due")
+                else:
+                    self.kss_due.emit(self.kss_pending)
             elif action == "setup":
-                trials_running = self.trials is not None and self.trials.start_ms is not None
-                if self.setup_started is None and not trials_running:
-                    self.setup_started = t_ms
-                    self.setup_confirmation = None
-                    self.pipeline.window.me = self.pipeline.p["population"]
-                    self.pipeline.last_step_ms = None
-            elif action == "trials" and self.setup_started is None and self.trials is None:
-                self._start_trials()
-            elif action == "exclude" and self.trials is not None:
-                self.trials.exclude_current()
+                self._start_setup(t_ms)
+            elif action == "trials":
+                if not self.session["participant"]:
+                    self.key_feedback.emit("T: acted trials need a participant code")
+                elif not self.recording:
+                    self.key_feedback.emit("T: start a session with S first")
+                elif self.setup_started is not None or self.calibration_session_id is not None:
+                    self.key_feedback.emit("T: personal set-up is running")
+                elif self.trials is not None:
+                    self.key_feedback.emit("T: the trial order has already been started")
+                else:
+                    self._start_trials()
+            elif action == "exclude":
+                if self.trials is None or self.trials.start_ms is None:
+                    self.key_feedback.emit("X: no trial running")
+                elif self.trials.excluded:
+                    self.key_feedback.emit("X: the trial is already flagged")
+                else:
+                    self.trials.exclude_current()
+            elif action in CHALLENGE_ACTIONS:
+                self._save_challenge(CHALLENGE_ACTIONS[action], t_ms)
+
+    def _start_setup(self, t_ms: int) -> None:
+        if not self.recording:
+            self.key_feedback.emit("C: start a session with S first")
+        elif self.setup_started is not None or self.calibration_future is not None:
+            self.key_feedback.emit("C: set-up already running")
+        elif self.trials is not None and self.trials.start_ms is not None:
+            self.key_feedback.emit("C: an acted trial is running")
+        else:
+            self.setup_started = t_ms
+            self.setup_confirmation = None
+            self.pipeline.window.me = self.pipeline.p["population"]
+            self.pipeline.last_step_ms = None
+
+    def _save_kss(self, session_id: str, due_ms: int, score: int) -> None:
+        if (
+            not self.kss_allowed
+            or self.pipeline.session_id != session_id
+            or self.kss_pending != due_ms
+        ):
+            self.key_feedback.emit("K: that sleepiness rating is no longer due")
+            return
+        try:
+            row = study.kss_row(session_id, due_ms, score)
+        except ValueError as error:
+            self.key_feedback.emit(f"K: {error}")
+        else:
+            self.pipeline.queue("kss", row)
+            self.kss_pending = None
+
+    def _save_challenge(self, label: int, t_ms: int) -> None:
+        if self.session["session_type"] != "challenge":
+            self.key_feedback.emit(f"{label}: labels are available only in Challenge mode")
+        elif not self.recording:
+            self.key_feedback.emit(f"{label}: start a session with S first")
+        else:
+            states = self.pipeline.p["states"]
+            predicted = self.challenge.predicted()
+            self.challenge_count += 1
+            self.pipeline.queue(
+                "challenge",
+                {
+                    "session_id": self.pipeline.session_id,
+                    "t_ms": t_ms,
+                    "instructed": states[label - 1],
+                    "predicted": predicted,
+                },
+            )
+            self.notice.emit(f"Try {self.challenge_count} saved · Blink guessed {predicted}")
+            self.challenge = study.ChallengeTry(states)
 
     def _start_trials(self) -> None:
         participant = self.session["participant"]
         self.setup_confirmation = None
-        if not participant:
-            self.notice.emit("Acted trials need a participant code.")
-            return
         path = ORDER_DIR / f"{participant}.csv"
         try:
             order = study.read_order(path)
         except FileNotFoundError:
-            self.notice.emit(f"No order file for {participant}.")
+            self.key_feedback.emit(f"T: no order file for {participant}")
             return
         except (OSError, KeyError, ValueError) as error:
-            self.notice.emit(f"Could not read the trial order for {participant}: {error}")
+            self.key_feedback.emit(f"T: could not read the trial order for {participant} ({error})")
             return
         if order:
             self.trials = study.TrialRunner(self.pipeline.session_id, order)
         else:
-            self.notice.emit(f"The order file for {participant} is empty.")
+            self.key_feedback.emit(f"T: the order file for {participant} is empty")
 
     def _setup_prompt(self, t_ms: int, conn) -> Prompt | None:
         step_now = study.setup_step_at(self.pipeline.p, t_ms - self.setup_started)
@@ -143,15 +358,38 @@ class Worker(QThread):
 
         self.setup_started = self.pipeline.setup_step = None
         self.pipeline.flush(conn)  # R reads the committed observations through its own connection
+        self.calibration_started = monotonic()
+        self.calibration_session_id = self.pipeline.session_id
+        self.calibration_future = self.calibration.submit(
+            self.run_calibration, self.db_path, self.calibration_session_id
+        )
+        return self._fitting_prompt()
+
+    def _fitting_prompt(self) -> Prompt:
         limit = study.CALIBRATION_TIMEOUT_S
-        fitting = Prompt(
+        n_steps = len(study.SETUP_PROMPTS)
+        elapsed_ms = min(int((monotonic() - self.calibration_started) * 1000), limit * 1000)
+        return study.timed_prompt(
             f"Personal set-up · {n_steps} of {n_steps} done · waiting for R (at most {limit} s)",
             "Fitting your personal values",
-            f"≤ {limit} s",
-            0.0,
+            limit * 1000 - elapsed_ms,
+            limit * 1000,
         )
-        self.result.emit(replace(self.pipeline.last, t_ms=t_ms, prompt=fitting))
-        outcome, calibration_id = self.run_calibration(self.db_path, self.pipeline.session_id)
+
+    def _poll_calibration(self, conn) -> Prompt | None:
+        future = self.calibration_future
+        if not future.done():
+            if self.calibration_session_id is not None:
+                return self._fitting_prompt()
+            return None
+        session_id = self.calibration_session_id
+        self.calibration_future = self.calibration_session_id = None
+        if session_id is None:
+            return None
+        try:
+            outcome, calibration_id = future.result()
+        except Exception as error:
+            outcome, calibration_id = f"error: {error}; using population values", None
         if calibration_id is not None:
             try:
                 personal = study.load_personal(conn, calibration_id)
@@ -175,6 +413,8 @@ class Worker(QThread):
     def _study_prompt(self, t_ms: int, conn) -> Prompt | None:
         if self.setup_started is not None:
             return self._setup_prompt(t_ms, conn)
+        if self.calibration_session_id is not None:
+            return self._poll_calibration(conn)
         if self.trials is not None:
             prompt = self.trials.prompt(t_ms)
             self.pipeline.rows["trials"].extend(self.trials.rows[self.saved_trials :])
@@ -189,62 +429,251 @@ class Worker(QThread):
                 return prompt
         return self.setup_confirmation
 
-    def run(self):  # this method runs on the worker thread
-        init_db(self.db_path)
-        conn = connect(self.db_path)  # opened here: a connection belongs to one thread
-        camera = None
+    def run(self) -> None:  # this method runs on the worker thread
+        self.status.emit("starting", "Starting Blink Live")
+        camera = conn = None
         try:
-            participant = self.session["participant"]
-            if participant:
-                add_participant(conn, participant)  # the session must name a saved code
-            start_session(
-                conn,
-                self.pipeline.session_id,
-                self.session["session_type"],
-                participant,
-                self.session["lighting"],
-                self.session["camera_angle"],
-                self.session["params_version"],
-            )
-            fps, last_flush, t_ms = FpsCounter(), 0, 0
             try:
-                try:
-                    vision = self.make_vision()
-                    camera = self.make_camera()
-                except Exception as error:
-                    self.notice.emit(str(error))
-                    self.result.emit(None)
-                    return
-                while not self.isInterruptionRequested():
-                    frame = camera.read()
-                    if frame is None:
-                        self.result.emit(None)  # the window shows "Camera lost"
-                        self.msleep(100)
-                        continue
-                    t_ms = frame.t_ms
-                    self._drain_actions(t_ms)
-                    prompt = self._study_prompt(t_ms, conn)
-                    out = self.pipeline.step(vision.process(frame))
-                    if self.challenge is not None and self.pipeline.last_step_ms == t_ms:
-                        self.challenge.add(out.probs)
-                    while self.kss_schedule and t_ms >= self.kss_schedule[0]:
-                        self.kss_due.emit(self.kss_schedule.popleft())
-                    self.result.emit(
-                        replace(
-                            out, t_ms=t_ms, image=frame.image, fps=fps.tick(t_ms), prompt=prompt
-                        )
-                    )
-                    if t_ms - last_flush >= 1000:  # write a batch once a second
-                        self.pipeline.flush(conn)
-                        last_flush = t_ms
-            finally:
-                self.pipeline.stop(t_ms)
-                self.pipeline.flush(conn)
-                end_session(conn, self.pipeline.session_id, self.pipeline.valid_ms / 1000)
+                init_db(self.db_path)
+                conn = connect(self.db_path)
+            except (OSError, sqlite3.Error) as error:
+                self.notice.emit(f"Database unavailable · {self.db_path} · {error}")
+            self.database_writable = conn is not None
+            try:
+                vision = self.make_vision()
+            except Exception as error:
+                self._emit_checks()
+                self.status.emit("vision_failed", f"Vision models failed · {error}")
+                return
+            self.vision_ok = True
+            try:
+                camera = self.make_camera()
+            except Exception as error:
+                self._emit_checks()
+                self.status.emit(
+                    "camera_lost", f"Camera unavailable · {self.camera_device} · {error}"
+                )
+                return
+            self._capture(camera, vision, conn)
+            if self.recording:
+                self._stop_recording(conn)
+            self.status.emit("stopped", "Blink Live stopped")
         finally:
-            conn.close()
-            if camera is not None:
-                camera.close()
+            try:
+                if self.recording:
+                    self._stop_recording(conn)
+            finally:
+                self.calibration.shutdown(wait=False, cancel_futures=True)
+                if conn is not None:
+                    conn.close()
+                if camera is not None:
+                    camera.close()
+
+    def _capture(self, camera, vision, conn) -> None:
+        fps, capture_ms = FpsCounter(), 0
+        first_read = True
+        while not self.isInterruptionRequested():
+            frame = camera.read()
+            camera_ok = frame is not None
+            if first_read or camera_ok != self.camera_ok:
+                self.camera_ok = camera_ok
+                self._emit_checks()
+                if camera_ok:
+                    self._emit_mode()
+                else:
+                    self.status.emit("camera_lost", f"Camera lost · {self.camera_device}")
+            first_read = False
+            if camera_ok:
+                capture_ms = frame.t_ms
+            elif hasattr(camera, "elapsed_ms"):
+                capture_ms = camera.elapsed_ms()
+
+            if self.calibration_future is not None and self.calibration_session_id is None:
+                self._poll_calibration(conn)  # discard a finished fit from a stopped session
+            self._drain_actions(capture_ms, conn)
+            if camera_ok or self.recording:
+                self._process(capture_ms, frame, vision, fps, conn)
+            if not camera_ok:
+                self.msleep(100)  # avoid a busy loop while the device is unavailable
+
+    def _process(self, capture_ms, frame, vision, fps, conn) -> None:
+        if frame is not None:
+            measurements = vision.process(frame)  # MediaPipe uses the continuous capture clock
+            face_points = (
+                getattr(vision, "last_face_points", None) if measurements.face_visible else None
+            )
+            measured_fps = fps.tick(capture_ms)
+        else:
+            measurements = FrameFeatures.missing(capture_ms)
+            face_points, measured_fps = None, 0.0
+
+        if self.recording:
+            t_ms = capture_ms - self.session_origin_ms
+            prompt = self._study_prompt(t_ms, conn)
+            out = self.pipeline.step(replace(measurements, t_ms=t_ms))
+            if self.challenge is not None and self.pipeline.last_step_ms == t_ms:
+                self.challenge.add(out.probs)
+            while self.kss_schedule and t_ms >= self.kss_schedule[0]:
+                self.kss_pending = self.kss_schedule.popleft()
+                self.kss_due.emit(self.kss_pending)
+            if t_ms - self.last_flush >= 1000:  # write a batch once a second
+                self.pipeline.flush(conn)
+                self.last_flush = t_ms
+        else:
+            prompt = None
+            out = StepResult(
+                capture_ms,
+                "Unknown",
+                None,
+                sound_on=self.pipeline.sound_on,
+                measurements=(measurements.ear_avg, measurements.yaw_deg, measurements.pitch_deg),
+            )
+        self._emit_frame(
+            replace(
+                out,
+                image=frame.image if frame is not None else None,
+                fps=measured_fps,
+                prompt=prompt,
+                face_points=face_points,
+            )
+        )
+
+
+def show_status(window, kind: str, message: str) -> None:
+    if hasattr(window, "show_status"):
+        window.show_status(kind, message)
+    else:
+        window.status = message
+        window.statusBar().showMessage(message)
+        if kind in {"ready", "stopped", "camera_lost"} and hasattr(window, "kss_dialog"):
+            window.kss_due_ms = None
+            window.kss_reminder = False
+            if window.kss_dialog.isVisible():
+                window.kss_dialog.reject()
+        if kind in {"no_params", "vision_failed", "camera_lost"}:
+            window.show_notice(message)
+            if kind == "camera_lost":
+                window.video.setText("Camera lost")
+
+
+class WindowUpdates(QObject):
+    """Receive queued results on the GUI thread and release the display slot after use."""
+
+    def __init__(self, window, worker):
+        super().__init__(window)
+        self.window, self.worker = window, worker
+
+    @Slot(object)
+    def show_result(self, result: StepResult) -> None:
+        try:
+            self.window.show_result(result)
+        finally:
+            if hasattr(self.worker, "frame_consumed"):
+                self.worker.frame_consumed()
+
+    @Slot(str, str)
+    def show_status(self, kind: str, message: str) -> None:
+        show_status(self.window, kind, message)
+
+    @Slot(dict)
+    def show_checks(self, checks: dict) -> None:
+        if hasattr(self.window, "show_checks"):
+            self.window.show_checks(checks)
+
+    @Slot(str)
+    def show_key_feedback(self, message: str) -> None:
+        if hasattr(self.window, "show_key_feedback"):
+            self.window.show_key_feedback(message)
+        else:
+            self.window.show_notice(message)
+
+
+def run_window(app, window, worker) -> int:
+    updates = WindowUpdates(window, worker)
+    worker.result.connect(updates.show_result)
+    worker.status.connect(updates.show_status)
+    worker.checks.connect(updates.show_checks)
+    worker.notice.connect(window.show_notice)
+    worker.key_feedback.connect(updates.show_key_feedback)
+    window.action.connect(worker.on_action)
+    connect_legacy_keys(window, worker)
+
+    # Closing the window requests interruption. Keep dispatching GUI events until the
+    # worker closes the database and camera, then leave the event loop.
+    quit_requested = False
+
+    def request_quit():
+        nonlocal quit_requested
+        quit_requested = True
+        if worker.isRunning():
+            worker.requestInterruption()
+        else:
+            app.quit()
+
+    def finish_quit():
+        if quit_requested:
+            app.quit()
+
+    quit_on_close = app.quitOnLastWindowClosed()
+    app.setQuitOnLastWindowClosed(False)
+    app.lastWindowClosed.connect(request_quit)
+    worker.finished.connect(finish_quit)
+    app.aboutToQuit.connect(worker.requestInterruption)
+    try:
+        worker.start()
+        return app.exec()
+    finally:
+        app.lastWindowClosed.disconnect(request_quit)
+        app.aboutToQuit.disconnect(worker.requestInterruption)
+        app.setQuitOnLastWindowClosed(quit_on_close)
+        worker.requestInterruption()
+        worker.wait()
+
+
+def connect_study_keys(window, worker) -> None:
+    if hasattr(window, "show_setup_done"):
+        worker.setup_done.connect(window.show_setup_done)
+    if hasattr(window, "show_kss_slot"):
+        worker.kss_due.connect(window.show_kss_slot)
+    if hasattr(window, "kss_rated") and hasattr(window, "kss_due_ms"):
+
+        def save_kss(score: int) -> None:
+            if window.kss_due_ms is not None:
+                worker.submit_kss(window.kss_due_ms, score)
+                window.kss_due_ms = None
+
+        window.kss_rated.connect(save_kss)
+
+
+def connect_legacy_keys(window, worker) -> None:
+    if hasattr(window, "show_status"):
+        return
+
+    def action(name):
+        if worker is None:
+            window.show_notice("Load valid params before starting a session")
+        else:
+            worker.on_action(name)
+
+    # The legacy K shortcut opens a dialog directly. Route unavailable presses
+    # through the worker so the operator gets a reason and no form opens.
+    def legacy_kss():
+        if getattr(worker, "kss_allowed", False) and window.kss_due_ms is not None:
+            window.open_kss()
+        else:
+            action("kss")
+
+    for key in window.findChildren(QShortcut):
+        if key.key() == QKeySequence("K"):
+            key.activated.disconnect(window.open_kss)
+            key.activated.connect(legacy_kss)
+    session_key = QShortcut(QKeySequence("S"), window)
+    session_key.setAutoRepeat(False)
+    session_key.activated.connect(
+        lambda: action("stop" if getattr(worker, "recording", False) else "start")
+    )
+    acknowledge_key = QShortcut(QKeySequence("Space"), window)
+    acknowledge_key.activated.connect(lambda: action("acknowledge"))
 
 
 def main() -> int:
@@ -267,41 +696,37 @@ def main() -> int:
     args.db = args.db.expanduser().resolve()
 
     app = QApplication(sys.argv)
-    params, status = load_params(args.params.expanduser())
+    params_path = args.params.expanduser()
+    params, status = load_params(params_path)
     window = BlinkWindow(
         params["states"] if params else [], status, alerts=params["alerts"] if params else None
     )
     window.show()
     QMessageBox.information(window, "Blink", DISCLAIMER)  # the start-up disclaimer (SAFETY)
     if params is None:
-        return app.exec()  # UNCALIBRATED: show why, detect nothing
+        connect_legacy_keys(window, None)
+        show_status(
+            window,
+            "no_params",
+            f"{status} · {params_path} · "
+            "run r/blinkstats/inst/scripts/make_params_v0.R or make demo",
+        )
+        return app.exec()
 
     if args.replay:
         from python_app.replay import ReplayWorker
 
         window.setWindowTitle("Blink Live — REPLAY")
-        window.video.setText("REPLAY · camera off")
-        window.status = f"REPLAY · {args.replay} · {status}"
-        window.statusBar().showMessage(window.status)
+        if hasattr(window, "video"):
+            window.video.setText("REPLAY · camera off")
         pipeline = Pipeline(params, args.replay, datetime.now(UTC), record=False)
         pipeline.sound_on = False
-        replay = ReplayWorker(args.db, args.replay, pipeline)
-        replay.result.connect(window.show_result)
-        replay.notice.connect(window.show_notice)
-        app.aboutToQuit.connect(replay.requestInterruption)
-        app.aboutToQuit.connect(replay.wait)
-        replay.start()
-        return app.exec()
+        return run_window(app, window, ReplayWorker(args.db, args.replay, pipeline))
 
-    from python_app.vision import Vision
-
-    started = datetime.now(UTC)
-    session_id = f"S{started:%Y%m%d%H%M%S}"
-    pipeline = Pipeline(params, session_id, started)
     worker = Worker(
         make_camera=lambda: Camera.open(args.camera_device),
         make_vision=lambda: Vision.create(yolo_every_n=params["timing"]["yolo_every_n_frames"]),
-        pipeline=pipeline,
+        pipeline=Pipeline(params, "", datetime.now(UTC), record=False),
         db_path=args.db,
         session={
             "session_type": args.session_type,
@@ -310,29 +735,12 @@ def main() -> int:
             "camera_angle": args.camera_angle,
             "params_version": params["params_version"],
         },
+        camera_device=args.camera_device,
     )
-    worker.result.connect(window.show_result)  # signal -> slot, delivered on the window's thread
-    worker.setup_done.connect(window.show_setup_done)
-    worker.notice.connect(window.show_notice)
-    window.action.connect(worker.on_action)
+    connect_study_keys(window, worker)
     if args.session_type == "challenge":
         window.setWindowTitle("Blink Live — Challenge")
-        window.shortcuts.setText("1–6  Label the try in state order\nM  Toggle sound")
-        window.show_notice("Challenge mode · act out a behaviour and label the finished try")
-    if args.session_type == "study":
-        window.scheduled_kss = True
-        worker.kss_due.connect(window.show_kss_slot)
-
-        def save_kss(score: int) -> None:
-            if window.kss_due_ms is not None:
-                pipeline.queue("kss", study.kss_row(session_id, window.kss_due_ms, score))
-                window.kss_due_ms = None
-
-        window.kss_rated.connect(save_kss)
-    app.aboutToQuit.connect(worker.requestInterruption)
-    app.aboutToQuit.connect(worker.wait)  # let the worker save its last rows
-    worker.start()
-    return app.exec()
+    return run_window(app, window, worker)
 
 
 if __name__ == "__main__":

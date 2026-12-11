@@ -331,6 +331,10 @@ class StepResult:
     fps: float = 0.0  # set by the worker
     prompt: Prompt | None = None
     measurements: tuple[float | None, ...] = (None, None, None)
+    alert_state: str | None = None
+    alert_ms: int | None = None
+    sound_on: bool = True
+    face_points: tuple[tuple[float, float], ...] | None = None
 
 
 class Pipeline:
@@ -373,9 +377,17 @@ class Pipeline:
             self.last_obs_ms = f.t_ms
             if self.record:
                 self._queue_observation(f)
-        if f.visibility == 0:
-            return replace(out, state="Unknown", probs=None)  # events and sound still pass
-        return replace(out, measurements=(f.ear_avg, f.yaw_deg, f.pitch_deg))
+        alert_ms = f.t_ms - self.open[out.alert_state]["start_t_ms"] if out.alert_state else None
+        visible = f.visibility != 0
+        return replace(
+            out,
+            t_ms=f.t_ms,
+            state=out.state if visible else "Unknown",
+            probs=out.probs if visible else None,
+            measurements=(f.ear_avg, f.yaw_deg, f.pitch_deg) if visible else (None, None, None),
+            alert_ms=alert_ms,
+            sound_on=self.sound_on,
+        )
 
     def _model_step(self, f) -> StepResult:
         feats, probs = self.window.compute(), None
@@ -395,9 +407,13 @@ class Pipeline:
                 sound = self._follow(s, f, feats, probs) or sound
             if change == "closed":
                 self._close(s, f.t_ms)
-        levels = [live["level"] for live in self.live.values()]
-        level = max(levels, key=LEVELS.index, default="OFF")
-        return StepResult(f.t_ms, state, probs, level, sound, opened)
+        alert_state = max(
+            (s for s in PRIORITY if s in self.live and self.live[s]["level"] != "OFF"),
+            key=lambda s: LEVELS.index(self.live[s]["level"]),
+            default=None,
+        )
+        level = self.live[alert_state]["level"] if alert_state else "OFF"
+        return StepResult(f.t_ms, state, probs, level, sound, opened, alert_state=alert_state)
 
     def _open(self, state: str, start_ms: int) -> None:
         self.n_events += 1
@@ -430,11 +446,17 @@ class Pipeline:
         if feats is not None:  # for the brief's Head_Pose column
             live["yaw_z"] = max(live["yaw_z"], feats["yaw_z"])
             live["pitch_z"] = min(live["pitch_z"], feats["pitch_z"])
+        before = live["level"]
         live["level"] = self.policy.level(
             state, e["start_t_ms"], f.t_ms, bool(e["alert_acknowledged"])
         )
         e["alert_level"] = max(e["alert_level"], live["level"], key=LEVELS.index)  # highest
-        if live["level"] == "CRITICAL" and self.sound_on and not e["sound_played"]:
+        if (
+            before != "CRITICAL"
+            and live["level"] == "CRITICAL"
+            and self.sound_on
+            and not e["sound_played"]
+        ):
             e["sound_played"] = 1
             return True
         return False
@@ -468,10 +490,16 @@ class Pipeline:
             )
         )
 
-    def acknowledge(self) -> None:
+    def acknowledge(self) -> bool:
         """The operator pressed Acknowledge: open warnings stop escalating."""
-        for e in self.open.values():
-            e["alert_acknowledged"] = 1
+        pending = [
+            event
+            for state, event in self.open.items()
+            if self.live[state]["level"] != "OFF" and not event["alert_acknowledged"]
+        ]
+        for event in pending:
+            event["alert_acknowledged"] = 1
+        return bool(pending)
 
     def stop(self, t_ms: int) -> None:
         """The session ended: open events are closed and marked incomplete."""
