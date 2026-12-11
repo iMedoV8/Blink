@@ -204,3 +204,26 @@ def test_monitoring_face_points_are_drawn_on_the_picture_not_stored():
     image = w.video.grab().toImage()
     assert image.width() > 0
     w.close()
+
+
+def test_monitoring_ready_screen_camera_picker_lists_cameras_and_emits_selection():
+    w = window()
+    w.show_status("ready", "Ready")
+    picked = []
+    w.camera_selected.connect(picked.append)
+    w.show_checks(
+        {
+            "camera": {"ok": True, "device": "FaceTime HD Camera"},
+            "camera_id": "1",
+            "cameras": [
+                {"device": "0", "label": "iPhone Camera"},
+                {"device": "1", "label": "FaceTime HD Camera (built-in)"},
+            ],
+        }
+    )
+    assert not w.ready.camera_picker.isHidden()
+    assert w.ready.camera_picker.count() == 2
+    assert w.ready.camera_picker.currentData() == "1"
+    w.ready._emit_camera(0)
+    assert picked == ["0"]
+    w.close()

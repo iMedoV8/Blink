@@ -29,8 +29,9 @@ docs:
 security:
 	gitleaks git --no-banner --redact .
 
+CAMERA ?= auto
 perf:
-	$(PY) -m python_app.bench --seconds 30
+	$(PY) -m python_app.bench --seconds 30 --camera-device "$(CAMERA)"
 
 DB ?= data/blink.sqlite
 OUT ?= data/brief_export.csv

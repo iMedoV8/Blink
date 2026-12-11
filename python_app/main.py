@@ -18,7 +18,7 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from python_app import study
-from python_app.camera import Camera, FpsCounter
+from python_app.camera import Camera, FpsCounter, list_cameras
 from python_app.detector import Pipeline, Prompt, StepResult, load_params
 from python_app.storage.db import (
     DEFAULT_DB,
@@ -76,14 +76,21 @@ class Worker(QThread):
         *,
         camera_device="0",
         run_calibration=study.run_calibration,
+        open_camera=None,
+        list_cameras_fn=None,
     ):
         super().__init__()
         self.make_camera = make_camera
+        self.open_camera = open_camera
+        self.list_cameras_fn = list_cameras_fn
         self.make_vision = make_vision
         self.pipeline = pipeline
         self.db_path = db_path
         self.session = session
         self.camera_device = camera_device
+        self.active_camera_label = ""
+        self.available_cameras: list[dict[str, str]] = []
+        self._camera = None
         self.run_calibration = run_calibration
         self.actions: SimpleQueue[str | tuple] = SimpleQueue()
         self.handoff = FrameHandoff()
@@ -125,6 +132,11 @@ class Worker(QThread):
         """Record that the UI dispatched the CRITICAL alert sound."""
         self.actions.put(("sound_played", tuple(event_ids)))
 
+    @Slot(str)
+    def on_camera_selected(self, device: str) -> None:
+        """Switch to a chosen camera on the worker thread."""
+        self.actions.put(("camera", device))
+
     def submit_kss(self, due_ms: int, score: int) -> None:
         """Queue a dialog rating for validation against the active session and due time."""
         if self.kss_allowed:
@@ -133,18 +145,23 @@ class Worker(QThread):
             self.on_action("kss")
 
     def _emit_checks(self) -> None:
-        self.checks.emit(
-            {
-                "camera": {"ok": self.camera_ok, "device": self.camera_device},
-                "params": {
-                    "version": self.pipeline.p["params_version"],
-                    "calibrated": self.pipeline.p["calibrated"],
-                },
-                "vision": self.vision_ok,
-                "database": {"path": str(self.db_path), "writable": self.database_writable},
-                "session_type": self.session["session_type"],
-            }
-        )
+        payload = {
+            "camera": {
+                "ok": self.camera_ok,
+                "device": self.active_camera_label or self.camera_device,
+            },
+            "params": {
+                "version": self.pipeline.p["params_version"],
+                "calibrated": self.pipeline.p["calibrated"],
+            },
+            "vision": self.vision_ok,
+            "database": {"path": str(self.db_path), "writable": self.database_writable},
+            "session_type": self.session["session_type"],
+        }
+        if self.available_cameras:
+            payload["cameras"] = list(self.available_cameras)
+            payload["camera_id"] = self.camera_device
+        self.checks.emit(payload)
 
     def _emit_mode(self) -> None:
         if self.recording:
@@ -250,8 +267,12 @@ class Worker(QThread):
             if isinstance(action, tuple):
                 if action[0] == "sound_played":
                     self.pipeline.mark_sound_played(action[1])
+                elif action[0] == "camera":
+                    self._switch_camera(action[1])
                 else:
                     self._save_kss(*action)
+            elif action == "switch_camera":
+                self._switch_camera(self._next_camera_device())
             elif action == "start":
                 if self.recording:
                     self.key_feedback.emit("S: a session is already recording")
@@ -459,9 +480,69 @@ class Worker(QThread):
                 return prompt
         return self.setup_confirmation
 
+    def _refresh_cameras(self) -> None:
+        if self.list_cameras_fn is None:
+            return
+        try:
+            found = self.list_cameras_fn()
+        except Exception:
+            found = []
+        self.available_cameras = [
+            {
+                "device": str(c.index),
+                "label": f"{c.name} (built-in)" if c.builtin else c.name,
+                "name": c.name,
+            }
+            for c in found
+        ]
+
+    def _next_camera_device(self) -> str:
+        self._refresh_cameras()
+        devices = [c["device"] for c in self.available_cameras]
+        if len(devices) >= 2:
+            if self.camera_device in devices:
+                return devices[(devices.index(self.camera_device) + 1) % len(devices)]
+            return devices[0]
+        return "1" if self.camera_device == "0" else "0"
+
+    def _switch_camera(self, target: str) -> None:
+        opener = self.open_camera
+        if opener is None:
+            self.key_feedback.emit("V: camera switching is unavailable")
+            return
+        if target == self.camera_device and self.camera_ok:
+            return
+        previous_device = self.camera_device
+        previous_label = self.active_camera_label
+        if self._camera is not None:
+            self._camera.close()
+            self._camera = None
+        try:
+            new_camera = opener(target)
+        except Exception:
+            self.key_feedback.emit(f"Camera {target} is unavailable")
+            try:
+                self._camera = opener(previous_device)
+                self.camera_ok = True
+                self.camera_device = previous_device
+                self.active_camera_label = previous_label
+            except Exception:
+                self.camera_ok = False
+                self.status.emit("camera_lost", f"Camera unavailable · {target}")
+            self._emit_checks()
+            return
+        self._camera = new_camera
+        self.camera_ok = True
+        self.camera_device = getattr(new_camera, "device_id", "") or target
+        self.active_camera_label = getattr(new_camera, "device_name", "") or target
+        self._refresh_cameras()
+        self._emit_checks()
+        self._emit_mode()
+        self.key_feedback.emit(f"Camera: {self.active_camera_label}")
+
     def run(self) -> None:  # this method runs on the worker thread
         self.status.emit("starting", "Starting Blink Live")
-        camera = conn = None
+        conn = None
         try:
             try:
                 init_db(self.db_path)
@@ -469,6 +550,7 @@ class Worker(QThread):
             except (OSError, sqlite3.Error) as error:
                 self.notice.emit(f"Database unavailable · {self.db_path} · {error}")
             self.database_writable = conn is not None
+            self._refresh_cameras()
             try:
                 vision = self.make_vision()
             except Exception as error:
@@ -477,14 +559,18 @@ class Worker(QThread):
                 return
             self.vision_ok = True
             try:
-                camera = self.make_camera()
+                self._camera = self.make_camera()
             except Exception as error:
                 self._emit_checks()
                 self.status.emit(
                     "camera_lost", f"Camera unavailable · {self.camera_device} · {error}"
                 )
                 return
-            self._capture(camera, vision, conn)
+            if getattr(self._camera, "device_name", ""):
+                self.active_camera_label = self._camera.device_name
+            if getattr(self._camera, "device_id", "") and self.camera_device == "auto":
+                self.camera_device = self._camera.device_id
+            self._capture(vision, conn)
             if self.recording:
                 self._stop_recording(conn)
             self.status.emit("stopped", "Blink Live stopped")
@@ -496,14 +582,16 @@ class Worker(QThread):
                 self.calibration.shutdown(wait=False, cancel_futures=True)
                 if conn is not None:
                     conn.close()
-                if camera is not None:
-                    camera.close()
+                if self._camera is not None:
+                    self._camera.close()
+                    self._camera = None
 
-    def _capture(self, camera, vision, conn) -> None:
+    def _capture(self, vision, conn) -> None:
         fps, capture_ms = FpsCounter(), 0
         first_read = True
         while not self.isInterruptionRequested():
-            frame = camera.read()
+            camera = self._camera
+            frame = camera.read() if camera is not None else None
             camera_ok = frame is not None
             if first_read or camera_ok != self.camera_ok:
                 self.camera_ok = camera_ok
@@ -511,11 +599,14 @@ class Worker(QThread):
                 if camera_ok:
                     self._emit_mode()
                 else:
-                    self.status.emit("camera_lost", f"Camera lost · {self.camera_device}")
+                    self.status.emit(
+                        "camera_lost",
+                        f"Camera lost · {self.active_camera_label or self.camera_device}",
+                    )
             first_read = False
             if camera_ok:
                 capture_ms = frame.t_ms
-            elif hasattr(camera, "elapsed_ms"):
+            elif camera is not None and hasattr(camera, "elapsed_ms"):
                 capture_ms = camera.elapsed_ms()
 
             if self.calibration_future is not None and self.calibration_session_id is None:
@@ -664,6 +755,8 @@ def connect_study_keys(window, worker) -> None:
     if hasattr(window, "sound_dispatched") and hasattr(worker, "on_sound_played"):
         worker.pipeline.defer_sound_record = True
         window.sound_dispatched.connect(worker.on_sound_played)
+    if hasattr(window, "camera_selected") and hasattr(worker, "on_camera_selected"):
+        window.camera_selected.connect(worker.on_camera_selected)
     if hasattr(window, "show_setup_done"):
         worker.setup_done.connect(window.show_setup_done)
     if hasattr(window, "show_kss_slot"):
@@ -718,7 +811,10 @@ def main() -> int:
     parser.add_argument("--lighting")  # bright / dim
     parser.add_argument("--camera", dest="camera_angle")  # center / side
     parser.add_argument(
-        "--camera-device", default="0", metavar="NAME_OR_INDEX", help="camera name or capture index"
+        "--camera-device",
+        default="auto",
+        metavar="NAME_OR_INDEX",
+        help="camera name, capture index, or 'auto' (prefers built-in laptop camera)",
     )
     parser.add_argument("--params", type=Path, default=PARAMS_FILE)
     parser.add_argument("--db", type=Path, default=DEFAULT_DB)
@@ -769,6 +865,8 @@ def main() -> int:
             "params_version": params["params_version"],
         },
         camera_device=args.camera_device,
+        open_camera=Camera.open,
+        list_cameras_fn=list_cameras,
     )
     connect_study_keys(window, worker)
     if args.session_type == "challenge":

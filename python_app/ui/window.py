@@ -67,6 +67,7 @@ class BlinkWindow(QMainWindow):
     kss_rated = Signal(int)
     frame_consumed = Signal()
     sound_dispatched = Signal(object)
+    camera_selected = Signal(str)
 
     def __init__(self, states: list[str], status: str, *, alerts: dict | None = None):
         super().__init__()
@@ -116,6 +117,7 @@ class BlinkWindow(QMainWindow):
         self.shortcuts = KeysPanel()
         self.ready = ReadyPanel()
         self.ready.action.connect(self._button_action)
+        self.ready.camera_selected.connect(self.camera_selected)
         self.uncalibrated = UncalibratedPanel(status)
         for part in (
             self.state_block,
@@ -177,6 +179,7 @@ class BlinkWindow(QMainWindow):
         extra = (
             ("S", self._start_stop),
             ("Space", lambda: self._key_action("acknowledge")),
+            ("V", lambda: self._key_action("switch_camera")),
             ("?", self.help.toggle),
             ("Shift+/", self.help.toggle),
             ("Esc", self.help.close_overlay),
@@ -427,6 +430,8 @@ class BlinkWindow(QMainWindow):
         cam = checks.get("camera")
         if isinstance(cam, dict):
             rows["Camera"].set(cam.get("ok"), cam.get("text") or str(cam.get("device") or "camera"))
+        if isinstance(checks.get("cameras"), list):
+            self.ready.set_cameras(checks["cameras"], checks.get("camera_id"))
         params = checks.get("params")
         if isinstance(params, dict):
             version = params.get("version")

@@ -366,3 +366,65 @@ def test_experiment_worker_stopping_during_rest_persists_completed_trial(tmp_pat
     with closing(connect(worker.db_path)) as conn:
         rows = conn.execute("SELECT instructed, start_t_ms, end_t_ms FROM trials").fetchall()
     assert rows == [("Drinking", 0, 100)]
+
+
+def test_monitoring_worker_switches_camera_on_v_and_picker_selection(tmp_path, monkeypatch):
+    from python_app.camera import CameraInfo
+
+    cameras = [
+        CameraInfo(index=0, name="iPhone Camera", builtin=False),
+        CameraInfo(index=1, name="FaceTime HD Camera", builtin=True),
+    ]
+    closed, opened, done = [], [], [False]
+
+    class NamedCamera:
+        def __init__(self, device_id, device_name, times):
+            self.device_id = device_id
+            self.device_name = device_name
+            self.frames = [Frame(image=None, t_ms=t) for t in times]
+            self.last_ms = 0
+
+        def read(self):
+            if not self.frames:
+                done[0] = True
+                return None
+            frame = self.frames.pop(0)
+            self.last_ms = frame.t_ms
+            return frame
+
+        def elapsed_ms(self):
+            return self.last_ms
+
+        def close(self):
+            closed.append(self.device_id)
+
+    def open_cam(device):
+        opened.append(device)
+        name = "FaceTime HD Camera" if device in ("1", "auto") else "iPhone Camera"
+        dev_id = "1" if device in ("1", "auto") else "0"
+        return NamedCamera(dev_id, name, (0, 100, 200))
+
+    worker = make_worker(tmp_path, monkeypatch, (0,), camera_device="auto")
+    worker.isInterruptionRequested = lambda: done[0]
+    worker.make_camera = lambda: open_cam("auto")
+    worker.open_camera = open_cam
+    worker.list_cameras_fn = lambda: cameras
+    checks, feedback = [], []
+    worker.checks.connect(checks.append)
+    worker.key_feedback.connect(feedback.append)
+    results = collect(worker)
+
+    def step_actions(_result):
+        if len(results) == 1:
+            worker.on_action("switch_camera")
+        elif len(results) == 2:
+            worker.on_camera_selected("1")
+
+    worker.result.connect(step_actions)
+    worker.run()
+    assert opened == ["auto", "0", "1"]
+    assert "1" in closed and "0" in closed
+    assert "Camera: iPhone Camera" in feedback
+    assert "Camera: FaceTime HD Camera" in feedback
+    assert checks[-1]["camera"]["device"] == "FaceTime HD Camera"
+    assert len(checks[-1]["cameras"]) == 2

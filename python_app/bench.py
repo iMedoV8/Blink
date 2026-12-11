@@ -40,11 +40,15 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--seconds", type=float, default=30)
     parser.add_argument("--params", type=Path)
+    parser.add_argument(
+        "--camera-device",
+        default="auto",
+        metavar="NAME_OR_INDEX",
+        help="camera name, capture index, or 'auto' (prefers built-in laptop camera)",
+    )
     args = parser.parse_args()
     if not math.isfinite(args.seconds) or args.seconds <= 0:
         parser.error("--seconds must be finite and positive")
-
-    import cv2
 
     from python_app.camera import Camera
     from python_app.detector import Pipeline, load_params
@@ -58,7 +62,7 @@ def main() -> None:
     timing = params["timing"]
     vision = Vision.create(yolo_every_n=timing["yolo_every_n_frames"])
     pipeline = Pipeline(params, session_id="BENCH", started_utc=datetime.now(UTC))
-    camera = Camera(cv2.VideoCapture(0))
+    camera = Camera.open(args.camera_device)
     try:
         times = run(camera, lambda frame: pipeline.step(vision.process(frame)), args.seconds)
     finally:
@@ -69,6 +73,7 @@ def main() -> None:
     summary = summarise(times, args.seconds)
     bound = alert_bound_ms(timing, summary["p95_ms"])
     print(
+        f"camera={camera.device_name or args.camera_device} "
         f"fps={summary['fps']:.1f} p50_ms={summary['p50_ms']:.1f} "
         f"p95_ms={summary['p95_ms']:.1f} alert_bound_ms={bound:.1f}"
     )

@@ -21,6 +21,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
 from PySide6.QtWidgets import (
+    QComboBox,
     QDialog,
     QGraphicsOpacityEffect,
     QGridLayout,
@@ -879,7 +880,10 @@ HELP_SECTIONS = (
         (("Space", "Acknowledge the warning"), ("M", "Sound on or off")),
     ),
     ("Challenge", (("1–6", "Label the try, in state order"),)),
-    ("Window", (("?", "Show or hide this list"), ("Esc", "Close this list"))),
+    (
+        "Window",
+        (("V", "Switch camera"), ("?", "Show or hide this list"), ("Esc", "Close this list")),
+    ),
 )
 
 
@@ -1114,6 +1118,7 @@ class ReadyPanel(Panel):
     """Before a session (D-027): camera on, nothing saved; S starts, C runs the set-up."""
 
     action = Signal(str)
+    camera_selected = Signal(str)
 
     def __init__(self):
         super().__init__()
@@ -1122,6 +1127,11 @@ class ReadyPanel(Panel):
         self.badge = Badge("UNCALIBRATED")
         self.params = _label(color=t.INK_2)
         self.checks = {name: CheckRow(name) for name in ("Camera", "Params", "Vision", "Database")}
+        self.camera_picker = QComboBox()
+        self.camera_picker.setObjectName("cameraPicker")
+        self.camera_picker.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.camera_picker.activated.connect(self._emit_camera)
+        self.camera_picker.hide()
         self.start = KeyButton("Start session", "S", primary=True)
         self.setup = KeyButton("Personal set-up", "C", primary=False)
         for button, name in ((self.start, "start"), (self.setup, "setup")):
@@ -1143,8 +1153,31 @@ class ReadyPanel(Panel):
         for row in self.checks.values():
             self.check_box.addWidget(row)
         self.box.addLayout(self.check_box)
+        self.box.addWidget(self.camera_picker)
         self.box.addLayout(buttons)
         self.apply_scale(1.0)
+
+    def _emit_camera(self, index: int) -> None:
+        device = self.camera_picker.itemData(index)
+        if isinstance(device, str) and device:
+            self.camera_selected.emit(device)
+
+    def set_cameras(self, cameras: list[dict], active: str | None = None) -> None:
+        if len(cameras) < 2:
+            self.camera_picker.hide()
+            return
+        self.camera_picker.blockSignals(True)
+        self.camera_picker.clear()
+        selected = 0
+        for idx, cam in enumerate(cameras):
+            device = str(cam.get("device", idx))
+            label = str(cam.get("label") or cam.get("name") or device)
+            self.camera_picker.addItem(f"Camera: {label} (V)", device)
+            if active is not None and device == str(active):
+                selected = idx
+        self.camera_picker.setCurrentIndex(selected)
+        self.camera_picker.blockSignals(False)
+        self.camera_picker.show()
 
     def apply_scale(self, s: float) -> None:
         pad = round(24 * s)
@@ -1154,6 +1187,7 @@ class ReadyPanel(Panel):
         self.title.setFont(t.font(56 * s, bold=True))
         self.text.setFont(t.font(15 * s))
         self.params.setFont(t.font(13 * s))
+        self.camera_picker.setFont(t.font(14 * s))
         self.badge.apply_scale(s)
         for row in self.checks.values():
             row.apply_scale(s)
