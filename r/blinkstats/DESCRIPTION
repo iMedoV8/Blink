@@ -8,5 +8,6 @@ License: MIT
 Encoding: UTF-8
 Depends: R (>= 4.4)
 Imports: stats
-Suggests: DBI, RSQLite, ggplot2, scales, jsonlite, mclust, nlme, nnet, rmcorr, testthat (>= 3.0.0), yaml
+Suggests: bslib, DBI, ggplot2, jsonlite, knitr, mclust, nlme, nnet, pkgload,
+    rmcorr, RSQLite, scales, shiny, testthat (>= 3.0.0), withr, yaml
 Config/testthat/edition: 3

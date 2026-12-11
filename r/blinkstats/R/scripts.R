@@ -10,3 +10,15 @@ script_args <- function(defaults, args = commandArgs(trailingOnly = TRUE)) {
   }
   defaults
 }
+
+# Use local demo inputs for a simulated study when the default outside file is absent.
+outside_input <- function(explicit, default, db, demo_file, simulated) {
+  if (!is.null(explicit)) return(path.expand(explicit))
+  default <- path.expand(default)
+  if (file.exists(default) || !simulated) return(default)
+  candidates <- c(file.path(dirname(db), demo_file), file.path("data/demo", demo_file))
+  available <- candidates[file.exists(candidates)]
+  if (!length(available)) return(default)
+  cat("Using simulated outside rows from", available[1], "\n")
+  available[1]
+}

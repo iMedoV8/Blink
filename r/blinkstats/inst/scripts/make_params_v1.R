@@ -1,7 +1,7 @@
 # r/blinkstats/inst/scripts/make_params_v1.R
 # After the study: Rscript r/blinkstats/inst/scripts/make_params_v1.R
 pkgload::load_all("r/blinkstats", quiet = TRUE)
-args <- script_args(list(db = "data/blink.sqlite", outside = "~/blink-outside/dmd_rows.csv",
+args <- script_args(list(db = "data/blink.sqlite", outside = NULL,
                          `outside-source` = "DMD", `out-dir` = "data",
                          `params-out` = "models/params_v1.json"))
 settings <- yaml::read_yaml("r/blinkstats/inst/config/settings.yml")
@@ -16,7 +16,10 @@ code_of <- function(session) study$participant_code[match(session, study$session
 obs$participant_code <- code_of(obs$session_id)
 trials$participant_code <- code_of(trials$session_id)
 outside_source <- args$`outside-source`
-outside <- read_outside(args$outside, outside_source)
+source_file <- if (outside_source == "UTA") "uta" else "dmd"
+outside_path <- outside_input(args$outside, paste0("~/blink-outside/", source_file, "_rows.csv"),
+                              args$db, paste0(source_file, ".csv"), simulated)
+outside <- read_outside(outside_path, outside_source)
 cat(outside_source, "outside label counts (before filtering):\n")
 print(attr(outside, "label_counts"))
 if (outside_source == "UTA") {
@@ -81,14 +84,22 @@ windows <- rbind(make_windows(people, v, personal = TRUE), outside_train)
 lopo <- readRDS(file.path(args$`out-dir`, "lopo_personal.rds"))$lopo
 best <- choose_events(lopo, trials, BLINK_STATES, grid)
 model <- train_model(windows, BLINK_STATES, FEATURE_NAMES)
+test_trials <- trials[trials$excluded == 0 & is.na(trials$note), ]
+pred <- trial_predictions(lopo, test_trials, BLINK_STATES, settings$timing$step_ms)
+pred$participant_code <- code_of(pred$session_id)
+confidence <- trial_confidence(pred, BLINK_STATES)
+simulated_training <- simulated || any(outside$simulated %in% TRUE)
+calibrated <- calibration_passes(confidence$reliability, confidence$brier,
+                                 confidence$no_skill, simulated_training)
 n_study <- length(unique(windows$participant_code[windows$participant_code %in% people]))
 n_outside <- length(unique(outside_train$participant_code))
 params <- c(list(
-  params_version = if (simulated) "v1-simulated" else "v1",
+  params_version = if (simulated_training) "v1-simulated" else "v1",
   created_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
   trained_on = if (simulated) "simulated data" else
-    sprintf("study sessions, %d participants, plus %s", n_study, outside_source),
-  calibrated = !simulated, states = BLINK_STATES, population = v$pop,
+    sprintf("study sessions, %d participants, plus %s%s", n_study,
+            if (simulated_training) "simulated " else "", outside_source),
+  calibrated = calibrated, states = BLINK_STATES, population = v$pop,
   features = list(names = FEATURE_NAMES, center = unname(model$center),
                   scale = unname(model$scale), fill = v$fill),
   model = model_numbers(model), events = best),

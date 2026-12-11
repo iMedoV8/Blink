@@ -2,11 +2,13 @@
 # After params_v1: Rscript r/blinkstats/inst/scripts/make_results.R
 pkgload::load_all("r/blinkstats", quiet = TRUE)
 args <- script_args(list(db = "data/blink.sqlite", params = "models/params_v1.json",
-                         uta = "~/blink-outside/uta_rows.csv", `out-dir` = "data"))
+                         uta = NULL, `out-dir` = "data"))
 params <- jsonlite::fromJSON(args$params)
 pop <- params$population
 d <- load_blink(args$db)
 study <- d$sessions[d$sessions$session_type == "study", ]
+simulated_study <- any(study$params_version %in% "simulated")
+simulated <- simulated_study || identical(params$params_version, "v1-simulated")
 obs <- d$observations[d$observations$session_id %in% study$session_id, ]
 all_trials <- d$trials[d$trials$session_id %in% study$session_id, ]
 all_trials$participant_code <- study$participant_code[match(all_trials$session_id, study$session_id)]
@@ -23,8 +25,7 @@ acc$by_state <- cbind(acc$by_state, accuracy_intervals_by_state(pred, BLINK_STAT
 acc_ci <- cluster_boot_ci(pred, function(x) mean(x$instructed == x$predicted))
 
 known <- pred[pred$predicted != "Unknown", ]
-rel <- reliability_table(apply(as.matrix(known[BLINK_STATES]), 1, max),
-                         known$predicted == known$instructed, known$participant_code)
+confidence <- trial_confidence(pred, BLINK_STATES)
 
 # H1 keeps the Normal blocks as exposure, with event settings from the relevant outer fold.
 scores <- lapply(runs, function(r) per_person_scores(r$lopo, all_trials, r$fold_events, BLINK_STATES))
@@ -43,8 +44,9 @@ if (all(scores$personal$false_per_normal_hour == scores$population$false_per_nor
 # Outside test (statistics.md section 11), using exactly the exported model and event settings.
 outside <- NULL
 outside_reason <- "not measured yet"
-if (file.exists(args$uta)) {
-  rows <- read_outside(args$uta, "UTA")
+uta <- outside_input(args$uta, "~/blink-outside/uta_rows.csv", args$db, "uta.csv", simulated_study)
+if (file.exists(uta)) {
+  rows <- read_outside(uta, "UTA")
   cat("UTA outside label counts (before filtering):\n")
   print(attr(rows, "label_counts"))
   split_path <- "models/outside_split.csv"
@@ -91,11 +93,9 @@ ratings <- eye_closure_before(obs, kss, as.list(thresholds), drive_start,
 ratings$participant_code <- study$participant_code[match(ratings$session_id, study$session_id)]
 h2 <- h2_fatigue(ratings)
 conditions <- condition_results(pred)
-simulated <- any(study$params_version %in% "simulated")
 n_people <- length(unique(pred$participant_code))
-saveRDS(list(accuracy = acc, accuracy_ci = acc_ci, reliability = rel,
-             brier = brier_score(known, known$instructed, BLINK_STATES),
-             brier_no_skill = brier_no_skill(known$instructed, BLINK_STATES),
+saveRDS(list(accuracy = acc, accuracy_ci = acc_ci, reliability = confidence$reliability,
+             brier = confidence$brier, brier_no_skill = confidence$no_skill,
              n_trials = nrow(pred), n_unknown = nrow(pred) - nrow(known), n_people = n_people,
              h1 = h1, h2 = h2, conditions = conditions, simulated = simulated,
              outside = outside, outside_reason = outside_reason),

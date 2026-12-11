@@ -7,6 +7,29 @@ test_that("STAT-MODELS: script arguments override only named defaults", {
   expect_error(script_args(defaults, c("--db", "study.sqlite")), "--key=value", fixed = TRUE)
 })
 
+test_that("SIMULATOR: outside defaults can use local demo inputs", {
+  dir <- tempfile("blink-outside-")
+  dir.create(dir)
+  withr::defer(unlink(dir, recursive = TRUE))
+  fallback <- file.path(dir, "dmd.csv")
+  missing <- file.path(dir, "external.csv")
+  db <- file.path(dir, "study.sqlite")
+  file.create(fallback)
+  expect_output(path <- outside_input(NULL, missing, db, "dmd.csv", simulated = TRUE),
+                "Using simulated outside rows")
+  expect_identical(path, fallback)
+  expect_identical(outside_input(missing, missing, db, "dmd.csv", simulated = TRUE), missing)
+  expect_identical(outside_input(NULL, missing, db, "dmd.csv", simulated = FALSE), missing)
+})
+
+test_that("CONFIDENCE: simulated outside training rows carry their provenance", {
+  path <- tempfile(fileext = ".csv")
+  withr::defer(unlink(path))
+  write_sim_outside(path, "DMD", c(Normal = "safe_drive"))
+  rows <- read_outside(path, "DMD")
+  expect_identical(rows$simulated, rep(TRUE, nrow(rows)))
+})
+
 test_that("STAT-MODELS, CALIBRATION, ACCURACY and CONFIDENCE: both study scripts run end to end", {
   skip_if_not(Sys.getenv("BLINK_SLOW_TESTS") == "1")
   root <- normalizePath("../../../..")
@@ -45,7 +68,7 @@ test_that("STAT-MODELS, CALIBRATION, ACCURACY and CONFIDENCE: both study scripts
   expect_false(params$calibrated)
   expect_identical(params$params_version, "v1-simulated")
   expect_identical(params$states, BLINK_STATES)
-  expect_identical(dim(params$model$coefficients), c(6L, 10L))
+  expect_identical(dim(params$model$coefficients), c(6L, 11L))
   expect_true(all(c("enter_prob", "exit_prob", "min_event_ms") %in% names(params$events)))
   for (version in c("personal", "population")) {
     folds <- readRDS(file.path(out_dir, sprintf("lopo_%s.rds", version)))
@@ -81,4 +104,33 @@ test_that("STAT-MODELS, CALIBRATION, ACCURACY and CONFIDENCE: both study scripts
                 results$accuracy$accuracy, results$n_trials, results$outside$auc,
                 results$outside$n_videos))
   }
+})
+
+test_that("SIMULATOR: default demo held-out accuracy includes realistic misses", {
+  skip_if_not(Sys.getenv("BLINK_SLOW_TESTS") == "1")
+  root <- normalizePath("../../../..")
+  withr::local_dir(root)
+  folder <- tempfile("blink-demo-")
+  withr::defer(unlink(folder, recursive = TRUE))
+  log <- tempfile(fileext = ".log")
+  withr::defer(unlink(log))
+  status <- system2("make", c("demo", paste0("DEMO_DIR=", shQuote(folder))), stdout = log, stderr = log)
+  expect_equal(status, 0L, info = paste(readLines(log), collapse = "\n"))
+  results <- readRDS(file.path(folder, "results.rds"))
+  expect_gt(results$accuracy$accuracy, .5)
+  expect_lt(results$accuracy$accuracy, .97)
+  d <- load_blink(file.path(folder, "study.sqlite"))
+  last_trial <- tapply(d$trials$end_t_ms, d$trials$session_id, max)
+  drive <- d$observations[d$observations$t_ms > last_trial[d$observations$session_id], ]
+  drive_yaw <- tapply(drive$yaw_deg, drive$session_id, mean, na.rm = TRUE)
+  setup_yaw <- setNames(d$calibrations$yaw_mu, d$calibrations$session_id)
+  expect_lt(max(abs(drive_yaw - setup_yaw[names(drive_yaw)])), 2)
+  actual <- d$events
+  truth <- d$trials[d$trials$instructed != "Normal", ]
+  overlap <- outer(actual$session_id, truth$session_id, "==") &
+    outer(actual$behavior, truth$instructed, "==") &
+    outer(actual$start_t_ms, truth$end_t_ms, "<") &
+    outer(actual$end_t_ms, truth$start_t_ms, ">")
+  expect_true(any(rowSums(overlap) == 0L)) # Some false events.
+  expect_true(any(colSums(overlap) == 0L)) # Some missed trials.
 })

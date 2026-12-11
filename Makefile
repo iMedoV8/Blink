@@ -34,8 +34,10 @@ perf:
 
 # Run on seeded, labelled simulation data only, in a separate ignored directory.
 DEMO_DIR ?= data/demo
-.PHONY: demo-data
+.PHONY: demo demo-data
+demo: demo-data
+
 demo-data:
-	$(RSCRIPT) r/blinkstats/inst/scripts/make_demo_data.R --dir="$(DEMO_DIR)"
+	$(RSCRIPT) r/blinkstats/inst/scripts/make_demo_data.R --dir="$(DEMO_DIR)" --reuse=true
 	$(RSCRIPT) r/blinkstats/inst/scripts/make_params_v1.R --db="$(DEMO_DIR)/study.sqlite" --outside="$(DEMO_DIR)/dmd.csv" --out-dir="$(DEMO_DIR)" --params-out="$(DEMO_DIR)/params_v1_simulated.json"
 	$(RSCRIPT) r/blinkstats/inst/scripts/make_results.R --db="$(DEMO_DIR)/study.sqlite" --params="$(DEMO_DIR)/params_v1_simulated.json" --uta="$(DEMO_DIR)/uta.csv" --out-dir="$(DEMO_DIR)"

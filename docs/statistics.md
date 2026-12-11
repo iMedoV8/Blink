@@ -12,21 +12,21 @@ Every statistic in Blink, what it is for, and how it is computed in R. This docu
 
 | Function | What it returns | Requirement |
 |---|---|---|
-| `load_blink(path)` | Every table as a data frame (exists) | ANALYSIS |
-| `simulate_session()`, `simulate_study()` | Fake sessions with known true states (exist) | SIMULATOR |
-| `fit_setup(obs)` | One person's eye-openness cut-off and head-pose mean and SD, plus quality | CALIBRATION |
-| `window_features(obs, setup, params)` | The ten features per window, exactly as Python computes them | STAT-MODELS |
-| `train_model(features, labels)` | The multinomial logistic model | STAT-MODELS |
+| `load_blink(path)` | The core SQLite tables as data frames | ANALYSIS |
+| `simulate_session()`, `simulate_study()` | Simulated sessions with known true states | SIMULATOR |
+| `fit_setup(setup_obs)` | One person's eye-openness cut-off and head-pose mean and SD, plus quality | CALIBRATION |
+| `window_features(obs, me, fill, timing)` | Eleven features per window, computed as in Python | STAT-MODELS |
+| `train_model(windows, states, feature_names)` | The multinomial logistic model | STAT-MODELS |
 | `export_params(...)` | Writes `models/params_vN.json` | STAT-MODELS |
-| `lopo_predict(data)` | Leave-one-person-out predictions for every trial | ACCURACY, EXPERIMENT |
-| `brief_analyses(data)` | Every analysis the brief asks for | ANALYSIS |
-| `accuracy_table(trials, preds)` | Confusion matrix, accuracy, precision, recall, F1, with intervals | ACCURACY |
-| `reliability(preds)` | Reliability chart data and Brier score | CONFIDENCE |
-| `h1_personal_vs_population(data)` | Per-person false alarms per Normal hour, Wilcoxon signed-rank test, recall check | CALIBRATION, EXPERIMENT |
-| `h2_fatigue(data)` | Eye closure vs sleepiness within person | FATIGUE-STUDY |
-| `ci_width_by_n(n_grid)` | How precise our accuracy will be with N people | SIMULATOR |
-| `challenge_score(tries, prior)` | Exact interval and Bayesian accuracy curve | CHALLENGE |
-| `outside_test(rows)` | The UTA-RLDD outside test (§11) | EXPERIMENT |
+| `lopo_refit(people, build, states, feature_names)`, `trial_predictions(...)` | Refits inside each held-out fold and produces one prediction per trial | ACCURACY, EXPERIMENT |
+| `rates_by_behaviour(...)`, `brief_time_summary(...)`, `episode_summary(...)`, `compare_lighting(...)` | Event rates, time shares, episode summaries and within-person lighting contrasts | ANALYSIS, CONDITIONS |
+| `accuracy_table(pred, states)`, `accuracy_intervals_by_state(...)` | Confusion matrix, accuracy, precision, recall, F1 and state-level precision and recall intervals | ACCURACY |
+| `reliability_table(...)`, `brier_score(...)`, `calibration_passes(...)` | Reliability chart data, Brier score and the check for calling confidence calibrated | CONFIDENCE |
+| `h1_per_person(personal, population)` | Per-person false alarms per Normal hour, Wilcoxon signed-rank test and recall check | CALIBRATION, EXPERIMENT |
+| `h2_fatigue(ratings)` | Eye closure vs sleepiness within person | FATIGUE-STUDY |
+| `ci_width_by_n(n_grid)` | Expected width of the accuracy interval at each sample size | SIMULATOR |
+| `challenge_score(...)` | Exact interval and Bayesian accuracy curve | CHALLENGE |
+| `outside_test(window_probs, events)` | The UTA-RLDD outside test (§11) | EXPERIMENT |
 
 ## 3. The personal set-up (CALIBRATION)
 
@@ -40,7 +40,7 @@ From the 30-second set-up (look forward, blink normally, close eyes):
 ## 4. The six-state model (STAT-MODELS)
 
 - **Training data:** one-second windows (every half second) from the acted trials, labelled with the trial's instructed behaviour, plus Normal windows from the Normal blocks and the rest periods between trials. Trials the operator flagged are excluded. **Plus the outside training data** ([D-019](decisions.md)): DMD's clean classes (safe driving → Normal, texting or phone call → Using Phone, drinking → Drinking, its drowsiness labels → Drowsy), from the RGB face-camera clips, measured by the same Python code at `timing.observation_hz` and cut into the same windows in R. Outside people did no set-up, so their features always use the population values. Only if DMD access is refused, the 40 UTA-RLDD training people take DMD's place (§11).
-- **Features:** the ten features in [design.md §5](design.md#5-detection-step-by-step), computed in R by `window_features()` with the **same formulas** as Python. Missing hand distances get a fill value (the 95th percentile of observed distances), which is exported so Python uses the same one.
+- **Features:** the eleven features in [design.md §5](design.md#5-detection-step-by-step), computed in R by `window_features()` with the **same formulas** as Python. Missing hand distances get a fill value (the 95th percentile of observed distances), which is exported so Python uses the same one. The eleventh feature, `blink_rate`, counts transitions from EAR at or above the personal eye-closed cut-off to EAR below it, in time order. Use the population cut-off when personal set-up is unavailable. Count across visible frames with non-missing EAR, then multiply the count by `60000 / timing.window_ms` for blinks per minute ([D-029](decisions.md)).
 - **Model:** a multinomial logistic regression, `nnet::multinom(state ~ ., data, decay = 0.01)`, with features standardised first (centre and scale exported). Normal is the reference class.
 - **Exported** to the params file: feature names, centre, scale, fill values, intercepts and coefficients.
 - **Check:** probabilities computed from the exported numbers equal `predict(model, type = "probs")` within 1e-9 (this proves Python's softmax will match).
@@ -76,13 +76,15 @@ On the leave-one-person-out probabilities, **one prediction per trial** (the mea
 - **Reliability chart:** group the predictions into 5 bins by their probability; plot the average probability against how often they were right, with an interval per bin that resamples people (cluster bootstrap). Points near the diagonal mean "80% means 80%".
 - **Brier score:** (probability − outcome)² summed over the six states and averaged over trials (Brier 1950; 0 is perfect, 2 is the worst); lower is better. Compared with a "no-skill" model that always predicts the overall share of each state.
 
+The exported `calibrated` flag is true only for a model trained on real data whose leave-one-person-out reliability check ran. Its Brier score must be strictly below the no-skill score, and the cluster-bootstrap interval in every bin with at least five trials must include that bin's mean predicted probability.
+
 ## 7. Hypotheses
 
 | | Question | Test |
 |---|---|---|
 | **H1** (main) | Do personal set-up values give **fewer false alarms** than population values, without missing more risky trials? | Leave-one-person-out run twice, once with each person's own set-up and once with population values (each arm refit in full inside every fold, §5). **One number per volunteer:** false alarms per Normal hour with personal values minus with population values. **Wilcoxon signed-rank test** (`wilcox.test(d)`, one-sided: the differences are below 0) — the exact p-value when no two differences tie, otherwise the normal approximation with continuity correction, and the paper says which — on those differences; the effect is the mean difference with a cluster-bootstrap interval. People whose difference is exactly 0 are dropped by the test, and their number is reported. **Secondary:** per-person recall on risky trials (personal minus population), mean difference with a cluster-bootstrap interval, to show that fewer false alarms do not come from missing more. ([D-020](decisions.md)) |
 | **H2** | Within each person, does **eye closure rise with sleepiness**? | For each sleepiness rating, eye closure = share of frames below the personal cut-off in the 5 minutes before it, counting only the drive (frames before the end of the last trial are left out, so the rating at the start of the drive has none and is dropped). **Repeated-measures correlation** (`rmcorr`) between eye closure and KSS, with its interval. Sleepiness and eye closure can both rise just because time passes, and `rmcorr` cannot tell the two apart; this is stated as a limit. *Exploratory:* one mixed model, eye closure ~ KSS + minute + (1 \| person), to see whether KSS still matters once time is in the model. |
-| Conditions (exploratory) | Is accuracy lower in dim light? | Accuracy per lighting level, with cluster-bootstrap intervals. Where eating and drinking fail is listed honestly. |
+| Conditions (exploratory) | How do dim and bright light compare? | Report held-out trial accuracy for each light with cluster-bootstrap intervals and list missed eating and drinking trials. Compare event rates separately within each person using the bright and dim trial blocks (§8, [D-028](decisions.md)). |
 
 Significance level 0.05; H1 is the main question, so no multiplicity correction is needed for it. H2 is reported with its interval whatever the p-value.
 
@@ -95,14 +97,14 @@ Significance level 0.05; H1 is the main question, so no multiplicity correction 
 | How often phone, eating, drinking happen | Episodes per **valid hour** (exposure = `valid_seconds`), with an exact Poisson interval (`poisson.test`) |
 | When risky behaviour happens | Heat map of risky time per minute of session |
 | Confidence per behaviour | Box plots of `peak_prob` per behaviour |
-| Comparing sessions | Poisson regression of event counts with `offset(log(valid hours))`, by lighting; quasi-Poisson if the counts vary more than Poisson allows; reported as rate ratios with intervals |
+| Comparing sessions | Compare dim and bright within each participant ([D-028](decisions.md)). Use valid time from the first trial start through the last trial end of each lighting block, including its two-minute Normal trial and the rests between trials. Assign each event once by its onset. Fit a Poisson model of counts with lighting and participant fixed effects and an offset of log valid hours. Use quasi-Poisson if Pearson dispersion exceeds one. Report the dim/bright rate ratio with a 95% interval, or a note when the data are too sparse. |
 | Accuracy, precision, recall, confusion matrix | §5 |
 
-**Events are counted from the `events` table only, never by counting rows of observations.**
+The summaries default to study sessions and exclude personal set-up using the saved observation markers. The session type can be selected explicitly for a demo. Counts come from `events`. For each risky behaviour with zero events and positive exposure, the rate is zero and has an exact Poisson interval.
 
 ## 9. Simulator and sample size (SIMULATOR)
 
-- `simulate_session()` makes sessions with known true states, eye openness, head angles, hands, objects and missing frames. Every function above is tested on it.
+- `simulate_session()` makes sessions with known true states, eye openness, head angles, hands, objects and missing frames. Overlapping cues, participant offsets, noisy measurements, object occlusions and face loss produce both missed and false events when an exported model and event rule are replayed. Trials and the simulator retain the true labels.
 - **How many volunteers?** We do not run a formal power analysis. Instead `ci_width_by_n()` simulates studies with 8, 10, 12 and 14 people and reports how wide the 95% interval of the accuracy would be. We aim for 10–12 people (what the team can recruit) and report the expected width here before the study. The table shows the average interval width at each study size.
 
 | People | Mean interval width | Half-width (percentage points) |
@@ -132,7 +134,7 @@ A planned check that the model works on people filmed by someone else, on real t
 
 ## 12. Limits we will state
 
-Acted behaviours are not real driving; volunteers are students; a small sample; one camera; eating and drinking are hard to see. DMD is filmed from a car camera, not a laptop webcam, so it may help or hurt the model on our volunteers. In H2, sleepiness and eye closure may both simply rise with time. With only about 10 people, the percentile cluster bootstrap covers a little less than 95% (our check measured 89.5% over 200 simulated studies of 10 people, and 90.5% for the outside-test AUC over 200 simulated sets of 20 people); we report the coverage measured by our own check, and treat the intervals as slightly too narrow. The model card in the paper says what Blink must **not** be used for: real driving, safety decisions, judging people.
+Acted behaviours are not real driving; volunteers are students; a small sample; one camera; eating and drinking are hard to see. DMD is filmed from a car camera, not a laptop webcam, so it may help or hurt the model on our volunteers. In H2, sleepiness and eye closure may both simply rise with time. The percentile cluster bootstrap can under-cover with few people. Coverage was below the nominal 95% in our seeded checks: 89.5% for trial accuracy with 10 people and 90.5% for outside-test AUC with 20 people, each over 200 simulated studies. Run `Rscript r/blinkstats/inst/scripts/coverage_check.R` to reproduce both percentages. The model card in the paper says what Blink must **not** be used for: real driving, safety decisions, judging people.
 
 ## References
 
