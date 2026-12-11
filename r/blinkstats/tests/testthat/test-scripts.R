@@ -30,6 +30,21 @@ test_that("CONFIDENCE: simulated outside training rows carry their provenance", 
   expect_identical(rows$simulated, rep(TRUE, nrow(rows)))
 })
 
+test_that("SIMULATOR: simulated outside training and test clips use separate RNG streams", {
+  dmd_path <- tempfile(fileext = ".csv")
+  uta_path <- tempfile(fileext = ".csv")
+  withr::defer(unlink(c(dmd_path, uta_path)))
+  write_sim_outside(dmd_path, "DMD", c(Normal = "safe_drive", Drowsy = "eyes_closed"))
+  write_sim_outside(uta_path, "UTA", c(Normal = "0", Drowsy = "10"))
+  dmd <- utils::read.csv(dmd_path)
+  uta <- utils::read.csv(uta_path)
+  for (v1 in split(dmd$ear_avg, dmd$video_id)) {
+    for (v2 in split(uta$ear_avg, uta$video_id)) {
+      expect_false(isTRUE(all.equal(v1, v2)))
+    }
+  }
+})
+
 test_that("STAT-MODELS, CALIBRATION, ACCURACY and CONFIDENCE: both study scripts run end to end", {
   skip_if_not(Sys.getenv("BLINK_SLOW_TESTS") == "1")
   root <- normalizePath("../../../..")

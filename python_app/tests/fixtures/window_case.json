@@ -18,5 +18,5 @@
   ],
   "expected": {"ear_z": -2, "closed_frac": 0.5, "yaw_z": 1, "pitch_z": -1, "mar_max": 0.4,
                "hand_mouth_min": 0.5, "hand_ear_min": 3, "phone_score": 0.7, "cup_score": 0.4,
-               "food_score": 0, "blink_rate": 120}
+               "food_score": 0, "blink_rate": 60}
 }

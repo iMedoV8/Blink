@@ -66,6 +66,7 @@ class BlinkWindow(QMainWindow):
     action = Signal(str)
     kss_rated = Signal(int)
     frame_consumed = Signal()
+    sound_dispatched = Signal(object)
 
     def __init__(self, states: list[str], status: str, *, alerts: dict | None = None):
         super().__init__()
@@ -86,6 +87,7 @@ class BlinkWindow(QMainWindow):
         self.kss_allowed = True
         self.kss_due_ms: int | None = None
         self.sound_on = True
+        self._sound_locked_by_operator = False
         self.recording_on = True  # until the worker says it is on the Ready screen
         self.mode = "monitor" if states else "no_params"
         self.participant: str | None = None
@@ -204,6 +206,7 @@ class BlinkWindow(QMainWindow):
 
     def _toggle_mute(self) -> None:
         self.sound_on = not self.sound_on
+        self._sound_locked_by_operator = True
         self.banner.set_sound(self.sound_on)
         self.action.emit("mute")
 
@@ -493,11 +496,18 @@ class BlinkWindow(QMainWindow):
             bar.set_value(p, s == r.state)
         self._show_banner(r)
         self._show_events(r)
-        if hasattr(r, "sound_on") and r.sound_on != self.sound_on:
+        if (
+            not self._sound_locked_by_operator
+            and hasattr(r, "sound_on")
+            and r.sound_on != self.sound_on
+        ):
             self.sound_on = r.sound_on
             self.banner.set_sound(self.sound_on)
         if r.play_sound and self.sound_on:
             self.beep.play()
+            event_ids = getattr(r, "sound_event_ids", ())
+            if event_ids:
+                self.sound_dispatched.emit(event_ids)
         if r.image is not None:
             self.video.set_frame(r.image, getattr(r, "face_points", None))
         self.status_strip.set_field("Camera", f"{r.fps:.0f} fps")

@@ -142,6 +142,7 @@ simulate_session <- function(duration_s = 600, participant = "SIM01", session_id
   }
   ear_l[miss] <- NA; ear_r[miss] <- NA; mar[miss] <- NA
   yaw[miss] <- NA; pitch[miss] <- NA
+  hand_mouth[miss] <- NA_real_; hand_ear[miss] <- NA_real_
 
   obs <- data.frame(
     session_id = session_id, t_ms = as.integer(round((seq_len(n) - 1) * dt * 1000)),

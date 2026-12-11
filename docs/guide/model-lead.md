@@ -11,7 +11,7 @@ You build **the statistical brain of Blink**: the model that decides Normal, Dro
 | Phase | Steps | Weeks | Done |
 |---|---|---|---|
 | 0 Set-up | 1–2 | 1 | [ ] |
-| 1 The first params file | 1 | 2 | [ ] |
+| 1 The first params file | 1 | 2 | [x] |
 | 2 A simulated database and fair accuracy | 1–2 | 3–4 | [x] |
 | 3 Set-up fit, trial orders, sample size | 1–3 | 5–6 | [x] |
 | 4 Freeze the analysis plan | 1 | 7 | [ ] |
@@ -375,7 +375,7 @@ with a missing key; features match the shared fixture.
 
 ✅ **Done when** `Rscript r/blinkstats/inst/scripts/make_params_v0.R` writes `models/params_v0.json` and the App lead's loader accepts it as "UNCALIBRATED: trained on simulated data (v0)". Commit the JSON file (it holds no personal data).
 
-- [ ] Step 1 merged; App lead informed
+- [x] Step 1 merged; App lead informed
 
 ---
 

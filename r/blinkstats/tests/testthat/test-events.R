@@ -54,3 +54,12 @@ test_that("ACCURACY: a matching event that runs into Normal time counts once", {
   expect_equal(scores[["f1"]], 2 / 3)  # One true positive and one false positive.
   expect_equal(scores[["false_per_normal_hour"]], 1 / (3000 / 3.6e6))
 })
+
+test_that("ACCURACY: a false alarm that starts in Normal and runs into a trial still counts", {
+  wp <- data.frame(session_id = "S1", t_end_ms = seq(0, 4500, by = 500),
+                   Drowsy = c(.1, .9, .9, .9, .9, .9, .9, .9, .1, .1))
+  trials <- data.frame(session_id = "S1", instructed = c("Normal", "Drowsy"),
+                       start_t_ms = c(0, 3000), end_t_ms = c(3000, 4500), excluded = 0)
+  scores <- event_scores(wp, trials, c("Normal", "Drowsy"), .6, .4, 1000)
+  expect_equal(scores[["false_per_normal_hour"]], 1 / (3000 / 3.6e6))
+})

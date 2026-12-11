@@ -64,7 +64,7 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-SAFETY-2 | SAFETY | A scripted pipeline session runs with socket creation and connections disabled. | `python_app/tests/test_detector.py` | exists |
 | TEST-STAT-MODELS-1 | STAT-MODELS | Probabilities from the exported numbers equal `predict(type = "probs")` within 1e-9 | `test-model.R` | exists |
 | TEST-STAT-MODELS-2 | STAT-MODELS | A missing, too large, broken or incomplete params file gives `UNCALIBRATED` | `python_app/tests/test_params.py` | exists |
-| TEST-STAT-MODELS-3 | STAT-MODELS | R and Python compute the same ten features on the same fixture | `test_window_features.py` and `test-model.R` | exists |
+| TEST-STAT-MODELS-3 | STAT-MODELS | R and Python compute the same eleven features on the same fixture | `test_window_features.py` and `test-model.R` | exists |
 | TEST-CONFIDENCE-1 | CONFIDENCE | Perfectly calibrated simulated scores give a reliability chart on the diagonal and the expected Brier score | `test-confidence.R` | exists |
 | TEST-FATIGUE-STUDY-1 | FATIGUE-STUDY | Sleepiness ratings outside 1–9 are refused; ratings are saved at the right minutes | `python_app/tests/test_study.py` | exists |
 | TEST-FATIGUE-STUDY-2 | FATIGUE-STUDY | `h2_fatigue()` finds a known within-person correlation in simulated data | `r/blinkstats/tests/testthat/test-study-results.R` | exists |
@@ -80,7 +80,7 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-BLACK-BOX-1 | BLACK-BOX | The 20-second window around an event is selected correctly | `r/blinkstats/tests/testthat/test-analysis.R` | exists |
 | TEST-BLACK-BOX-2 | BLACK-BOX | The session report renders for a simulated session (a manual check: `quarto render r/quarto/session_report.qmd`; not automated) | `r/quarto/session_report.qmd` | manual |
 | TEST-BLACK-BOX-3 | BLACK-BOX | An event id that no longer exists after Reload is ignored quietly | `r/shiny/tests/testthat/test-polish.R` | exists |
-| TEST-EVENT-LOG-3 | EVENT-LOG | Blink Lab's export has the brief's seven columns | `r/shiny/tests/testthat/test-polish.R` | exists |
+| TEST-EVENT-LOG-8 | EVENT-LOG | Blink Lab's export has the brief's seven columns | `r/shiny/tests/testthat/test-polish.R` | exists |
 | TEST-CHALLENGE-1 | CHALLENGE | The exact interval and the Beta curve (from the flat Beta(1, 1) prior) match hand-computed values | `r/blinkstats/tests/testthat/test-challenge.R` | exists |
 | TEST-SPEED-1 | SPEED-FPS | The benchmark's summary is right on a fake pipeline with known delays | `python_app/tests/test_bench.py` | exists |
 | TEST-SPEED-2 | SPEED-ALERT | The time from crossing the cut-off to the warning signal is measured | `python_app/tests/test_bench.py` | exists |

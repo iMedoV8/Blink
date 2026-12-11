@@ -129,7 +129,7 @@ Every `timing.step_ms` (half a second), over the last `timing.window_ms` (one se
 | `mar_max` | Largest mouth opening in the window |
 | `hand_mouth_min`, `hand_ear_min` | Closest hand–mouth / hand–ear distance; `features.fill` if no hand was seen |
 | `phone_score`, `cup_score`, `food_score` | Highest YOLO score for a phone / cup or bottle / food; 0 if YOLO looked and saw none |
-| `blink_rate` | Open-to-closed EAR transitions among visible frames with valid EAR, scaled to blinks per minute using the configured window duration ([D-029](decisions.md)) |
+| `blink_rate` | Completed open–closed–open EAR blinks among visible frames with valid EAR, scaled to blinks per minute using the configured window duration ([D-029](decisions.md)) |
 
 4. **Probabilities (softmax):** standardise each feature with `center` and `scale`; score each state = intercept + coefficients · features; probability = exp(score) ÷ sum of exp(scores).
 5. **Primary state:** the most probable state; on a near tie the screen uses the fixed priority Drowsy > Using Phone > Distracted > Drinking > Eating > Normal. All six probabilities are saved.

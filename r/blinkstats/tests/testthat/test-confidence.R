@@ -35,4 +35,5 @@ test_that("CONFIDENCE: calibration requires real training and valid held-out rel
   expect_false(calibration_passes(rel, .6, .6, simulated = FALSE))
   expect_false(calibration_passes(transform(rel, n = c(5, 5)), .3, .6, simulated = FALSE))
   expect_false(calibration_passes(transform(rel, upper = NA_real_), .3, .6, simulated = FALSE))
+  expect_false(calibration_passes(transform(rel, n = c(4, 4)), .3, .6, simulated = FALSE))
 })

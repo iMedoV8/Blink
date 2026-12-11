@@ -121,6 +121,6 @@ plot_fatigue <- function(h2) {
   ggplot2::ggplot(h2$ratings, ggplot2::aes(score, eye_closure, group = participant_code)) +
     ggplot2::geom_line(alpha = .4, colour = "#2F6FC0") +
     ggplot2::geom_point(colour = "#2F6FC0") +
-    ggplot2::labs(x = "Sleepiness (KSS)", y = "Share of time below the personal EAR cut-off") +
+    ggplot2::labs(x = "Sleepiness (KSS)", y = "Share below personal\nEAR cut-off") +
     theme_blink()
 }

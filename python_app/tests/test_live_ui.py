@@ -158,12 +158,39 @@ def test_fatigue_study_k_outside_study_sessions_says_why_instead_of_dropping_the
 
 def test_sound_alert_mute_key_updates_the_sound_state_in_the_band():
     w = window()
-    seen = []
+    seen, dispatched, beeps = [], [], []
     w.action.connect(seen.append)
+    w.sound_dispatched.connect(dispatched.append)
+    w.beep.play = lambda: beeps.append(True)
     w._toggle_mute()
     assert seen == ["mute"] and w.banner.sound.text() == "Muted (M)"
-    w.show_result(step(100, state="Normal", sound_on=True))
-    assert w.banner.sound.text() == "Sound on (M)"
+    # An older queued CRITICAL frame from before the mute must not undo mute or beep.
+    w.show_result(
+        step(
+            100,
+            state="Drowsy",
+            alert_level="CRITICAL",
+            play_sound=True,
+            sound_on=True,
+            sound_event_ids=("S1-E0001",),
+        )
+    )
+    assert not w.sound_on and w.banner.sound.text() == "Muted (M)"
+    assert not beeps and not dispatched
+    # Unmuting allows playback and reports the dispatched event id back to the worker.
+    w._toggle_mute()
+    assert w.sound_on and w.banner.sound.text() == "Sound on (M)"
+    w.show_result(
+        step(
+            200,
+            state="Drowsy",
+            alert_level="CRITICAL",
+            play_sound=True,
+            sound_on=True,
+            sound_event_ids=("S1-E0002",),
+        )
+    )
+    assert beeps == [True] and dispatched == [("S1-E0002",)]
     w.close()
 
 

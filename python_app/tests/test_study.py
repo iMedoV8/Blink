@@ -166,6 +166,30 @@ def test_experiment_x_during_the_rest_flags_the_trial_just_shown():
     assert runner.rows[0]["excluded"] == 1
 
 
+def test_experiment_stopping_during_rest_saves_the_completed_trial():
+    order = [
+        {
+            "order_index": 1,
+            "instructed": "Drinking",
+            "lighting": "bright",
+            "duration_ms": 1000,
+            "rest_ms": 500,
+        },
+    ]
+    runner = TrialRunner(SESSION_ID, order)
+    runner.prompt(0)
+    assert runner.prompt(1200).text == "Rest"
+    runner.finish_if_completed(1200)
+    assert len(runner.rows) == 1
+    assert (runner.rows[0]["start_t_ms"], runner.rows[0]["end_t_ms"]) == (0, 1000)
+
+    # Stopping before the trial's duration finishes does not save an incomplete trial.
+    early = TrialRunner(SESSION_ID, order)
+    early.prompt(0)
+    early.finish_if_completed(600)
+    assert early.rows == []
+
+
 def test_fatigue_study_kss_row_and_refusals():
     assert kss_row(SESSION_ID, 300_000, 6) == {"session_id": SESSION_ID, "t_min": 5.0, "score": 6}
     for bad in (0, 10, 5.5, "7", True):

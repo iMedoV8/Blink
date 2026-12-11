@@ -94,7 +94,7 @@ calibrated <- calibration_passes(confidence$reliability, confidence$brier,
 n_study <- length(unique(windows$participant_code[windows$participant_code %in% people]))
 n_outside <- length(unique(outside_train$participant_code))
 params <- c(list(
-  params_version = if (simulated_training) "v1-simulated" else "v1",
+  params_version = if (simulated_training) "v1-simulated" else if (calibrated) "v1" else "v1-uncalibrated",
   created_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
   trained_on = if (simulated) "simulated data" else
     sprintf("study sessions, %d participants, plus %s%s", n_study,

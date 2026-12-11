@@ -347,3 +347,22 @@ def test_monitoring_stop_returns_to_ready_during_camera_loss(tmp_path, monkeypat
     assert statuses == ["starting", "ready", "recording", "camera_lost", "ready", "stopped"]
     with closing(connect(worker.db_path)) as conn:
         assert conn.execute("SELECT ended_utc IS NOT NULL FROM sessions").fetchall() == [(1,)]
+
+
+def test_experiment_worker_stopping_during_rest_persists_completed_trial(tmp_path, monkeypatch):
+    from python_app.tests.test_study import ORDER_HEADER
+
+    order_dir = tmp_path / "data" / "orders"
+    order_dir.mkdir(parents=True)
+    (order_dir / "P07.csv").write_text(ORDER_HEADER + "1,Drinking,bright,100,500,\n")
+    monkeypatch.chdir(tmp_path)
+    worker = make_worker(tmp_path, monkeypatch, (0, 100, 200))
+    worker.on_action("start")
+    worker.on_action("trials")
+    results = collect(worker)
+    worker.result.connect(lambda r: worker.on_action("stop") if r.t_ms == 200 else None)
+    worker.run()
+    assert len(results) == 3
+    with closing(connect(worker.db_path)) as conn:
+        rows = conn.execute("SELECT instructed, start_t_ms, end_t_ms FROM trials").fetchall()
+    assert rows == [("Drinking", 0, 100)]

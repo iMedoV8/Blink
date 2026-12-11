@@ -75,7 +75,7 @@ test_that("CONDITIONS: large participant effects do not create a lighting effect
   phone <- out[out$behaviour == "Using Phone", ]
   expect_lte(phone$lower, 1)
   expect_gte(phone$upper, 1)
-  expect_equal(phone$n_people, 20)
+  expect_equal(phone$n_people, 18)
 })
 
 test_that("BLACK-BOX: the event window covers 10 s either side", {
@@ -90,4 +90,22 @@ test_that("ANALYSIS: rates use events and exposure only from sessions with valid
   drowsy <- rates[rates$behavior == "Drowsy", ]
   expect_equal(drowsy$n, 2L)
   expect_equal(drowsy$rate, 2)
+})
+
+test_that("ANALYSIS: zero-exposure lighting blocks do not contribute counts and n_people matches fit", {
+  d <- lighting_fixture(c(35, 35, 0), dim_ratio = 2, seed = 8)
+  # S02 ends with a bright block; add a separate dim block after observations end (0 exposure, 50 events).
+  extra_trial <- data.frame(trial_id = "S02 extra", session_id = "S02", lighting = "dim",
+                            instructed = "Using Phone", note = NA_character_,
+                            start_t_ms = 9500000, end_t_ms = 9600000, order_index = 99L, excluded = 0L)
+  extra_ev <- data.frame(event_id = paste("S02-x", 1:50), session_id = "S02",
+                         behavior = "Using Phone", start_t_ms = 9500000 + seq(100, 5000, length.out = 50),
+                         end_t_ms = 9506000, start_utc = "2027-01-01T09:00:00Z")
+  base_out <- compare_lighting(d$events, d$sessions, d$trials, d$observations)
+  with_extra <- compare_lighting(rbind(d$events[, names(extra_ev)], extra_ev), d$sessions,
+                                 rbind(d$trials[, names(extra_trial)], extra_trial), d$observations)
+  base_phone <- base_out[base_out$behaviour == "Using Phone", ]
+  extra_phone <- with_extra[with_extra$behaviour == "Using Phone", ]
+  expect_equal(extra_phone$rate_ratio, base_phone$rate_ratio)
+  expect_equal(base_phone$n_people, 2L)
 })

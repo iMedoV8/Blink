@@ -85,10 +85,11 @@ class Worker(QThread):
         self.session = session
         self.camera_device = camera_device
         self.run_calibration = run_calibration
-        self.actions: SimpleQueue[str | tuple[str, int, int]] = SimpleQueue()
+        self.actions: SimpleQueue[str | tuple] = SimpleQueue()
         self.handoff = FrameHandoff()
         self.pending_opened: list[str] = []
         self.pending_sound = False
+        self.pending_sound_events: list[str] = []
         self.recording = False
         self.camera_ok = self.vision_ok = self.database_writable = False
         self.session_origin_ms = 0
@@ -118,6 +119,11 @@ class Worker(QThread):
     @Slot()
     def frame_consumed(self) -> None:
         self.handoff.consumed()
+
+    @Slot(object)
+    def on_sound_played(self, event_ids) -> None:
+        """Record that the UI dispatched the CRITICAL alert sound."""
+        self.actions.put(("sound_played", tuple(event_ids)))
 
     def submit_kss(self, due_ms: int, score: int) -> None:
         """Queue a dialog rating for validation against the active session and due time."""
@@ -154,10 +160,20 @@ class Worker(QThread):
     def _emit_frame(self, out: StepResult) -> None:
         # Preserve one-shot notifications when intermediate pictures are dropped.
         self.pending_opened.extend(out.opened)
-        self.pending_sound = out.sound_on and (out.play_sound or self.pending_sound)
+        if out.sound_on:
+            self.pending_sound = out.play_sound or self.pending_sound
+            self.pending_sound_events.extend(out.sound_event_ids)
+        else:
+            self.pending_sound = False
+            self.pending_sound_events = []
         if self.handoff.try_acquire():
-            result = replace(out, opened=self.pending_opened, play_sound=self.pending_sound)
-            self.pending_opened, self.pending_sound = [], False
+            result = replace(
+                out,
+                opened=self.pending_opened,
+                play_sound=self.pending_sound,
+                sound_event_ids=tuple(self.pending_sound_events),
+            )
+            self.pending_opened, self.pending_sound, self.pending_sound_events = [], False, []
             self.result.emit(result)
 
     def _start_recording(self, capture_ms: int, conn) -> None:
@@ -193,7 +209,13 @@ class Worker(QThread):
             self.key_feedback.emit(f"S: could not start the session ({error})")
             return
         previous = self.pipeline
-        self.pipeline = Pipeline(previous.p, session_id, started, personal=previous.window.me)
+        self.pipeline = Pipeline(
+            previous.p,
+            session_id,
+            started,
+            personal=previous.window.me,
+            defer_sound_record=previous.defer_sound_record,
+        )
         self.pipeline.sound_on = previous.sound_on
         self.session_origin_ms, self.last_flush = capture_ms, 0
         self.recording = True
@@ -202,6 +224,10 @@ class Worker(QThread):
         self._emit_mode()
 
     def _stop_recording(self, conn) -> None:
+        if self.trials is not None:
+            self.trials.finish_if_completed(self.pipeline.prev_t_ms or 0)
+            self.pipeline.rows["trials"].extend(self.trials.rows[self.saved_trials :])
+            self.saved_trials = len(self.trials.rows)
         self.pipeline.stop(self.pipeline.prev_t_ms or 0)
         self.pipeline.flush(conn)
         end_session(conn, self.pipeline.session_id, self.pipeline.valid_ms / 1000)
@@ -212,7 +238,7 @@ class Worker(QThread):
         self.kss_schedule.clear()
         self.kss_pending = None
         self.challenge, self.challenge_count = None, 0
-        self.pending_opened, self.pending_sound = [], False
+        self.pending_opened, self.pending_sound, self.pending_sound_events = [], False, []
 
     def _drain_actions(self, capture_ms: int, conn) -> None:
         while True:
@@ -222,7 +248,10 @@ class Worker(QThread):
                 return
             t_ms = capture_ms - self.session_origin_ms
             if isinstance(action, tuple):
-                self._save_kss(*action)
+                if action[0] == "sound_played":
+                    self.pipeline.mark_sound_played(action[1])
+                else:
+                    self._save_kss(*action)
             elif action == "start":
                 if self.recording:
                     self.key_feedback.emit("S: a session is already recording")
@@ -245,6 +274,7 @@ class Worker(QThread):
                 self.pipeline.sound_on = not self.pipeline.sound_on
                 if not self.pipeline.sound_on:
                     self.pending_sound = False
+                    self.pending_sound_events = []
                 self.key_feedback.emit("Sound on" if self.pipeline.sound_on else "Sound off")
             elif action == "kss":
                 if self.session["session_type"] != "study":
@@ -631,6 +661,9 @@ def run_window(app, window, worker) -> int:
 
 
 def connect_study_keys(window, worker) -> None:
+    if hasattr(window, "sound_dispatched") and hasattr(worker, "on_sound_played"):
+        worker.pipeline.defer_sound_record = True
+        window.sound_dispatched.connect(worker.on_sound_played)
     if hasattr(window, "show_setup_done"):
         worker.setup_done.connect(window.show_setup_done)
     if hasattr(window, "show_kss_slot"):

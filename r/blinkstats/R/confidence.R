@@ -43,6 +43,7 @@ calibration_passes <- function(rel, brier, brier_no_skill, simulated) {
     return(FALSE)
   }
   bins <- rel[rel$n >= 5, , drop = FALSE]
+  if (nrow(bins) == 0L) return(FALSE)
   isTRUE(all(is.finite(bins$lower) & is.finite(bins$upper) &
                bins$lower <= bins$mean_prob & bins$mean_prob <= bins$upper))
 }

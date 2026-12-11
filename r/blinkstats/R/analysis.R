@@ -99,6 +99,7 @@ compare_lighting <- function(events, sessions, trials, obs) {
       end <- max(b$end_t_ms)
       # Clip exposure at both boundaries. Assign each event once, by its start.
       valid_ms <- sum(pmax(0, pmin(v$t_ms + v$span_ms, end) - pmax(v$t_ms, start)))
+      if (valid_ms <= 0) return(NULL)
       onset <- ev$start_t_ms >= start & ev$start_t_ms < end
       data.frame(person = person, lighting = light, behaviour = states, hours = valid_ms / 3.6e6,
                  count = tabulate(match(ev$behavior[which(onset)], states), nbins = length(states)))
@@ -113,14 +114,15 @@ compare_lighting <- function(events, sessions, trials, obs) {
     d <- d[d$hours > 0, , drop = FALSE]
     paired <- names(which(table(d$person) == 2L))
     d <- d[d$person %in% paired, , drop = FALSE]
-    row$n_people <- length(paired)
     if (length(paired) < 2L) {
+      row$n_people <- length(paired)
       row$note <- "Fewer than two people with valid time in both lights."
       return(row)
     }
     # People with zero events in both lights have no information about a rate ratio.
     informative <- unique(d$person[d$count > 0])
     d <- d[d$person %in% informative, , drop = FALSE]
+    row$n_people <- length(informative)
     if (length(informative) < 2L || length(unique(d$lighting[d$count > 0])) < 2L) return(row)
     d$lighting <- factor(d$lighting, levels = c("bright", "dim"))
     fit <- stats::glm(count ~ lighting + person + offset(log(hours)), stats::poisson(), data = d)

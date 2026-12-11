@@ -23,6 +23,10 @@ test_that("DASHBOARD: a personal set-up does not calibrate a simulated v1 model"
   withr::defer(DBI::dbExecute(con, "DELETE FROM calibrations WHERE calibration_id = ?", list(calibration)))
   shiny::testServer(file.path(root, "r/shiny"), {
     expect_match(output$ctx_params$html, "simulated data.*UNCALIBRATED")
+    DBI::dbExecute(con, "UPDATE sessions SET params_version = 'v1-uncalibrated' WHERE session_id = ?", list(id))
+    session$elapse(1100)
+    expect_match(output$ctx_params$html, "reliability check not passed.*UNCALIBRATED")
+    expect_match(output$calibration_line$html, "UNCALIBRATED.*personal set-up accepted")
     DBI::dbExecute(con, "UPDATE sessions SET params_version = 'v1' WHERE session_id = ?", list(id))
     session$elapse(1100)
     expect_match(output$ctx_params$html, "personal values")
@@ -43,5 +47,22 @@ test_that("DASHBOARD: Live notices finalization after the last observation", {
                    list("2027-01-01T09:01:00Z", id))
     session$elapse(1100)
     expect_match(output$ctx_session$html, "lasted")
+  })
+})
+
+test_that("DASHBOARD: Live polling notices edits to existing event peak_prob and sound_played", {
+  con <- DBI::dbConnect(RSQLite::SQLite(), db)
+  withr::defer(DBI::dbDisconnect(con))
+  ev <- DBI::dbGetQuery(con, "SELECT event_id, peak_prob, sound_played FROM events LIMIT 1")
+  skip_if(nrow(ev) == 0L)
+  withr::defer(DBI::dbExecute(con, "UPDATE events SET peak_prob = ?, sound_played = ? WHERE event_id = ?",
+                              list(ev$peak_prob, ev$sound_played, ev$event_id)))
+  shiny::testServer(file.path(root, "r/shiny"), {
+    before <- db_sig()
+    DBI::dbExecute(con, "UPDATE events SET peak_prob = ?, sound_played = ? WHERE event_id = ?",
+                   list(min(0.99, (ev$peak_prob %||% 0.5) + 0.05), 1L - as.integer(ev$sound_played %||% 0L),
+                        ev$event_id))
+    session$elapse(1100)
+    expect_false(identical(db_sig(), before))
   })
 })

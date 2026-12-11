@@ -67,14 +67,19 @@ test_that("CALIBRATION: the mixture finds known open and closed eye values", {
   expect_true(e$ear_threshold > 0.10 && e$ear_threshold < 0.30)
 })
 
-test_that("DROWSINESS: blink rate counts closures as Python does", {
+test_that("DROWSINESS: blink rate counts completed open-closed-open blinks as Python does", {
   case <- jsonlite::fromJSON("../../../../python_app/tests/fixtures/window_case.json")
   rows <- case$frames[rep(1, 7), ]
   rows$t_ms <- seq(0, 1500, by = 250)
   rows$ear_avg <- c(.1, .1, .24, NA, .12, .28, .12)
   case$setup$ear_threshold <- .24
   f <- features_of_window(rows[7:1, ], case$setup, case$fill, case$visibility_floor, 2000)
-  expect_equal(unname(f[["blink_rate"]]), 60) # Two closures in two seconds.
+  expect_equal(unname(f[["blink_rate"]]), 30) # One completed blink; final closure never reopens.
+
+  unfinished <- rows[1:4, ]
+  unfinished$ear_avg <- c(.28, .12, .11, .10)
+  f_open <- features_of_window(unfinished, case$setup, case$fill, case$visibility_floor, 2000)
+  expect_equal(unname(f_open[["blink_rate"]]), 0)
 })
 
 test_that("CALIBRATION: population fit explains when the eye curves do not cross", {

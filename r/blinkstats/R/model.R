@@ -13,8 +13,9 @@ features_of_window <- function(w, me, fill, visibility_floor, window_ms) {
   visible <- w[!is.na(w$visibility) & w$visibility > 0, ]
   if (nrow(w) == 0 || nrow(visible) / nrow(w) < visibility_floor) return(NULL)
   ear <- visible$ear_avg[order(visible$t_ms)]
-  closed <- ear[!is.na(ear)] < me$ear_threshold
-  blinks <- sum(diff(as.integer(closed)) == 1L)
+  ear <- ear[!is.na(ear)]
+  runs <- rle(ear < me$ear_threshold)$values
+  blinks <- if (length(runs) >= 3L) sum(runs[-c(1L, length(runs))]) else 0L
   group <- unname(OBJECT_GROUPS[as.character(w$obj_class)])     # NA for anything not ours
   best <- function(g) {                                        # highest score in the group, or 0
     s <- w$obj_score[!is.na(group) & group == g]

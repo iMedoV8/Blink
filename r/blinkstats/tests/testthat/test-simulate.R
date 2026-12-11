@@ -31,6 +31,8 @@ test_that("SIMULATOR: a given state timeline is followed", {
   missing <- states == "Unknown"
   expect_true(all(sim$observations$visibility[missing] == 0))
   expect_true(all(is.na(sim$observations$ear_avg[missing])))
+  expect_true(all(is.na(sim$observations$hand_mouth_d[missing])))
+  expect_true(all(is.na(sim$observations$hand_ear_d[missing])))
 })
 
 test_that("SIMULATOR: the simulated study database has study sessions, set-up rows, calibrations and trials", {

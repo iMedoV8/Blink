@@ -71,11 +71,12 @@ if (!is.null(brief$shares)) {
 ```
 
 ```{r}
-if (nrow(ev) && sum(study$valid_seconds, na.rm = TRUE) > 0) {
-  knitr::kable(rates_by_behaviour(ev, study, obs), digits = 2, row.names = FALSE,
+rates <- rates_by_behaviour(ev, study, obs)
+if (!is.null(rates)) {
+  knitr::kable(rates, digits = 2, row.names = FALSE,
                caption = "Events per valid hour with exact Poisson intervals.")
 } else {
-  cat("No finished events are available for episode summaries.")
+  cat("No valid study time is available for episode rate summaries.")
 }
 ```
 
