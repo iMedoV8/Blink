@@ -65,7 +65,12 @@ def load_params(path: Path | str) -> tuple[dict | None, str]:
         problem = "invalid or incomplete runtime fields"
     if problem:
         return None, f"UNCALIBRATED: {problem}"
-    status = "CALIBRATED" if p["calibrated"] else "UNCALIBRATED: trained on simulated data"
+    if p["calibrated"]:
+        status = "CALIBRATED"
+    elif "simulat" in str(p.get("trained_on", "simulated")).lower():
+        status = "UNCALIBRATED: trained on simulated data"
+    else:  # real data, but the reliability check did not pass (statistics.md section 6)
+        status = "UNCALIBRATED: reliability check not passed"
     return p, f"{status} ({p['params_version']})"
 
 
