@@ -40,7 +40,7 @@ If a word in any Blink document is new to you, look it up here.
 | **Observation** | One saved row of measurements (about 10 per second). |
 | **Valid time** | Time when the face was visible. Rates such as "events per hour" use valid time. |
 | **Ground truth** | What really happened in a trial: here, the prompted behaviour, unless the operator flagged the trial. |
-| **Personal set-up** (calibration) | The 30-second start where Blink learns this person's eye openness and head position. |
+| **Personal set-up** (calibration) | The 23-second start ([D-023](decisions.md)) where Blink learns this person's eye openness and head position. |
 | **Pilot** | A practice session by team members before the real study. |
 | **Pre-registration** | Writing down how we will analyse the data **before** collecting it, so we can't pick the analysis that looks best afterwards. Ours is [statistics.md](statistics.md), tagged `prereg-v1.0`. |
 | **H1, H2** | The two claims we test. H1: personal set-up values cause fewer false alarms. H2: eye closure rises with sleepiness. |

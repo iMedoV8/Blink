@@ -28,13 +28,13 @@ A flat package: one file per job.
 | `vision.py` | `FrameFeatures` and `OBJECT_GROUPS` (the hand-off); `Vision`: MediaPipe face and hand landmarkers, YOLO on every Nth frame → one `FrameFeatures` record per frame | Vision |
 | `bench.py` | The speed benchmark (`make perf`) | Vision |
 | `detector.py` | `load_params()`, `WindowFeatures` (the ~10 features per second), `probabilities()` (softmax), `EventTracker`, `AlertPolicy` | App |
-| `storage/db.py` (+ `schema.sql`) | Open the database, write rows in batches, export the brief's CSV | App |
-| `window.py` | The PySide6 window: video, state card, probability bars, warning banner, event list, keyboard shortcuts | App |
+| `storage/db.py` (+ `schema.sql`), `storage/export.py` | Open the database, write rows in batches; `make export` writes the brief's CSV | App |
+| `window.py` → `ui/` | The PySide6 window ([D-026](decisions.md)): `ui/theme.py` (DESIGN.md tokens, bundled fonts, icons), `ui/widgets.py` (band, panels, bars, events, keys, Ready and help screens), `ui/strip.py` (recording strip), `ui/canvas.py` (camera picture and live face points), `ui/window.py` (layout C) | App |
 | `study.py` | The set-up steps, the trial prompts, the sleepiness prompt ([D-015](decisions.md)); Challenge tries | Vision (Challenge: App) |
 | `replay.py` | Demo backup: a recorded session's measurements played back through the pipeline | App |
 | `tests/` | One test file per module | Both |
 
-**Threads.** The window runs on the main thread. **One worker thread** (`QThread`) loops: read a frame → measure → (every Nth frame) YOLO → features → model → events → queue rows → write a batch to the database once a second → send the result to the window with a Qt signal. Nothing slow ever runs on the main thread. The model's window features use only the frames that are saved (`timing.observation_hz`), the same rows R trains on.
+**Threads.** The window runs on the main thread. **One worker thread** (`QThread`) loops: read a frame → measure → (every Nth frame) YOLO → features → model → events → queue rows → write a batch to the database once a second → send the result to the window with a Qt signal. Nothing slow ever runs on the main thread. The window receives only the latest frame (a one-slot hand-off); the pipeline still processes and saves every frame. The worker also sends a typed `status` (starting, ready, recording, camera_lost, vision_failed, no_params, stopped), the Ready-screen `checks`, and `key_feedback` when a key does nothing. The model's window features use only the frames that are saved (`timing.observation_hz`), the same rows R trains on.
 
 **The `FrameFeatures` record** (the Vision → App hand-off):
 
@@ -139,7 +139,7 @@ Every `timing.step_ms` (half a second), over the last `timing.window_ms` (one se
 ## 6. The personal set-up call
 
 1. The app runs the set-up (look forward 10 s, blink normally 10 s, close your eyes 3 s; the durations are `timing.setup_ms` in the params file), saving observations tagged with `setup_step`.
-2. It runs `Rscript r/blinkstats/inst/scripts/calibrate.R --db data/blink.sqlite --session S0007` and waits (at most 30 seconds, on the worker thread).
+2. It runs `Rscript r/blinkstats/inst/scripts/calibrate.R --db data/blink.sqlite --session S0007` in the background (at most 30 seconds); the camera picture and the measurements keep running meanwhile.
 3. R fits the person's values, writes one `calibrations` row, and prints one line: `{"calibration_id": 12, "quality": "accepted"}`.
 4. Exit code `0` = accepted, `2` = insufficient (the population values are used), `1` = error (shown to the operator; the population values are used).
 
@@ -149,26 +149,27 @@ Every `timing.step_ms` (half a second), over the last `timing.window_ms` (one se
 
 | Area | Shows |
 |---|---|
-| Video | The camera picture (landmarks optional) |
-| State card | The primary state in green / amber / red, and an `UNCALIBRATED` badge when not calibrated |
-| Probability bars | The six probabilities |
-| Warning banner | The current warning, with an Acknowledge button; sound on/off |
-| Event list | Recent events with time, behaviour and confidence |
-| Status bar | Session, participant, params version, FPS |
+| Video | The camera picture, letterboxed, with the face points drawn live (never saved) |
+| State block | Behaviour icon and name, probability, how long, EAR, and the calibration line (`UNCALIBRATED` badge, params version) |
+| Probability bars | The six probabilities; only the leading state's bar takes its colour |
+| Warning band | Quiet, INFO, WARNING or CRITICAL: the open event's behaviour and how long, the level line, the sound state, Acknowledge |
+| Event table | Time, behaviour, peak p, length, alert; open events first |
+| Recording strip | The last 65 s: hypnogram, EAR, yaw, pitch, Unknown gaps, the open event shaded |
+| Status bar | Session, participant, params version, camera fps, clock |
 
-A session starts when the app opens and ends when it closes. Keyboard shortcuts: **C** personal set-up, **T** start the acted trials, **K** enter a sleepiness rating, **X** flag the current trial as not acted properly, **1–6** Challenge result, **M** mute.
+Blink Live opens on a **Ready** screen (camera, params, vision and database checked; nothing saved). **S** starts a session and **S** again stops it ([D-027](decisions.md)). Keyboard shortcuts: **S** start or stop, **C** personal set-up, **T** start the acted trials, **K** enter a sleepiness rating (study sessions), **X** flag the current trial, **1–6** Challenge result, **Space** acknowledge, **M** mute, **?** every key. A key that does nothing says why.
 
 **Blink Lab (Shiny, three tabs).**
 
 | Tab | Shows |
 |---|---|
-| Live | Current state, probabilities, open events and warnings, updated every second |
-| Analysis | Every brief analysis with filters; **Black Box**: pick an event to see its 20-second chart of measurements and probabilities |
+| Live | Current state, probabilities, open events and warnings; redrawn when the database changes (checked every second) |
+| Analysis | Every brief analysis with filters, the event-log CSV; **Black Box** (its own session picker): pick an event to see its 20-second chart of measurements and probabilities |
 | Results | Accuracy and confusion matrix, reliability chart, personal vs population, eye closure vs sleepiness, Challenge score |
 
 **Quarto.** `r/quarto/paper.qmd` (the paper) and `r/quarto/session_report.qmd` (one report per session).
 
-Look and feel (colours, fonts, how warnings look) are agreed with the team as still images before building (rule in [RULES.md §8](../RULES.md#8-design)). The proposed look is in [DESIGN.md](../DESIGN.md); every screen, with its still image and how to build it, is in [design/README.md](../design/README.md). Proposed: Blink Live uses the full-camera layout with floating panels, Blink Lab a left navigation column ([OQ-24](00-open-questions.md)).
+Look and feel (colours, fonts, how warnings look) are agreed with the team as still images before building (rule in [RULES.md §8](../RULES.md#8-design)). The proposed look is in [DESIGN.md](../DESIGN.md); every screen, with its still image and how to build it, is in [design/README.md](../design/README.md). Agreed in [D-026](decisions.md): Blink Live uses the full-camera layout with floating panels, Blink Lab a left navigation column (a top bar below 900 px).
 
 ## 8. Privacy and safety by design
 

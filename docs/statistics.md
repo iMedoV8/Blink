@@ -30,7 +30,7 @@ Every statistic in Blink, what it is for, and how it is computed in R. This docu
 
 ## 3. The personal set-up (CALIBRATION)
 
-From the 30-second set-up (look forward, blink normally, close eyes):
+From the 23-second set-up ([D-023](decisions.md): look forward 10 s, blink normally 10 s, close eyes 3 s):
 
 - **Eye-openness cut-off.** Eye openness (EAR) has two groups of values: open and closed. A **two-component Gaussian mixture** (`mclust::Mclust(ear, G = 2, modelNames = "V")`) finds each group's mean, spread and size. The cut-off is where the two weighted curves cross (found with `uniroot`). We also keep the open-eye mean and SD for the `ear_z` feature.
 - **Normal head position.** The mean and SD of yaw and pitch during "look forward".
