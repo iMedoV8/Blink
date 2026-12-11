@@ -229,7 +229,9 @@ def test_monitoring_main_without_params_shows_uncalibrated_and_detects_nothing(
     [(window, title, message)] = dialogs
     assert title == "Blink"
     assert message == main.DISCLAIMER
-    assert window.badge.text() == "UNCALIBRATED: no params file"
+    assert window.badge.text() == "UNCALIBRATED"
+    assert "UNCALIBRATED: no params file" in window.uncalibrated.reason.text()
+    assert window.mode == "no_params"
     assert window.state_card.text() == "Unknown"
     assert not window.bars
     assert not db_path.exists()

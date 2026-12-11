@@ -28,7 +28,8 @@ def test_screen_warning_window_shows_state_bars_banner_and_event():
     w.show_result(result())
     assert w.state_card.text() == "Drowsy"
     assert w.bars["Drowsy"].value() == 80
-    assert w.banner.text() == "WARNING: Drowsy"
+    assert w.banner.text() == "Drowsy · Warning"
+    assert w.ack_button.isVisibleTo(w)
     assert w.events.count() == 1
 
 
