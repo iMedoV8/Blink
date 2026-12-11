@@ -29,3 +29,22 @@ def test_monitoring_fps_counts_the_frames_of_the_last_second():
     for t in range(0, 2000, 100):  # 10 frames per second for 2 seconds
         value = fps.tick(t)
     assert value == 10
+
+
+def test_monitoring_camera_open_reports_the_device_when_capture_cannot_open(monkeypatch):
+    import cv2
+    import pytest
+
+    released = []
+
+    class UnavailableSource:
+        def isOpened(self):
+            return False
+
+        def release(self):
+            released.append(True)
+
+    monkeypatch.setattr(cv2, "VideoCapture", lambda _index: UnavailableSource())
+    with pytest.raises(RuntimeError, match="Camera.*42.*could not be opened"):
+        Camera.open("42")
+    assert released == [True]

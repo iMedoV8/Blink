@@ -112,9 +112,14 @@ def update_event(conn: sqlite3.Connection, event_id: str, **fields) -> None:
     conn.commit()
 
 
-def export_brief_csv(conn: sqlite3.Connection, path: Path | str) -> int:
+def export_brief_csv(
+    conn: sqlite3.Connection, path: Path | str, session_id: str | None = None
+) -> int:
     """Write the brief's CSV from the brief_export view; returns the number of rows."""
-    cur = conn.execute("SELECT * FROM brief_export")
+    if session_id is None:
+        cur = conn.execute("SELECT * FROM brief_export")
+    else:
+        cur = conn.execute("SELECT * FROM brief_export WHERE Session_ID = ?", (session_id,))
     header = [c[0] for c in cur.description]
     rows = cur.fetchall()
     with open(path, "w", newline="", encoding="utf-8") as f:

@@ -32,6 +32,12 @@ security:
 perf:
 	$(PY) -m python_app.bench --seconds 30
 
+DB ?= data/blink.sqlite
+OUT ?= data/brief_export.csv
+.PHONY: export
+export:
+	$(PY) -m python_app.storage.export --db "$(DB)" --out "$(OUT)"
+
 # Run on seeded, labelled simulation data only, in a separate ignored directory.
 DEMO_DIR ?= data/demo
 .PHONY: demo-data

@@ -5,7 +5,7 @@ from contextlib import closing
 from dataclasses import fields
 from pathlib import Path
 
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import QThread, Signal, Slot
 
 from python_app.vision import FrameFeatures
 
@@ -25,6 +25,9 @@ def replay_frames(db_path: Path, session_id: str):
 class ReplayWorker(QThread):
     result = Signal(object)
     notice = Signal(str)
+    status = Signal(str, str)
+    checks = Signal(dict)
+    key_feedback = Signal(str)
 
     def __init__(self, db_path, session_id, pipeline):
         super().__init__()
@@ -32,8 +35,26 @@ class ReplayWorker(QThread):
         self.session_id = session_id
         self.pipeline = pipeline
 
+    @Slot(str)
+    def on_action(self, action: str) -> None:
+        self.key_feedback.emit("Session controls are unavailable during REPLAY")
+
     def run(self) -> None:
         previous = None
+        self.status.emit("starting", f"Opening REPLAY · {self.session_id}")
+        self.checks.emit(
+            {
+                "camera": {"ok": False, "device": "REPLAY"},
+                "params": {
+                    "version": self.pipeline.p["params_version"],
+                    "calibrated": self.pipeline.p["calibrated"],
+                },
+                "vision": False,
+                "database": {"path": str(self.db_path), "writable": False},
+                "session_type": "replay",
+            }
+        )
+        self.status.emit("recording", f"REPLAY · {self.session_id} · camera off")
         try:
             with closing(replay_frames(self.db_path, self.session_id)) as frames:
                 for frame in frames:
@@ -49,6 +70,9 @@ class ReplayWorker(QThread):
         except sqlite3.Error as error:
             self.notice.emit(f"Could not read the replay: {error}")
             return
-        self.notice.emit(
-            "Replay complete" if previous is not None else "No measurements for this session."
-        )
+        else:
+            self.notice.emit(
+                "Replay complete" if previous is not None else "No measurements for this session."
+            )
+        finally:
+            self.status.emit("stopped", f"REPLAY stopped · {self.session_id}")

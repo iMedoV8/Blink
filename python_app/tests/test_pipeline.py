@@ -150,15 +150,18 @@ def test_monitoring_worker_starts_session_and_writes_observations(tmp_path, monk
     )
     monkeypatch.setattr(worker, "isInterruptionRequested", lambda: not camera.frames)
     assert not db_path.exists()
+    worker.on_action("start")
     worker.run()
 
     with closing(connect(db_path)) as conn:
         session = conn.execute(
             "SELECT session_type, participant_code, lighting, camera_angle, params_version,"
-            " valid_seconds, ended_utc FROM sessions WHERE session_id = 'S0001'"
+            " valid_seconds, ended_utc FROM sessions WHERE session_id = ?",
+            (worker.pipeline.session_id,),
         ).fetchone()
         observations = conn.execute(
-            "SELECT t_ms, primary_state FROM observations WHERE session_id = 'S0001' ORDER BY t_ms"
+            "SELECT t_ms, primary_state FROM observations WHERE session_id = ? ORDER BY t_ms",
+            (worker.pipeline.session_id,),
         ).fetchall()
     assert session[:6] == ("study", "P01", "dim", "side", "test", 1.1)
     assert session[6] is not None
@@ -167,7 +170,9 @@ def test_monitoring_worker_starts_session_and_writes_observations(tmp_path, monk
 
 
 @pytest.mark.parametrize("failed_factory", ["vision", "camera"])
-def test_monitoring_worker_ends_session_when_startup_fails(tmp_path, failed_factory):
+def test_monitoring_worker_reports_startup_failure_without_opening_a_session(
+    tmp_path, failed_factory
+):
     def unavailable():
         raise RuntimeError("device unavailable")
 
@@ -189,17 +194,19 @@ def test_monitoring_worker_ends_session_when_startup_fails(tmp_path, failed_fact
             "params_version": "test",
         },
     )
-    results = []
+    results, statuses = [], []
     worker.result.connect(results.append)
+    worker.status.connect(lambda kind, message: statuses.append((kind, message)))
     worker.run()
 
     with closing(connect(db_path)) as conn:
-        valid_seconds, ended_at = conn.execute(
-            "SELECT valid_seconds, ended_utc FROM sessions WHERE session_id = 'S0001'"
-        ).fetchone()
-    assert results == [None]
-    assert valid_seconds == 0
-    assert ended_at is not None
+        assert conn.execute("SELECT COUNT(*) FROM sessions").fetchone() == (0,)
+    assert results == []
+    assert [kind for kind, _ in statuses] == [
+        "starting",
+        "vision_failed" if failed_factory == "vision" else "camera_lost",
+    ]
+    assert "device unavailable" in statuses[-1][1]
 
 
 def test_monitoring_main_without_params_shows_uncalibrated_and_detects_nothing(
@@ -255,7 +262,9 @@ def test_monitoring_live_opens_the_named_camera_when_the_phone_comes_first(monke
     monkeypatch.setattr(
         cv2,
         "VideoCapture",
-        lambda index, _backend: SimpleNamespace(read=lambda: (True, images[index])),
+        lambda index, _backend: SimpleNamespace(
+            isOpened=lambda: True, read=lambda: (True, images[index])
+        ),
     )
 
     def check_opened_source(worker):
