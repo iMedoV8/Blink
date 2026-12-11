@@ -227,3 +227,40 @@ def test_monitoring_ready_screen_camera_picker_lists_cameras_and_emits_selection
     w.ready._emit_camera(0)
     assert picked == ["0"]
     w.close()
+
+
+def test_monitoring_camera_picker_disables_while_switching_and_reenables_on_checks():
+    from PySide6.QtCore import Qt
+
+    w = window()
+    w.show_status("ready", "Ready")
+    checks_payload = {
+        "camera": {"ok": True, "device": "FaceTime HD Camera"},
+        "camera_id": "1",
+        "cameras": [
+            {"device": "0", "label": "iPhone Camera"},
+            {"device": "1", "label": "FaceTime HD Camera (built-in)"},
+        ],
+    }
+    w.show_checks(checks_payload)
+    assert w.ready.camera_picker.focusPolicy() == Qt.FocusPolicy.NoFocus
+    assert w.ready.camera_picker.isEnabled()
+
+    w.ready._emit_camera(0)
+    assert not w.ready.camera_picker.isEnabled()
+
+    w.show_status("switching_camera", "Switching to iPhone Camera…")
+    assert not w.ready.camera_picker.isEnabled()
+    assert "Switching" in w.video.message
+    assert w.ready.checks["Camera"].ok is None
+
+    w.show_checks(
+        {
+            **checks_payload,
+            "camera": {"ok": True, "device": "iPhone Camera"},
+            "camera_id": "0",
+        }
+    )
+    assert w.ready.camera_picker.isEnabled()
+    assert w.ready.camera_picker.currentData() == "0"
+    w.close()

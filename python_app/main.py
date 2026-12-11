@@ -34,6 +34,8 @@ from python_app.window import DISCLAIMER, BlinkWindow
 PARAMS_FILE = "models/params_v0.json"  # change to the newest version when it exists
 ORDER_DIR = Path("data/orders")
 CHALLENGE_ACTIONS = {f"challenge_{label}": label for label in range(1, 7)}
+CAMERA_WARMUP_S = 2.5  # operational grace for a newly switched camera's first frame
+CAMERA_RETRY_WAIT_MS = 150  # brief wait for OS capture teardown before retrying a switch
 
 
 class FrameHandoff:
@@ -90,7 +92,13 @@ class Worker(QThread):
         self.camera_device = camera_device
         self.active_camera_label = ""
         self.available_cameras: list[dict[str, str]] = []
+        self._camera_infos: list = []
         self._camera = None
+        self._last_capture_ms: int | None = None
+        self._last_frame_wall: float | None = None
+        self._camera_offset_ms = 0
+        self._camera_rebased = False
+        self._warmup_until = 0.0
         self.run_calibration = run_calibration
         self.actions: SimpleQueue[str | tuple] = SimpleQueue()
         self.handoff = FrameHandoff()
@@ -257,22 +265,36 @@ class Worker(QThread):
         self.challenge, self.challenge_count = None, 0
         self.pending_opened, self.pending_sound, self.pending_sound_events = [], False, []
 
-    def _drain_actions(self, capture_ms: int, conn) -> None:
+    def _drain_actions(self, capture_ms: int, conn) -> bool:
+        queued: list[str | tuple] = []
         while True:
             try:
-                action = self.actions.get_nowait()
+                queued.append(self.actions.get_nowait())
             except Empty:
-                return
+                break
+        if not queued:
+            return False
+
+        def is_camera_action(item: str | tuple) -> bool:
+            return item == "switch_camera" or (isinstance(item, tuple) and item[0] == "camera")
+
+        last_cam_idx = max(
+            (i for i, item in enumerate(queued) if is_camera_action(item)), default=-1
+        )
+        switched = False
+        for i, action in enumerate(queued):
+            if is_camera_action(action) and i != last_cam_idx:
+                continue  # coalesce rapid clicks / V presses to the latest camera choice
             t_ms = capture_ms - self.session_origin_ms
             if isinstance(action, tuple):
                 if action[0] == "sound_played":
                     self.pipeline.mark_sound_played(action[1])
                 elif action[0] == "camera":
-                    self._switch_camera(action[1])
+                    switched = self._switch_camera(action[1]) or switched
                 else:
                     self._save_kss(*action)
             elif action == "switch_camera":
-                self._switch_camera(self._next_camera_device())
+                switched = self._switch_camera(self._next_camera_device()) or switched
             elif action == "start":
                 if self.recording:
                     self.key_feedback.emit("S: a session is already recording")
@@ -326,6 +348,7 @@ class Worker(QThread):
                     self.trials.exclude_current()
             elif action in CHALLENGE_ACTIONS:
                 self._save_challenge(CHALLENGE_ACTIONS[action], t_ms)
+        return switched
 
     def _start_setup(self, t_ms: int) -> None:
         if not self.recording:
@@ -484,9 +507,10 @@ class Worker(QThread):
         if self.list_cameras_fn is None:
             return
         try:
-            found = self.list_cameras_fn()
+            found = list(self.list_cameras_fn())
         except Exception:
             found = []
+        self._camera_infos = found
         self.available_cameras = [
             {
                 "device": str(c.index),
@@ -497,7 +521,8 @@ class Worker(QThread):
         ]
 
     def _next_camera_device(self) -> str:
-        self._refresh_cameras()
+        if not self.available_cameras:
+            self._refresh_cameras()
         devices = [c["device"] for c in self.available_cameras]
         if len(devices) >= 2:
             if self.camera_device in devices:
@@ -505,40 +530,101 @@ class Worker(QThread):
             return devices[0]
         return "1" if self.camera_device == "0" else "0"
 
-    def _switch_camera(self, target: str) -> None:
+    def _open_camera_device(self, opener, target: str):
+        if opener is Camera.open:
+            return opener(target, cameras=self._camera_infos or None)
+        return opener(target)
+
+    def _resolve_camera_by_name(self, name: str) -> str | None:
+        if not name:
+            return None
+        match = next((c for c in self.available_cameras if c["name"] == name), None)
+        return match["device"] if match is not None else None
+
+    def _switch_camera(self, target: str) -> bool:
         opener = self.open_camera
         if opener is None:
             self.key_feedback.emit("V: camera switching is unavailable")
-            return
+            return False
         if target == self.camera_device and self.camera_ok:
-            return
+            self._emit_checks()
+            return False
+        expected = next(
+            (c for c in self.available_cameras if c["device"] == target or c["name"] == target),
+            None,
+        )
+        expected_name = expected["name"] if expected is not None else ""
+        label = expected_name or target
+        self.status.emit("switching_camera", f"Switching to {label}…")
         previous_device = self.camera_device
         previous_label = self.active_camera_label
         if self._camera is not None:
             self._camera.close()
             self._camera = None
+        new_camera = None
         try:
-            new_camera = opener(target)
+            new_camera = self._open_camera_device(opener, target)
         except Exception:
-            self.key_feedback.emit(f"Camera {target} is unavailable")
+            # macOS AVFoundation may still be releasing the previous camera or may re-index
+            # built-in cameras when Continuity Camera disconnects; refresh and retry once.
+            self.msleep(CAMERA_RETRY_WAIT_MS)
+            self._refresh_cameras()
+            retry_target = self._resolve_camera_by_name(expected_name) or target
             try:
-                self._camera = opener(previous_device)
+                new_camera = self._open_camera_device(opener, retry_target)
+            except Exception:
+                new_camera = None
+        if new_camera is None:
+            self.key_feedback.emit(f"Camera {label} is unavailable")
+            fallback = self._resolve_camera_by_name(previous_label) or previous_device
+            try:
+                self._camera = self._open_camera_device(opener, fallback)
                 self.camera_ok = True
-                self.camera_device = previous_device
-                self.active_camera_label = previous_label
+                self._camera_rebased = True
+                self._warmup_until = monotonic() + CAMERA_WARMUP_S
+                self.camera_device = getattr(self._camera, "device_id", "") or fallback
+                self.active_camera_label = (
+                    getattr(self._camera, "device_name", "") or previous_label
+                )
+                self._emit_mode()
             except Exception:
                 self.camera_ok = False
-                self.status.emit("camera_lost", f"Camera unavailable · {target}")
+                self._warmup_until = 0.0
+                self.status.emit("camera_lost", f"Camera unavailable · {label}")
             self._emit_checks()
-            return
+            return True
         self._camera = new_camera
         self.camera_ok = True
+        self._camera_rebased = True
+        self._warmup_until = monotonic() + CAMERA_WARMUP_S
         self.camera_device = getattr(new_camera, "device_id", "") or target
-        self.active_camera_label = getattr(new_camera, "device_name", "") or target
-        self._refresh_cameras()
+        self.active_camera_label = getattr(new_camera, "device_name", "") or label
+        if not any(c["device"] == self.camera_device for c in self.available_cameras):
+            self._refresh_cameras()
         self._emit_checks()
         self._emit_mode()
         self.key_feedback.emit(f"Camera: {self.active_camera_label}")
+        return True
+
+    def _advance_clock(self, raw_ms: int) -> int:
+        """Keep capture timestamps strictly monotonic across camera switches for MediaPipe VIDEO."""
+        now = monotonic()
+        if self._camera_rebased:
+            self._camera_rebased = False
+            if self._last_capture_ms is not None:
+                wall_gap = (
+                    int((now - self._last_frame_wall) * 1000)
+                    if self._last_frame_wall is not None
+                    else 1
+                )
+                self._camera_offset_ms = (self._last_capture_ms + max(1, wall_gap)) - raw_ms
+        t_ms = raw_ms + self._camera_offset_ms
+        if self._last_capture_ms is not None and t_ms <= self._last_capture_ms:
+            self._camera_offset_ms += (self._last_capture_ms + 1) - t_ms
+            t_ms = self._last_capture_ms + 1
+        self._last_capture_ms = t_ms
+        self._last_frame_wall = now
+        return t_ms
 
     def run(self) -> None:  # this method runs on the worker thread
         self.status.emit("starting", "Starting Blink Live")
@@ -592,7 +678,14 @@ class Worker(QThread):
         while not self.isInterruptionRequested():
             camera = self._camera
             frame = camera.read() if camera is not None else None
+            if frame is None and self._warmup_until > 0.0 and monotonic() < self._warmup_until:
+                if self._drain_actions(capture_ms, conn):
+                    fps = FpsCounter()
+                self.msleep(30)
+                continue
             camera_ok = frame is not None
+            if camera_ok:
+                self._warmup_until = 0.0
             if first_read or camera_ok != self.camera_ok:
                 self.camera_ok = camera_ok
                 self._emit_checks()
@@ -605,13 +698,22 @@ class Worker(QThread):
                     )
             first_read = False
             if camera_ok:
-                capture_ms = frame.t_ms
+                capture_ms = self._advance_clock(frame.t_ms)
+                if frame.t_ms != capture_ms:
+                    frame = replace(frame, t_ms=capture_ms)
             elif camera is not None and hasattr(camera, "elapsed_ms"):
-                capture_ms = camera.elapsed_ms()
+                raw_ms = camera.elapsed_ms()
+                capture_ms = (
+                    raw_ms + self._camera_offset_ms
+                    if not self._camera_rebased
+                    else (self._last_capture_ms or capture_ms)
+                )
 
             if self.calibration_future is not None and self.calibration_session_id is None:
                 self._poll_calibration(conn)  # discard a finished fit from a stopped session
-            self._drain_actions(capture_ms, conn)
+            if self._drain_actions(capture_ms, conn):
+                fps = FpsCounter()
+                continue  # skip the pre-switch frame and read from the new camera
             if camera_ok or self.recording:
                 self._process(capture_ms, frame, vision, fps, conn)
             if not camera_ok:

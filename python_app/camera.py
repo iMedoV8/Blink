@@ -54,20 +54,35 @@ def list_cameras() -> list[CameraInfo]:
 
     enumerate_devices = getattr(cv2.videoio_registry, "enumerateDevices", None)
     if enumerate_devices is not None:
-        try:
-            devices = list(enumerate_devices())
-        except Exception:
-            devices = []
+        devices = []
+        backends = []
+        with suppress(Exception):
+            backends = list(cv2.videoio_registry.getCameraBackends())
+        avfoundation = getattr(cv2, "CAP_AVFOUNDATION", None)
+        if avfoundation is not None and avfoundation in backends:
+            with suppress(Exception):
+                devices = list(enumerate_devices(avfoundation))
+        if not devices:
+            with suppress(Exception):
+                devices = list(enumerate_devices())
         if devices:
-            return [
-                CameraInfo(
-                    index=int(cam.cam_idx),
-                    name=str(cam.cam_name),
-                    backend=int(cam.backend),
-                    builtin=is_builtin_camera(str(cam.cam_name)),
+            seen: set[tuple[int, str]] = set()
+            result: list[CameraInfo] = []
+            for cam in devices:
+                idx = int(cam.cam_idx)
+                name = str(cam.cam_name)
+                if (idx, name) in seen:
+                    continue
+                seen.add((idx, name))
+                result.append(
+                    CameraInfo(
+                        index=idx,
+                        name=name,
+                        backend=int(cam.backend),
+                        builtin=is_builtin_camera(name),
+                    )
                 )
-                for cam in devices
-            ]
+            return result
     with suppress(Exception):
         from PySide6.QtCore import QCoreApplication
         from PySide6.QtMultimedia import QMediaDevices
@@ -98,38 +113,41 @@ def choose_default_camera(cameras: list[CameraInfo]) -> CameraInfo | None:
     return cameras[0] if cameras else None
 
 
+def _open_capture(cv2_mod, index: int, backend: int | None):
+    if backend is not None:
+        return cv2_mod.VideoCapture(index, backend)
+    return cv2_mod.VideoCapture(index)
+
+
 class Camera:
     def __init__(self, source, *, device_id: str = "0", device_name: str = ""):
         """source: anything with .read() -> (ok, image) and .release(), e.g. cv2.VideoCapture(0)."""
         self._source = source
         self._t0 = time.monotonic_ns()
+        self._last_t_ms = -1
         self.lost = False
         self.device_id = device_id
         self.device_name = device_name
 
     @classmethod
-    def open(cls, device: str = "auto") -> "Camera":
+    def open(cls, device: str = "auto", *, cameras: list[CameraInfo] | None = None) -> "Camera":
         """Open 'auto' (prefers built-in laptop camera), a capture index, or a camera name."""
         import cv2
 
-        cameras = list_cameras()
+        cameras = list_cameras() if cameras is None else cameras
         picked: CameraInfo | None = None
         if device == "auto":
             picked = choose_default_camera(cameras)
             if picked is None:
-                source = cv2.VideoCapture(0)
+                source = _open_capture(cv2, 0, None)
                 device_id, device_name = "0", "0"
             else:
-                source = (
-                    cv2.VideoCapture(picked.index, picked.backend)
-                    if picked.backend is not None
-                    else cv2.VideoCapture(picked.index)
-                )
+                source = _open_capture(cv2, picked.index, picked.backend)
                 device_id, device_name = str(picked.index), picked.name
         elif device.isdecimal():
             idx = int(device)
-            source = cv2.VideoCapture(idx)
             match = next((c for c in cameras if c.index == idx), None)
+            source = _open_capture(cv2, idx, match.backend if match is not None else None)
             device_id = device
             device_name = match.name if match is not None else device
         else:
@@ -141,11 +159,7 @@ class Camera:
                     match = partials[0]
             if match is None:
                 raise RuntimeError(f'Camera "{device}" is unavailable.')
-            source = (
-                cv2.VideoCapture(match.index, match.backend)
-                if match.backend is not None
-                else cv2.VideoCapture(match.index)
-            )
+            source = _open_capture(cv2, match.index, match.backend)
             device_id, device_name = str(match.index), match.name
         if not source.isOpened():
             source.release()
@@ -158,7 +172,9 @@ class Camera:
             self.lost = True
             return None  # None, never a black frame: missing is missing
         self.lost = False
-        return Frame(image=image, t_ms=self.elapsed_ms())
+        t_ms = max(self.elapsed_ms(), self._last_t_ms + 1)
+        self._last_t_ms = t_ms
+        return Frame(image=image, t_ms=t_ms)
 
     def elapsed_ms(self) -> int:
         """The capture clock keeps running when no picture is available."""

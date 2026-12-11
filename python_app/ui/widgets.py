@@ -1114,6 +1114,19 @@ class KeyButton(QPushButton):
         p.drawText(box, Qt.AlignmentFlag.AlignCenter, self.key)
 
 
+class CameraPicker(QComboBox):
+    """Camera selector that never steals keyboard focus or switches on accidental wheel scrolls."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("cameraPicker")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+    def wheelEvent(self, event) -> None:
+        event.ignore()
+
+
 class ReadyPanel(Panel):
     """Before a session (D-027): camera on, nothing saved; S starts, C runs the set-up."""
 
@@ -1127,9 +1140,8 @@ class ReadyPanel(Panel):
         self.badge = Badge("UNCALIBRATED")
         self.params = _label(color=t.INK_2)
         self.checks = {name: CheckRow(name) for name in ("Camera", "Params", "Vision", "Database")}
-        self.camera_picker = QComboBox()
-        self.camera_picker.setObjectName("cameraPicker")
-        self.camera_picker.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._camera_items: list[tuple[str, str]] = []
+        self.camera_picker = CameraPicker()
         self.camera_picker.activated.connect(self._emit_camera)
         self.camera_picker.hide()
         self.start = KeyButton("Start session", "S", primary=True)
@@ -1160,21 +1172,39 @@ class ReadyPanel(Panel):
     def _emit_camera(self, index: int) -> None:
         device = self.camera_picker.itemData(index)
         if isinstance(device, str) and device:
+            self.camera_picker.setEnabled(False)
             self.camera_selected.emit(device)
 
+    def set_switching(self, switching: bool, message: str = "") -> None:
+        self.camera_picker.setEnabled(not switching)
+        if switching:
+            self.checks["Camera"].set(None, message or "Switching camera…")
+
     def set_cameras(self, cameras: list[dict], active: str | None = None) -> None:
+        self.camera_picker.setEnabled(True)
         if len(cameras) < 2:
+            self._camera_items = []
             self.camera_picker.hide()
             return
-        self.camera_picker.blockSignals(True)
-        self.camera_picker.clear()
+        items = [
+            (
+                str(cam.get("device", idx)),
+                f"Camera: {cam.get('label') or cam.get('name') or cam.get('device', idx)} (V)",
+            )
+            for idx, cam in enumerate(cameras)
+        ]
         selected = 0
-        for idx, cam in enumerate(cameras):
-            device = str(cam.get("device", idx))
-            label = str(cam.get("label") or cam.get("name") or device)
-            self.camera_picker.addItem(f"Camera: {label} (V)", device)
-            if active is not None and device == str(active):
-                selected = idx
+        if active is not None:
+            for idx, (device, _text) in enumerate(items):
+                if device == str(active):
+                    selected = idx
+                    break
+        self.camera_picker.blockSignals(True)
+        if items != self._camera_items:
+            self.camera_picker.clear()
+            for device, text in items:
+                self.camera_picker.addItem(text, device)
+            self._camera_items = items
         self.camera_picker.setCurrentIndex(selected)
         self.camera_picker.blockSignals(False)
         self.camera_picker.show()

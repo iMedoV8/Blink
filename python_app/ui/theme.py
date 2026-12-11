@@ -238,6 +238,7 @@ QComboBox#cameraPicker {{
     padding: 6px 10px; border-radius: 0;
 }}
 QComboBox#cameraPicker:hover, QComboBox#cameraPicker:focus {{ border-color: {INK_2}; }}
+QComboBox#cameraPicker:disabled {{ color: {INK_3}; border-color: {RULE}; }}
 QComboBox#cameraPicker::drop-down {{ border: none; width: 24px; }}
 QComboBox#cameraPicker QAbstractItemView {{
     background: {COLUMN}; color: {INK}; border: 1px solid {RULE};

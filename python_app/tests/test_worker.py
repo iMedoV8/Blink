@@ -385,11 +385,10 @@ def test_monitoring_worker_switches_camera_on_v_and_picker_selection(tmp_path, m
             self.last_ms = 0
 
         def read(self):
-            if not self.frames:
-                done[0] = True
-                return None
             frame = self.frames.pop(0)
             self.last_ms = frame.t_ms
+            if not self.frames:
+                done[0] = True
             return frame
 
         def elapsed_ms(self):
@@ -428,3 +427,223 @@ def test_monitoring_worker_switches_camera_on_v_and_picker_selection(tmp_path, m
     assert "Camera: FaceTime HD Camera" in feedback
     assert checks[-1]["camera"]["device"] == "FaceTime HD Camera"
     assert len(checks[-1]["cameras"]) == 2
+
+
+def test_monitoring_camera_switch_keeps_strictly_increasing_timestamps_for_vision_and_session(
+    tmp_path, monkeypatch
+):
+    from python_app.camera import CameraInfo
+
+    cameras = [
+        CameraInfo(index=0, name="iPhone Camera", builtin=False),
+        CameraInfo(index=1, name="FaceTime HD Camera", builtin=True),
+    ]
+    done = [False]
+
+    class ResettingClockCamera:
+        def __init__(self, device_id, device_name, times):
+            self.device_id = device_id
+            self.device_name = device_name
+            self.frames = [Frame(image=object(), t_ms=t) for t in times]
+            self.last_ms = 0
+
+        def read(self):
+            frame = self.frames.pop(0)
+            self.last_ms = frame.t_ms
+            if not self.frames:
+                done[0] = True
+            return frame
+
+        def elapsed_ms(self):
+            return self.last_ms
+
+        def close(self):
+            pass
+
+    opened = []
+
+    def open_cam(device):
+        opened.append(device)
+        if device in ("1", "auto"):
+            return ResettingClockCamera("1", "FaceTime HD Camera", (0, 500, 600, 700))
+        return ResettingClockCamera("0", "iPhone Camera", (0, 100, 200, 300))
+
+    worker = make_worker(tmp_path, monkeypatch, (0,), camera_device="auto")
+    worker.isInterruptionRequested = lambda: done[0]
+    worker.make_camera = lambda: open_cam("auto")
+    worker.open_camera = open_cam
+    worker.list_cameras_fn = lambda: cameras
+
+    vision = worker.make_vision()
+    orig_process = vision.process
+    seen_vision_t = []
+
+    def strict_mediapipe_process(frame):
+        # MediaPipe RunningMode.VIDEO raises ValueError whenever t_ms does not strictly increase.
+        if seen_vision_t and frame.t_ms <= seen_vision_t[-1]:
+            raise ValueError("Input timestamp must be monotonically increasing.")
+        seen_vision_t.append(frame.t_ms)
+        return orig_process(frame)
+
+    monkeypatch.setattr(vision, "process", strict_mediapipe_process)
+    worker.make_vision = lambda: vision
+
+    results = collect(worker)
+    worker.on_action("start")
+
+    def switch_sequence(_result):
+        if len(results) == 2:
+            worker.on_camera_selected("0")  # MacBook -> iPhone (clock resets to 0)
+        elif len(results) == 4:
+            worker.on_camera_selected("1")  # iPhone -> MacBook (clock resets to 0)
+
+    worker.result.connect(switch_sequence)
+    worker.run()
+
+    assert opened == ["auto", "0", "1"]
+    assert len(seen_vision_t) >= 6
+    assert all(a < b for a, b in zip(seen_vision_t, seen_vision_t[1:], strict=False))
+    with closing(connect(worker.db_path)) as conn:
+        obs_t = [
+            row[0]
+            for row in conn.execute("SELECT t_ms FROM observations ORDER BY rowid").fetchall()
+        ]
+    assert len(obs_t) >= 6
+    assert obs_t[0] == 0
+    assert all(a < b for a, b in zip(obs_t, obs_t[1:], strict=False))
+
+
+def test_monitoring_camera_switch_tolerates_warmup_and_coalesces_rapid_clicks(
+    tmp_path, monkeypatch
+):
+    from python_app.camera import CameraInfo
+
+    cameras = [
+        CameraInfo(index=0, name="iPhone Camera", builtin=False),
+        CameraInfo(index=1, name="FaceTime HD Camera", builtin=True),
+        CameraInfo(index=2, name="USB Webcam", builtin=False),
+    ]
+    opened, done = [], [False]
+
+    class WarmupCamera:
+        def __init__(self, device_id, device_name, frames):
+            self.device_id = device_id
+            self.device_name = device_name
+            self.frames = list(frames)
+            self.last_ms = 0
+
+        def read(self):
+            frame = self.frames.pop(0)
+            if frame is not None:
+                self.last_ms = frame.t_ms
+            if not self.frames:
+                done[0] = True
+            return frame
+
+        def elapsed_ms(self):
+            return self.last_ms
+
+        def close(self):
+            pass
+
+    def open_cam(device):
+        opened.append(device)
+        if device in ("1", "auto"):
+            return WarmupCamera(
+                "1", "FaceTime HD Camera", [Frame(None, 0), Frame(None, 100), Frame(None, 200)]
+            )
+        if device == "2":
+            # Two empty warmup reads before the sensor starts streaming frames.
+            return WarmupCamera("2", "USB Webcam", [None, None, Frame(None, 0), Frame(None, 100)])
+        return WarmupCamera("0", "iPhone Camera", [Frame(None, 0)])
+
+    worker = make_worker(tmp_path, monkeypatch, (0,), camera_device="auto")
+    worker.isInterruptionRequested = lambda: done[0]
+    worker.make_camera = lambda: open_cam("auto")
+    worker.open_camera = open_cam
+    worker.list_cameras_fn = lambda: cameras
+    monkeypatch.setattr(worker, "msleep", lambda _ms: None)
+
+    statuses = []
+    worker.status.connect(lambda kind, _msg: statuses.append(kind))
+    results = collect(worker)
+
+    def burst_switch(_result):
+        if len(results) == 1:
+            # User clicks iPhone then immediately clicks USB Webcam before worker drains.
+            worker.on_camera_selected("0")
+            worker.on_camera_selected("2")
+
+    worker.result.connect(burst_switch)
+    worker.run()
+
+    assert opened == ["auto", "2"]
+    assert "switching_camera" in statuses
+    assert "camera_lost" not in statuses
+
+
+def test_monitoring_camera_switch_recovers_when_avfoundation_reindexes_by_name(
+    tmp_path, monkeypatch
+):
+    from python_app.camera import CameraInfo
+
+    # Initially iPhone is 0 and FaceTime HD is 1; after closing iPhone, FaceTime HD shifts to 0.
+    state = {"phase": 0}
+
+    def list_cams():
+        if state["phase"] == 0:
+            return [
+                CameraInfo(index=0, name="iPhone Camera", builtin=False),
+                CameraInfo(index=1, name="FaceTime HD Camera", builtin=True),
+            ]
+        return [CameraInfo(index=0, name="FaceTime HD Camera", builtin=True)]
+
+    done, opened = [False], []
+
+    class Cam:
+        def __init__(self, device_id, device_name, times, *, on_close=None):
+            self.device_id = device_id
+            self.device_name = device_name
+            self.frames = [Frame(None, t) for t in times]
+            self.on_close = on_close
+
+        def read(self):
+            frame = self.frames.pop(0)
+            if not self.frames:
+                done[0] = True
+            return frame
+
+        def close(self):
+            if self.on_close:
+                self.on_close()
+
+    def open_cam(device):
+        opened.append(device)
+        if state["phase"] == 0 and device == "0":
+            return Cam(
+                "0",
+                "iPhone Camera",
+                (0, 100),
+                on_close=lambda: state.__setitem__("phase", 1),
+            )
+        if state["phase"] == 1 and device == "1":
+            raise RuntimeError('Camera "1" could not be opened.')
+        if state["phase"] == 1 and device in ("0", "FaceTime HD Camera"):
+            return Cam("0", "FaceTime HD Camera", (0, 100))
+        raise RuntimeError(f'Camera "{device}" could not be opened.')
+
+    worker = make_worker(tmp_path, monkeypatch, (0,), camera_device="0")
+    worker.isInterruptionRequested = lambda: done[0]
+    worker.make_camera = lambda: open_cam("0")
+    worker.open_camera = open_cam
+    worker.list_cameras_fn = list_cams
+    monkeypatch.setattr(worker, "msleep", lambda _ms: None)
+
+    checks = []
+    worker.checks.connect(checks.append)
+    results = collect(worker)
+    worker.result.connect(lambda _r: worker.on_camera_selected("1") if len(results) == 1 else None)
+    worker.run()
+
+    assert checks[-1]["camera"] == {"ok": True, "device": "FaceTime HD Camera"}
+    assert "0" in opened[1:] or "FaceTime HD Camera" in opened[1:]

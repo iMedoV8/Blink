@@ -413,10 +413,15 @@ class BlinkWindow(QMainWindow):
             if self.kss_dialog.isVisible():
                 self.kss_dialog.reject()
         elif kind in ("camera_lost", "vision_failed"):
+            self.ready.set_switching(False)
             self.video.clear()
             icon = "camera-off"
             self.video.set_message(message or "No camera picture", icon)
             self._show_lost(message or "No camera picture")
+        elif kind == "switching_camera":
+            self.ready.set_switching(True, message or "Switching camera…")
+            self.video.clear()
+            self.video.set_message(message or "Switching camera…")
         elif kind == "starting":
             self.video.set_message(message or "Camera starting…")
             self.video.clear()
@@ -429,6 +434,7 @@ class BlinkWindow(QMainWindow):
         rows = self.ready.checks
         cam = checks.get("camera")
         if isinstance(cam, dict):
+            self.ready.set_switching(False)
             rows["Camera"].set(cam.get("ok"), cam.get("text") or str(cam.get("device") or "camera"))
         if isinstance(checks.get("cameras"), list):
             self.ready.set_cameras(checks["cameras"], checks.get("camera_id"))

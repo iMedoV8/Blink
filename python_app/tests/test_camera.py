@@ -85,3 +85,39 @@ def test_monitoring_auto_camera_prefers_builtin_laptop_over_iphone(monkeypatch):
 
     partial = Camera.open("FaceTime")
     assert opened == [1, 1] and partial.device_name == "FaceTime HD Camera"
+
+
+def test_monitoring_camera_open_by_index_uses_discovered_backend(monkeypatch):
+    import cv2
+
+    from python_app import camera as camera_mod
+    from python_app.camera import CameraInfo
+
+    cameras = [
+        CameraInfo(index=0, name="iPhone Camera", backend=1200, builtin=False),
+        CameraInfo(index=1, name="FaceTime HD Camera", backend=1200, builtin=True),
+    ]
+    opened = []
+
+    class AvailableSource(FakeSource):
+        def isOpened(self):
+            return True
+
+    def fake_capture(*args):
+        opened.append(args)
+        return AvailableSource([])
+
+    monkeypatch.setattr(camera_mod, "list_cameras", lambda: cameras)
+    monkeypatch.setattr(cv2, "VideoCapture", fake_capture)
+    cam = Camera.open("1")
+    assert opened == [(1, 1200)]
+    assert cam.device_id == "1" and cam.device_name == "FaceTime HD Camera"
+
+
+def test_monitoring_camera_read_is_strictly_monotonic(monkeypatch):
+    from python_app import camera as camera_mod
+
+    monkeypatch.setattr(camera_mod.time, "monotonic_ns", lambda: 1_000_000_000)
+    cam = Camera(FakeSource([np.zeros((4, 4, 3)), np.zeros((4, 4, 3)), np.zeros((4, 4, 3))]))
+    times = [cam.read().t_ms for _ in range(3)]
+    assert times == [0, 1, 2]
