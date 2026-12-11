@@ -73,10 +73,14 @@ The phases and the week-by-week plan are in `docs/PROJECT_PLAN.md` §11 and `doc
 - `make docs`: the Word documentation pack (needs pandoc and Node.js)
 - `python python_app/storage/db.py`: create `data/blink.sqlite`
 
-- `python -m python_app.main --session-type demo`: Blink Live (camera, live model, study keys C, T, X, K)
+- `python -m python_app.main --session-type demo`: Blink Live (opens on the Ready screen; S start or stop, C set-up, T trials, X flag, K rating, Space acknowledge, M mute, ? all keys)
 - `make perf PY=.venv/bin/python`: the speed benchmark (frames per second, p50/p95 per frame, the SPEED-ALERT bound)
+- `make demo`: simulated study database, params v1 and results in `data/demo/` (example data, never a result)
+- `Rscript -e 'shiny::runApp("r/shiny")'`: Blink Lab; add `BLINK_DB="$PWD/data/demo/study.sqlite"` for the demo data
+- `make export`: the brief's 7-column event log as CSV
+- `QT_QPA_PLATFORM=offscreen .venv/bin/python tools/live_stills.py`: redraw the Blink Live stills in `docs/screens/live/`
 
-Not built yet: the dashboard (on the Analysis lead's open branches), `quarto render`.
+Needs Quarto installed: `quarto render r/quarto/paper.qmd` and the session-report PDF.
 
 ## When you finish
 
