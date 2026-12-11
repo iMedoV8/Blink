@@ -27,7 +27,7 @@ A flat package: one file per job.
 | `measures.py` | Pure maths: `ear()`, `mar()`, `head_angles()`, `hand_distances()` | Vision |
 | `vision.py` | `FrameFeatures` and `OBJECT_GROUPS` (the hand-off); `Vision`: MediaPipe face and hand landmarkers, YOLO on every Nth frame → one `FrameFeatures` record per frame | Vision |
 | `bench.py` | The speed benchmark (`make perf`) | Vision |
-| `detector.py` | `load_params()`, `WindowFeatures` (the ~10 features per second), `probabilities()` (softmax), `EventTracker`, `AlertPolicy` | App |
+| `detector.py` | `load_params()`, `WindowFeatures` (the 11 features per window), `probabilities()` (softmax), `EventTracker`, `AlertPolicy` | App |
 | `storage/db.py` (+ `schema.sql`), `storage/export.py` | Open the database, write rows in batches; `make export` writes the brief's CSV | App |
 | `window.py` → `ui/` | The PySide6 window ([D-026](decisions.md)): `ui/theme.py` (DESIGN.md tokens, bundled fonts, icons), `ui/widgets.py` (band, panels, bars, events, keys, Ready and help screens), `ui/strip.py` (recording strip), `ui/canvas.py` (camera picture and live face points), `ui/window.py` (layout C) | App |
 | `study.py` | The set-up steps, the trial prompts, the sleepiness prompt ([D-015](decisions.md)); Challenge tries | Vision (Challenge: App) |
@@ -118,7 +118,7 @@ Every `timing.step_ms` (half a second), over the last `timing.window_ms` (one se
 
 1. **Valid?** If the share of frames with a visible face is below `visibility_floor` (0.5, so fewer than half), there are no features: the state is **`Unknown`**.
 2. **Personal values:** use this participant's accepted calibration if there is one, otherwise `population`.
-3. **The ten features:**
+3. **The eleven features:**
 
 | Feature | Meaning |
 |---|---|
@@ -129,6 +129,7 @@ Every `timing.step_ms` (half a second), over the last `timing.window_ms` (one se
 | `mar_max` | Largest mouth opening in the window |
 | `hand_mouth_min`, `hand_ear_min` | Closest hand–mouth / hand–ear distance; `features.fill` if no hand was seen |
 | `phone_score`, `cup_score`, `food_score` | Highest YOLO score for a phone / cup or bottle / food; 0 if YOLO looked and saw none |
+| `blink_rate` | Open-to-closed EAR transitions among visible frames with valid EAR, scaled to blinks per minute using the configured window duration ([D-029](decisions.md)) |
 
 4. **Probabilities (softmax):** standardise each feature with `center` and `scale`; score each state = intercept + coefficients · features; probability = exp(score) ÷ sum of exp(scores).
 5. **Primary state:** the most probable state; on a near tie the screen uses the fixed priority Drowsy > Using Phone > Distracted > Drinking > Eating > Normal. All six probabilities are saved.

@@ -44,3 +44,13 @@ test_that("ACCURACY: event scores use only the scored sessions' Normal time", {
   scores <- event_scores(window_probs, trials, c("Normal", "Drowsy"), 0.6, 0.4, 1000)
   expect_equal(scores[["false_per_normal_hour"]], 2)
 })
+
+test_that("ACCURACY: a matching event that runs into Normal time counts once", {
+  wp <- data.frame(session_id = "S1", t_end_ms = seq(0, 4500, by = 500),
+                   Drowsy = c(.9, .9, .9, .9, .1, .1, .9, .9, .9, .1))
+  trials <- data.frame(session_id = "S1", instructed = c("Drowsy", "Normal"),
+                       start_t_ms = c(0, 1500), end_t_ms = c(1500, 4500), excluded = 0)
+  scores <- event_scores(wp, trials, c("Normal", "Drowsy"), .6, .4, 1000)
+  expect_equal(scores[["f1"]], 2 / 3)  # One true positive and one false positive.
+  expect_equal(scores[["false_per_normal_hour"]], 1 / (3000 / 3.6e6))
+})

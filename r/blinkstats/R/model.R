@@ -1,17 +1,20 @@
-# The ten window features, the personal/population set-up values, and the six-state model.
+# The eleven window features, the personal/population set-up values, and the six-state model.
 
 BLINK_STATES <- c("Normal", "Drowsy", "Distracted", "Using Phone", "Eating", "Drinking")
 FEATURE_NAMES <- c("ear_z", "closed_frac", "yaw_z", "pitch_z", "mar_max", "hand_mouth_min",
-                   "hand_ear_min", "phone_score", "cup_score", "food_score")
+                   "hand_ear_min", "phone_score", "cup_score", "food_score", "blink_rate")
 # Same table as OBJECT_GROUPS in python_app/vision.py: YOLO class name -> group
 OBJECT_GROUPS <- c("cell phone" = "phone", cup = "cup", bottle = "cup", banana = "food",
                    apple = "food", sandwich = "food", orange = "food", "hot dog" = "food",
                    pizza = "food", donut = "food", cake = "food")
 
-#' The ten features of one window (design.md section 5); NULL when too little face is visible
-features_of_window <- function(w, me, fill, visibility_floor) {
+#' The eleven features of one window (design.md section 5); NULL when too little face is visible
+features_of_window <- function(w, me, fill, visibility_floor, window_ms) {
   visible <- w[!is.na(w$visibility) & w$visibility > 0, ]
   if (nrow(w) == 0 || nrow(visible) / nrow(w) < visibility_floor) return(NULL)
+  ear <- visible$ear_avg[order(visible$t_ms)]
+  closed <- ear[!is.na(ear)] < me$ear_threshold
+  blinks <- sum(diff(as.integer(closed)) == 1L)
   group <- unname(OBJECT_GROUPS[as.character(w$obj_class)])     # NA for anything not ours
   best <- function(g) {                                        # highest score in the group, or 0
     s <- w$obj_score[!is.na(group) & group == g]
@@ -28,17 +31,22 @@ features_of_window <- function(w, me, fill, visibility_floor) {
          mar_max = suppressWarnings(max(visible$mar, na.rm = TRUE)),
          hand_mouth_min = nearest(w$hand_mouth_d, fill$hand_mouth_min),
          hand_ear_min = nearest(w$hand_ear_d, fill$hand_ear_min),
-         phone_score = best("phone"), cup_score = best("cup"), food_score = best("food"))
+         phone_score = best("phone"), cup_score = best("cup"), food_score = best("food"),
+         blink_rate = blinks * 60000 / window_ms)
   if (all(is.finite(f))) f else NULL
 }
 
 #' Features for every window of ONE session: one row per window end, every step_ms
 window_features <- function(obs, me, fill, timing) {
+  if (nrow(obs) == 0L || max(obs$t_ms) < timing$window_ms) return(NULL)
+  obs <- obs[order(obs$t_ms), , drop = FALSE]
   ends <- seq(timing$window_ms, max(obs$t_ms), by = timing$step_ms)
-  rows <- lapply(ends, function(t_end) {
-    w <- obs[obs$t_ms > t_end - timing$window_ms & obs$t_ms <= t_end, ]
-    f <- features_of_window(w, me, fill, timing$visibility_floor)
-    if (is.null(f)) NULL else data.frame(session_id = obs$session_id[1], t_end_ms = t_end, t(f))
+  left <- findInterval(ends - timing$window_ms, obs$t_ms)
+  right <- findInterval(ends, obs$t_ms)
+  rows <- lapply(which(right > left), function(i) {
+    w <- obs[seq.int(left[i] + 1L, right[i]), ]
+    f <- features_of_window(w, me, fill, timing$visibility_floor, timing$window_ms)
+    if (is.null(f)) NULL else data.frame(session_id = obs$session_id[1], t_end_ms = ends[i], t(f))
   })
   do.call(rbind, rows)
 }
@@ -58,15 +66,25 @@ fit_ear_mixture <- function(ear) {
   mu <- unname(m$parameters$mean)
   sd <- unname(sqrt(m$parameters$variance$sigmasq))
   w <- unname(m$parameters$pro)
+  if (length(unique(mu)) != 2L || length(sd) != 2L ||
+      any(!is.finite(c(mu, sd, w))) || any(sd <= 0)) {
+    stop("the mixture did not identify two usable eye-openness groups", call. = FALSE)
+  }
   c_ <- which.min(mu); o <- which.max(mu)                              # closed = lower mean
   crossing <- function(t) w[c_] * stats::dnorm(t, mu[c_], sd[c_]) - w[o] * stats::dnorm(t, mu[o], sd[o])
-  list(ear_threshold = stats::uniroot(crossing, c(mu[c_], mu[o]))$root,
+  limits <- c(mu[c_], mu[o])
+  if (prod(crossing(limits)) > 0) {
+    stop("the fitted eye-openness curves do not cross between their means", call. = FALSE)
+  }
+  list(ear_threshold = stats::uniroot(crossing, limits)$root,
        ear_open_mu = mu[o], ear_open_sd = sd[o], closed_mu = mu[c_], closed_sd = sd[c_])
 }
 
 #' Population set-up values: the fallback, and the "fixed" comparison for H1
 population_values <- function(ear, forward) {
-  e <- fit_ear_mixture(ear)
+  e <- tryCatch(fit_ear_mixture(ear), error = function(err) {
+    stop("Cannot fit population eye-openness values: ", conditionMessage(err), call. = FALSE)
+  })
   list(ear_threshold = e$ear_threshold, ear_open_mu = e$ear_open_mu, ear_open_sd = e$ear_open_sd,
        yaw_mu = mean(forward$yaw_deg, na.rm = TRUE), yaw_sd = stats::sd(forward$yaw_deg, na.rm = TRUE),
        pitch_mu = mean(forward$pitch_deg, na.rm = TRUE),

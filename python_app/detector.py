@@ -38,6 +38,7 @@ FEATURE_NAMES = (
     "phone_score",
     "cup_score",
     "food_score",
+    "blink_rate",
 )
 PRIORITY = ["Drowsy", "Using Phone", "Distracted", "Drinking", "Eating", "Normal"]
 
@@ -261,13 +262,18 @@ class WindowFeatures:
             self.frames.popleft()
 
     def compute(self) -> dict | None:
-        """The ten features, or None when too little of the window shows a face (Unknown)."""
+        """The eleven features, or None when too little of the window shows a face (Unknown)."""
         frames = list(self.frames)
         visible = [f for f in frames if f.visibility > 0]
         if not frames or len(visible) / len(frames) < self.timing["visibility_floor"]:
             return None
         me = self.me
-        ear_mean = mean_or_none([f.ear_avg for f in visible])
+        ears = [f.ear_avg for f in sorted(visible, key=lambda f: f.t_ms) if f.ear_avg is not None]
+        threshold = me["ear_threshold"]
+        blinks = sum(
+            before >= threshold > after for before, after in zip(ears[:-1], ears[1:], strict=True)
+        )
+        ear_mean = mean_or_none(ears)
         pitch_mean = mean_or_none([f.pitch_deg for f in visible])
         mars = [f.mar for f in visible if f.mar is not None]
         mouth = [f.hand_mouth_d for f in frames if f.hand_mouth_d is not None]
@@ -283,7 +289,7 @@ class WindowFeatures:
         pitch_z = None if pitch_mean is None else (pitch_mean - me["pitch_mu"]) / me["pitch_sd"]
         feats = {
             "ear_z": ear_z,
-            "closed_frac": closed_frac([f.ear_avg for f in visible], me["ear_threshold"]),
+            "closed_frac": closed_frac(ears, threshold),
             "yaw_z": mean_abs_z([f.yaw_deg for f in visible], me["yaw_mu"], me["yaw_sd"]),
             "pitch_z": pitch_z,
             "mar_max": max(mars, default=None),
@@ -292,6 +298,7 @@ class WindowFeatures:
             "phone_score": best("phone"),
             "cup_score": best("cup"),
             "food_score": best("food"),
+            "blink_rate": blinks * 60_000 / self.timing["window_ms"],
         }
         return None if any(v is None for v in feats.values()) else feats
 
