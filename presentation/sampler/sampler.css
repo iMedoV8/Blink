@@ -148,3 +148,12 @@ svg text { font-feature-settings: "tnum" 1; }
 .night .light.ribbon svg { position: absolute; inset: 0; filter: blur(34px) saturate(1.2); }
 /* 3 · lit face: a halo behind the subject only */
 .night .light.halo i { position: absolute; border-radius: 50%; }
+
+/* ---------- lit face, round 3 (12 Dec): the bars float as rounded glass panels, like the chart card ---------- */
+.stage.night[data-light="halo"] .bar { left: 24px; right: 24px; top: 18px; height: 54px; padding: 0 28px; border-radius: 16px;
+  background: rgba(255,255,255,.68); border: 1px solid rgba(255,255,255,.95);
+  box-shadow: 0 1px 0 var(--rule), 0 22px 44px -30px rgba(30,50,90,.30); }
+.stage.night[data-light="halo"] .strip { left: 24px; right: 24px; bottom: 18px; height: 150px; border-radius: 22px; overflow: hidden;
+  background: rgba(255,255,255,.68); border: 1px solid rgba(255,255,255,.95);
+  box-shadow: 0 1px 0 var(--rule), 0 -10px 50px -34px rgba(30,50,90,.30), 0 26px 50px -34px rgba(30,50,90,.30); }
+.stage.night[data-light="halo"] .card { top: 92px; height: 580px; }

@@ -64,7 +64,7 @@ function face(opts){
       new THREE.Color(opts.underglow[0]).lerp(new THREE.Color(opts.underglow[1]), k).toArray(gcol, i * 3); gsize[i] = opts.ptSize * 5.5; }
     const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', geo.getAttribute('position'));
     g2.setAttribute('size', new THREE.BufferAttribute(gsize, 1)); g2.setAttribute('color', new THREE.BufferAttribute(gcol, 3));
-    const m2 = mat.clone(); m2.uniforms = {uPx: {value: mat.uniforms.uPx.value}, uSoft: {value: 0.5}, uAlpha: {value: 0.16}};
+    const m2 = mat.clone(); m2.uniforms = {uPx: {value: mat.uniforms.uPx.value}, uSoft: {value: 0.5}, uAlpha: {value: opts.underglowAlpha || 0.16}};
     group.add(new THREE.Points(g2, m2));
   }
   group.add(new THREE.Points(geo, mat));
@@ -109,9 +109,12 @@ function face(opts){
 
 /* ============================== the recording strip (Night) ============================== */
 function strip(active){
-  const box = html(`<div class="strip"><svg viewBox="0 0 ${W} 150" width="${W}" height="150"></svg></div>`); stage.appendChild(box);
+  const box = html(`<div class="strip"><svg></svg></div>`); stage.appendChild(box);
+  /* the strip may be full width or a floating panel: draw to its own size */
+  const SW = stage.querySelector('.strip').clientWidth || W, inset = SW < W ? 36 : 56;
   const svg = stage.querySelector('.strip svg');
-  const x0 = 210, x1 = W - 56, y0 = 22, y1 = 92;
+  svg.setAttribute('viewBox', `0 0 ${SW} 150`); svg.setAttribute('width', SW); svg.setAttribute('height', 150);
+  const x0 = inset + 154, x1 = SW - inset, y0 = 22, y1 = 92;
   for (let x = x0; x <= x1; x += 48) svgEl('line', {x1: x, x2: x, y1: 14, y2: 100, stroke: css('--grid'), 'stroke-width': 1}, svg);
   const lo = 0.08, hi = 0.38, yv = v => y1 - (v - lo) / (hi - lo) * (y1 - y0);
   /* the trace is P01's own simulated set-up, in order: look ahead, blink, eyes closed */
@@ -120,8 +123,8 @@ function strip(active){
   svgEl('line', {x1: x0, x2: x1, y1: yv(P1.threshold), y2: yv(P1.threshold), stroke: css('--ink3'), 'stroke-dasharray': '3 5', 'stroke-width': 1}, svg);
   const tr = svgEl('path', {d, fill: 'none', stroke: css('--ear'), 'stroke-width': 1.8, 'stroke-linejoin': 'round'}, svg);
   const lab = (x, y, t, c, w = 600, s = 14, anchor = 'start', fam = 'Inter') => { const tx = svgEl('text', {x, y, fill: c, 'font-size': s, 'font-weight': w, 'font-family': fam, 'text-anchor': anchor}, svg); tx.textContent = t; return tx; };
-  lab(56, 50, 'EAR', css('--ear'), 700, 16);
-  lab(56, 70, 'eye openness', css('--ink3'), 400, 13);
+  lab(inset, 50, 'EAR', css('--ear'), 700, 16);
+  lab(inset, 70, 'eye openness', css('--ink3'), 400, 13);
   lab(x1, yv(P1.threshold) - 6, `cut ${f3(P1.threshold)}`, css('--ink3'), 500, 12, 'end', 'Roboto Mono');
   const acts = [['Brain', 'Ahmed'], ['Eyes', 'Ammar'], ['Voice', 'Yasmine'], ['Trial', 'Omar']], aw = (x1 - x0) / 4;
   acts.forEach(([a, who], i) => {
@@ -222,7 +225,7 @@ const build = {
       if (LIGHT === 'halo') {
         const spots = slide === 'title'
           ? [[760, 40, 760, 720, 'radial-gradient(closest-side, rgba(150,195,250,.55), rgba(150,195,250,.18) 55%, rgba(150,195,250,0))'],
-             [820, 330, 420, 360, 'radial-gradient(closest-side, rgba(214,140,180,.30), rgba(214,140,180,0))']]
+             [820, 330, 420, 360, 'radial-gradient(closest-side, rgba(214,140,180,.12), rgba(214,140,180,0))']]
           : [[560, 20, 1100, 760, 'radial-gradient(closest-side, rgba(150,195,250,.40), rgba(150,195,250,0))']];
         stage.append(html(`<div class="light halo">${spots.map(([x, y, w, h, bg]) => `<i style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:${bg}"></i>`).join('')}<div class="grain"></div></div>`));
         return;
@@ -246,7 +249,7 @@ const build = {
       stage.append(html(`<div class="bar"><b>Blink</b><span>Advanced Statistics · December 2026</span><span class="r rec"><i></i>params v1 · simulated</span></div>
         <div class="title"><h1>Blink</h1><p>${TITLE_LINE}</p></div>
         <div class="who">${team.map((t, i) => `<span><b>${['Brain', 'Eyes', 'Voice', 'Trial'][i]}</b>${t}</span>`).join('')}</div>`));
-      face({x: 9.6, y: 1.6, scale: 1.02, yaw: -0.72, pitch: 0.06, ptSize: 0.3, eyeSize: 0.52, soft: 0.12, alpha: 0.95, additive: false, eyeLine: 0.9, tint: GLOW === 'rich' ? ['#B0487F', '#2F6FC0'] : null, underglow: LIGHT === 'halo' ? ['#E58BBE', '#7DB4F5'] : null});
+      face({x: 9.6, y: 1.6, scale: 1.02, yaw: -0.72, pitch: 0.06, ptSize: 0.3, eyeSize: 0.52, soft: 0.12, alpha: 0.95, additive: false, eyeLine: 0.9, tint: GLOW === 'rich' ? ['#B0487F', '#2F6FC0'] : null, underglow: LIGHT === 'halo' ? ['#E58BBE', '#7DB4F5'] : null, underglowAlpha: 0.06});
       strip(0);
       if (!STILL) gsap.from('.title h1, .title p, .who', {opacity: 0, y: 26, filter: 'blur(8px)', duration: 1.2, stagger: .12, ease: 'expo.out', delay: .2});
     },
