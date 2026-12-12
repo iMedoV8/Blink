@@ -5,11 +5,11 @@
 'use strict';
 const Q = new URLSearchParams(location.search);
 const LOOK = Q.get('look') || 'night', THEME = Q.get('theme') || 'dark', SLIDE = Q.get('slide') || 'title';
-const GLOW = Q.get('glow'), LIGHT = Q.get('light');
+const GLOW = Q.get('glow'), LIGHT = Q.get('light'), CHROME = Q.get('chrome');
 const STILL = Q.has('still') || matchMedia('(prefers-reduced-motion: reduce)').matches;
 const W = 1600, H = 900, NS = 'http://www.w3.org/2000/svg';
 const stage = document.getElementById('stage');
-stage.dataset.look = LOOK; stage.dataset.theme = THEME; if (GLOW && LOOK === 'night') stage.dataset.glow = GLOW; if (LIGHT && LOOK === 'night') stage.dataset.light = LIGHT; stage.classList.add(LOOK);
+stage.dataset.look = LOOK; stage.dataset.theme = THEME; if (GLOW && LOOK === 'night') stage.dataset.glow = GLOW; if (LIGHT && LOOK === 'night') stage.dataset.light = LIGHT; if (CHROME && LOOK === 'night') stage.dataset.chrome = CHROME; stage.classList.add(LOOK);
 const css = n => getComputedStyle(stage).getPropertyValue(n).trim();
 const P1 = SAMPLE.people[0], P2 = SAMPLE.people[1], POP = SAMPLE.population_threshold;
 const f3 = v => v.toFixed(3);
@@ -111,10 +111,10 @@ function face(opts){
 function strip(active){
   const box = html(`<div class="strip"><svg></svg></div>`); stage.appendChild(box);
   /* the strip may be full width or a floating panel: draw to its own size */
-  const SW = stage.querySelector('.strip').clientWidth || W, inset = SW < W ? 36 : 56;
+  const sEl = stage.querySelector('.strip'), SW = sEl.clientWidth || W, inset = CHROME ? 112 - sEl.offsetLeft : SW < W ? 36 : 56;  /* with a frame, labels share the titles' 112 px edge */
   const svg = stage.querySelector('.strip svg');
   svg.setAttribute('viewBox', `0 0 ${SW} 150`); svg.setAttribute('width', SW); svg.setAttribute('height', 150);
-  const x0 = inset + 154, x1 = SW - inset, y0 = 22, y1 = 92;
+  const x0 = inset + 154, x1 = SW - (CHROME ? 36 : inset), y0 = 22, y1 = 92;
   for (let x = x0; x <= x1; x += 48) svgEl('line', {x1: x, x2: x, y1: 14, y2: 100, stroke: css('--grid'), 'stroke-width': 1}, svg);
   const lo = 0.08, hi = 0.38, yv = v => y1 - (v - lo) / (hi - lo) * (y1 - y0);
   /* the trace is P01's own simulated set-up, in order: look ahead, blink, eyes closed */

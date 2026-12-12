@@ -157,3 +157,17 @@ svg text { font-feature-settings: "tnum" 1; }
   background: rgba(255,255,255,.68); border: 1px solid rgba(255,255,255,.95);
   box-shadow: 0 1px 0 var(--rule), 0 -10px 50px -34px rgba(30,50,90,.30), 0 26px 50px -34px rgba(30,50,90,.30); }
 .stage.night[data-light="halo"] .card { top: 92px; height: 580px; }
+
+/* ---------- round 4 (12 Dec): one margin (40 px) and one radius (22 px) for everything ----------
+   ?chrome=strip : only the data is rounded (the strip and the chart card); the top bar is plain text
+   ?chrome=open  : the chart card is the only rounded object; the bars are text over hairlines        */
+.stage.night[data-chrome] .bar { left: 40px; right: 40px; top: 0; height: 64px; padding: 0; border: 0; border-radius: 0;
+  background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.stage.night[data-chrome] .card { left: 620px; right: 40px; width: auto; top: 96px; height: 576px; border-radius: 22px; }
+.stage.night[data-chrome="strip"] .strip { left: 40px; right: 40px; bottom: 24px; height: 150px; border-radius: 22px; overflow: hidden;
+  background: rgba(255,255,255,.66); border: 1px solid rgba(255,255,255,.95);
+  box-shadow: 0 1px 0 var(--rule), 0 26px 50px -36px rgba(30,50,90,.30); }
+.stage.night[data-chrome="open"] .bar { border-bottom: 1px solid var(--rule); }
+.stage.night[data-chrome="open"] .strip { left: 40px; right: 40px; bottom: 0; height: 150px; border: 0; border-top: 1px solid var(--rule);
+  border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.stage.night[data-chrome] .bar { padding-left: 72px; }   /* the bar's text starts on the titles' 112 px edge */
