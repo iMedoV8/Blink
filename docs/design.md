@@ -150,11 +150,11 @@ Every `timing.step_ms` (half a second), over the last `timing.window_ms` (one se
 | Area | Shows |
 |---|---|
 | Video | The camera picture (landmarks optional) |
-| State card | The primary state in green / amber / red, and an `UNCALIBRATED` badge when not calibrated |
+| State card | The primary state in its behaviour colour; current probability, time in state, EAR and head pose; and an `UNCALIBRATED` badge when not calibrated |
 | Probability bars | The six probabilities |
 | Warning banner | The current warning, with an Acknowledge button; sound on/off |
 | Event list | Recent events with time, behaviour and confidence |
-| Status bar | Session, participant, params version, FPS |
+| Status bar | Session, participant, params version, FPS and the Python → R → SQLite data path |
 
 A session starts when the app opens and ends when it closes. Keyboard shortcuts: **C** personal set-up, **T** start the acted trials, **K** enter a sleepiness rating, **X** flag the current trial as not acted properly, **1–6** Challenge result, **M** mute.
 
@@ -162,13 +162,13 @@ A session starts when the app opens and ends when it closes. Keyboard shortcuts:
 
 | Tab | Shows |
 |---|---|
-| Live | Current state, probabilities, open events and warnings, updated every second |
+| Live | Current state and evidence, saved EAR/yaw/pitch measurements, six probabilities, open events, warnings and a 65-second recording strip, updated every second; an optional tour explains the real screen without changing session state |
 | Analysis | Every brief analysis with filters; **Black Box**: pick an event to see its 20-second chart of measurements and probabilities |
 | Results | Accuracy and confusion matrix, reliability chart, personal vs population, eye closure vs sleepiness, Challenge score |
 
 **Quarto.** `r/quarto/paper.qmd` (the paper) and `r/quarto/session_report.qmd` (one report per session).
 
-Look and feel (colours, fonts, how warnings look) are agreed with the team as still images before building (rule in [RULES.md §8](../RULES.md#8-design)). The proposed look is in [DESIGN.md](../DESIGN.md); every screen, with its still image and how to build it, is in [design/README.md](../design/README.md). Proposed: Blink Live uses the full-camera layout with floating panels, Blink Lab a left navigation column ([OQ-24](00-open-questions.md)).
+Look and feel follows the supplied Blink Live HTML reference for the shared dark palette and glass panels. The design tokens are in [DESIGN.md](../DESIGN.md); screen stills are indexed in [design/README.md](../design/README.md). Blink Live keeps the full-camera layout with floating panels; Blink Lab keeps its left navigation column and adds a factual Python → R → SQLite pipeline panel on Live.
 
 ## 8. Privacy and safety by design
 

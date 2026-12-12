@@ -76,6 +76,21 @@ clock <- function(t) if (length(t) == 0 || is.na(t)) dash else format(t, "%H:%M:
 local_clock <- function(utc) clock(utc_time(utc))            # saved in UTC, shown in local time
 or_dash <- function(x) if (length(x) == 0 || is.na(x)) dash else x
 SEVERITY <- c(OFF = 0, INFO = 1, WARNING = 2, CRITICAL = 3)
+dashboard_plot <- function(plot) {
+  plot + ggplot2::theme(
+    plot.background = ggplot2::element_rect(fill = "#0F1726", colour = NA),
+    panel.background = ggplot2::element_rect(fill = "#0A0F17", colour = NA),
+    panel.grid.major = ggplot2::element_line(colour = "#22304A", linewidth = 0.35),
+    axis.text = ggplot2::element_text(colour = "#9AA8BC"),
+    axis.title = ggplot2::element_text(colour = "#9AA8BC"),
+    strip.background = ggplot2::element_rect(fill = "#111B2C", colour = NA),
+    strip.text = ggplot2::element_text(colour = "#E6ECF5", face = "bold"),
+    legend.background = ggplot2::element_rect(fill = "#0F1726", colour = NA),
+    legend.key = ggplot2::element_rect(fill = "#0F1726", colour = NA),
+    legend.text = ggplot2::element_text(colour = "#9AA8BC"),
+    legend.title = ggplot2::element_text(colour = "#E6ECF5"),
+    plot.title = ggplot2::element_text(colour = "#E6ECF5"))
+}
 p_column <- function(state) P_COLUMNS[match(state, BLINK_STATES)]
 is_simulated_model <- function(version) {
   version %in% "simulated" | grepl("^(params_)?v0($|[-_])|-simulated$", version)
@@ -105,19 +120,24 @@ live_tab <- div(class = "lab-page",
     div(class = "ctx-action",
         tags$label(`for` = "live_session", class = "ctx-label", "Change session"),
         selectInput("live_session", NULL, choices = c("Follow live (newest)" = ""), selectize = FALSE,
-                    width = "220px"))),
+                    width = "220px"),
+        actionButton("tour_start", "Take the tour", class = "btn-lab btn-tour"))),
   div(class = "lab-content",
     uiOutput("alert"),
     uiOutput("empty"),
-    div(class = "live-grid",
-      div(class = "state-col",
+    div(class = "live-layout",
+      div(class = "state-col live-panel",
         div(class = "state-head", uiOutput("state_icon", inline = TRUE),
             textOutput("state", container = span)),
         uiOutput("state_numbers"),
-        uiOutput("calibration_line"),
+        uiOutput("calibration_line")),
+      div(class = "measurement-panel live-panel",
+        h2(class = "section-heading", "The measurements behind the state"),
+        uiOutput("measurements")),
+      div(class = "probability-panel live-panel",
         h2(class = "section-heading", "All six states"),
         uiOutput("probs")),
-      div(class = "events-col",
+      div(class = "events-col live-panel",
         h2(class = "section-heading", "Open events and warnings"),
         uiOutput("events_table"),
         p(class = "caption", paste("Open events first, then those that ended in this session.",
@@ -125,7 +145,8 @@ live_tab <- div(class = "lab-page",
     div(class = "strip-head",
         h2(class = "section-heading", "Last 65 seconds"),
         textOutput("strip_meta", container = span)),
-    div(class = "strip", plotOutput("strip", height = "300px"))))
+    div(class = "strip", plotOutput("strip", height = "300px")),
+    uiOutput("pipeline")))
 
 placeholder <- function(title, text) {
   div(class = "lab-page",
@@ -205,10 +226,10 @@ results_tab <- div(class = "lab-page",                     # guide Phase 6 Step 
     textOutput("challenge_text", container = p),
     plotOutput("challenge_curve", height = 250)))
 
-theme <- bs_theme(version = 5, bg = "#F4F6F9", fg = "#121A26", primary = "#121A26",
+theme <- bs_theme(version = 5, bg = "#060A12", fg = "#E6ECF5", primary = "#E6ECF5",
                   base_font = font_collection("Inter", "Segoe UI", "system-ui", "sans-serif"),
                   code_font = font_collection("Roboto Mono", "Consolas", "monospace"),
-                  "border-radius" = "0", "enable-rounded" = FALSE, "enable-shadows" = FALSE)
+                  "border-radius" = "1rem", "enable-rounded" = TRUE, "enable-shadows" = FALSE)
 
 ui <- page(theme = theme, title = "Blink Lab", lang = "en",
   tags$head(tags$link(rel = "stylesheet", href = "blink.css"),
@@ -291,6 +312,80 @@ server <- function(input, output, session) {
         p(strong("No rows saved yet."), " Start Blink Live, or feed simulated rows with ",
           tags$code("Rscript r/shiny/dev/feed_sim.R"), "."))
   })
+  output$measurements <- renderUI({
+    r <- rows()
+    req(nrow(r) > 0)
+    one <- r[1, ]
+    metric <- function(label, value, unit, colour, lower, upper) {
+      present <- length(value) > 0 && is.finite(value)
+      shown <- if (present) paste0(fmt_num(value), unit) else dash
+      position <- if (!present) 50 else 100 * min(1, max(0, (value - lower) / (upper - lower)))
+      offset <- if (label == "EAR") 0 else position
+      span_width <- if (label == "EAR") sprintf("%.1f%%", position) else "8px"
+      tags$div(class = "measurement-row",
+        tags$div(class = "measurement-label", span(label), span(class = "mono", shown)),
+        tags$div(class = "measurement-track",
+          tags$span(class = if (label == "EAR") "measurement-fill" else "measurement-marker",
+                    style = sprintf("left:%.1f%%;width:%s;background:%s",
+                                    offset, span_width, colour))))
+    }
+    ear <- one$ear_avg[1]
+    unknown <- identical(one$primary_state[1], "Unknown")
+    div(class = "measurement-readout",
+      div(class = "measurement-eye", state_icon(if (unknown) "Unknown" else one$primary_state[1], 52),
+          div(span(class = "measure-eyebrow", "Eye openness"),
+              strong(class = "mono", fmt_num(ear)), span("EAR · latest saved row"))),
+      div(class = "measurement-axes",
+        metric("EAR", ear, "", "#7FAEF0", 0, 0.5),
+        metric("Yaw", one$yaw_deg[1], "°", "#E4C27A", -90, 90),
+        metric("Pitch", one$pitch_deg[1], "°", "#B9A3E3", -90, 90)),
+      div(class = "measurement-foot", "Numeric measurements only · Blink Lab stores no camera video"))
+  })
+  tour_titles <- c("Meet Bli", "Read the current state", "Compare all six states",
+                   "Review recent events", "Follow the recording and data path")
+  tour_copy <- c(
+    "Blink Lab reads saved measurements and events. The camera stays local to Blink Live; this dashboard does not show or store video.",
+    "The state is paired with its probability, time in state and eye openness. Missing measurements stay marked as —, and a missing face stays Unknown.",
+    "The six rows show the probabilities saved with the selected observation. If the session has no saved probabilities, the dashboard shows — instead of inventing values.",
+    "Events are counted once from the events table. Open events appear first; ended events keep their measured duration and alert level.",
+    "The 65-second strip shows state, EAR, yaw and pitch with gaps when the face was missing. Python measures, R supplies the decision parameters, and SQLite saves rows.")
+  tour_index <- reactiveVal(1)
+  output$tour_content <- renderUI({
+    i <- tour_index()
+    div(class = "tour-content",
+      div(class = "tour-guide", state_icon("Normal", 28), span("Bli's guided tour"),
+          span(class = "tour-count mono", sprintf("%d / %d", i, length(tour_titles)))),
+      h2(tour_titles[i]), p(tour_copy[i]),
+      div(class = "tour-dots", lapply(seq_along(tour_titles), function(j)
+        span(class = if (j == i) "tour-dot active" else "tour-dot"))))
+  })
+  observeEvent(input$tour_start, {
+    tour_index(1)
+    showModal(modalDialog(
+      uiOutput("tour_content"),
+      footer = tagList(actionButton("tour_prev", "← Back", class = "btn-lab"),
+                       actionButton("tour_next", "Next →", class = "btn-lab btn-tour-next"),
+                       modalButton("Close tour")),
+      easyClose = TRUE, fade = TRUE, size = "m"
+    ))
+  })
+  observeEvent(input$tour_next, {
+    tour_index(if (tour_index() >= length(tour_titles)) 1 else tour_index() + 1)
+  })
+  observeEvent(input$tour_prev, {
+    tour_index(max(1, tour_index() - 1))
+  })
+  output$pipeline <- renderUI(div(class = "pipeline-panel",
+    div(class = "pipeline-head", h2(class = "section-heading", "Python measures, R decides"),
+        span("Python reads the current parameter file; Blink Lab reads saved rows.")),
+    div(class = "pipeline-flow",
+      div(class = "pipeline-step", strong("Camera"), tags$small("frames processed locally")),
+      span(class = "pipeline-arrow", "→"),
+      div(class = "pipeline-step", strong("Measure"), tags$small("Python · points and features")),
+      span(class = "pipeline-arrow", "→"),
+      div(class = "pipeline-step", strong("Decide"), tags$small("R · params file")),
+      span(class = "pipeline-arrow", "→"),
+      div(class = "pipeline-step", strong("Warn + save"), tags$small("SQLite · no video")))))
 
   # ---- Context bar ----
   output$ctx_session <- renderUI({
@@ -424,8 +519,8 @@ server <- function(input, output, session) {
   output$strip <- renderPlot({
     r <- rows()
     req(nrow(r) > 1)
-    plot_recording_strip(r, events())
-  }, res = 96, bg = "#FFFFFF")
+    dashboard_plot(plot_recording_strip(r, events()))
+  }, res = 96, bg = "#0A0F17")
   # ---- Analysis and Black Box (guide Phase 2 Step 4) ----
   data <- eventReactive(input$reload, {
     if (file.exists(db_path)) return(load_blink(db_path))
@@ -487,13 +582,13 @@ server <- function(input, output, session) {
   output$risk_minutes <- renderPlot({
     d <- brief_time()$risky_minutes
     validate(need(nrow(d) %||% 0L, "No visible observations saved yet."))
-    plot_risky_minutes(d)
-  })
+    dashboard_plot(plot_risky_minutes(d))
+  }, bg = "#0A0F17")
   output$confidence_by_behaviour <- renderPlot({
     d <- brief_time()$confidence
     validate(need(nrow(d) > 0, "No finished events with probabilities yet."))
-    plot_event_confidence(d)
-  })
+    dashboard_plot(plot_event_confidence(d))
+  }, bg = "#0A0F17")
   output$report_action <- renderUI({
     req(input$session %in% data()$sessions$session_id)
     downloadButton("session_report", "Download session PDF", class = "btn-lab")
@@ -594,8 +689,8 @@ server <- function(input, output, session) {
   output$blackbox <- renderPlot({
     req(input$event)
     d <- data()
-    black_box_plot(d$observations, d$events[d$events$event_id == input$event, ])
-  }, res = 96, bg = "#FFFFFF")
+    dashboard_plot(black_box_plot(d$observations, d$events[d$events$event_id == input$event, ]))
+  }, res = 96, bg = "#0A0F17")
   output$bb_ctx_session <- renderUI({
     s <- data()$sessions[data()$sessions$session_id %in% input$session, ][1, ]
     field("Session", span(class = "mono", or_dash(s$session_id)),
@@ -650,7 +745,8 @@ server <- function(input, output, session) {
   output$results_label <- renderUI({
     if (isTRUE(results()$simulated)) span(class = "example-label", "Simulated data")
   })
-  output$reliability <- renderPlot(plot_reliability(results()$reliability))
+  output$reliability <- renderPlot(dashboard_plot(plot_reliability(results()$reliability)),
+                                   bg = "#0A0F17")
   output$brier <- renderText({
     r <- results()
     sprintf("Brier score %.3f · no-skill reference %.3f · %d trials with usable scores",
@@ -688,8 +784,8 @@ server <- function(input, output, session) {
   output$fatigue <- renderPlot({
     h <- results()$h2
     validate(need(!is.null(h) && is.finite(h$r), "No H2 plot available."))
-    plot_fatigue(h)
-  })
+    dashboard_plot(plot_fatigue(h))
+  }, bg = "#0A0F17")
   output$outside <- renderText({
     o <- results()$outside
     if (is.null(o)) return("Outside test has not been measured.")
@@ -716,9 +812,10 @@ server <- function(input, output, session) {
     t <- tries()
     req(nrow(t) > 0)
     s <- challenge_score(t$instructed == t$predicted)
+    par(bg = "#0A0F17", fg = "#9AA8BC", col.axis = "#9AA8BC", col.lab = "#9AA8BC")
     curve(dbeta(x, s$posterior[["a"]], s$posterior[["b"]]), 0, 1, lwd = 2,
           xlab = "Blink's accuracy", ylab = "How much we believe it")
-  })
+  }, bg = "#0A0F17")
 }  # end of server
 
 shinyApp(ui, server)

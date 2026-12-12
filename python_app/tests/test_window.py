@@ -63,3 +63,36 @@ def test_screen_warning_acknowledge_button_sends_an_action():
 
 def test_safety_disclaimer_says_not_a_safety_device():
     assert "Not a safety device" in DISCLAIMER and "Never use while driving" in DISCLAIMER
+
+
+def test_screen_reference_theme_uses_translucent_rounded_camera_panels():
+    from python_app.window import DARK_STYLESHEET
+
+    assert "#060A12" in DARK_STYLESHEET
+    assert "background-color: rgba(15, 23, 38, 0.88)" in DARK_STYLESHEET
+    assert "border-radius: 18px" in DARK_STYLESHEET
+
+
+def test_dashboard_state_evidence_includes_elapsed_time_and_head_pose():
+    w = BlinkWindow(["Normal", "Drowsy"], "UNCALIBRATED")
+    w.show_result(result(t_ms=2000, measurements=(0.27, 12, -4)))
+    w.show_result(result(t_ms=4250, measurements=(0.25, 10, -2)))
+
+    assert "2.2 s" in w.state_metrics.text()
+    assert "0.25 mean EAR" in w.state_metrics.text()
+    assert "Yaw 10°" in w.state_metrics.text()
+    assert "Pitch -2°" in w.state_metrics.text()
+
+
+def test_screen_tour_explains_the_real_live_ui_without_changing_detector_state():
+    w = BlinkWindow(["Normal", "Drowsy"], "UNCALIBRATED")
+    w.show_result(result(t_ms=2000, measurements=(0.27, 12, -4)))
+    state = w.state_card.text()
+
+    w.tour_button.click()
+    assert w.tour_dialog.isVisible()
+    assert "camera" in w.tour_dialog.message.text().lower()
+    w.tour_dialog.next_button.click()
+    assert "probabilit" in w.tour_dialog.message.text().lower()
+    assert w.state_card.text() == state
+    w.tour_dialog.done_button.click()

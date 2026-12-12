@@ -32,8 +32,8 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-CLASSIFY-2 | CLASSIFY | Too few visible frames gives `Unknown`, never `Normal` | `python_app/tests/test_window_features.py` | exists |
 | TEST-CLASSIFY-3 | CLASSIFY | A probability wobbling around one cut-off does not create extra events (two cut-offs) | `python_app/tests/test_events.py` | exists |
 | TEST-SCREEN-WARNING-1 | SCREEN-WARNING | INFO → WARNING → CRITICAL at the right times; cooldown; acknowledge | `python_app/tests/test_alerts.py` | exists |
-| TEST-SCREEN-WARNING-2 | SCREEN-WARNING | An INFO result displays the first banner with the state and, when provided, the configured escalation time | `python_app/tests/test_window.py` | exists |
-| TEST-SOUND-ALERT-1 | SOUND-ALERT | The sound is asked for only at CRITICAL and never when muted | `python_app/tests/test_detector.py` | to build |
+| TEST-SCREEN-WARNING-2 | SCREEN-WARNING | An INFO result displays the first banner with state and escalation time; the Live readout shows elapsed duration and head pose from detector measurements | `python_app/tests/test_window.py` | exists |
+| TEST-SOUND-ALERT-1 | SOUND-ALERT | The sound is asked for only at CRITICAL and never when muted | `python_app/tests/test_pipeline.py` | exists |
 | TEST-EVENT-LOG-1 | EVENT-LOG | The export has the brief's seven columns | `python_app/tests/test_schema.py` | exists |
 | TEST-EVENT-LOG-2 | EVENT-LOG | An event with a warning exports `ON`, without one `OFF` | `python_app/tests/test_schema.py` | exists |
 | TEST-EVENT-LOG-3 | EVENT-LOG | A behaviour outside the brief's list is rejected | `python_app/tests/test_schema.py` | exists |
@@ -48,9 +48,9 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-ACCURACY-3 | ACCURACY | The cluster bootstrap interval covers the truth about 95% of the time in simulation | `test-accuracy.R` (slow; before milestones) | exists |
 | TEST-ACCURACY-4 | ACCURACY | Refit leave-one-person-out: the tested person never reaches the population values, the fill values or the model, and nested tuning never lets them help choose the event settings ([D-020](decisions.md)) | `test-folds.R` | exists |
 | TEST-ACCURACY-5 | ACCURACY | Outside rows are mapped to our labels (unmapped classes dropped) and only ever appear in training sets, never in a test fold ([D-019](decisions.md)) | `test-outside.R` | exists |
-| TEST-DASHBOARD-1 | DASHBOARD | The Live tab reads new rows (Shiny `testServer`) | `r/shiny/tests/testthat/test-live.R` | exists |
+| TEST-DASHBOARD-1 | DASHBOARD | Live and Lab retain actual state evidence, the reference layout, and an optional tour; Shiny explains the Python → R → SQLite handoff | `python_app/tests/test_window.py`, `r/shiny/tests/testthat/test-live.R` | exists |
 | TEST-CONDITIONS-1 | CONDITIONS | Accuracy per lighting level runs on simulated data with a known difference | `r/blinkstats/tests/testthat/test-study-results.R` | exists |
-| TEST-SAFETY-1 | SAFETY | The window shows the disclaimer at start-up; the app opens no network connection | `python_app/tests/test_window.py` | to build |
+| TEST-SAFETY-1 | SAFETY | The start-up disclaimer is present; vision refuses to initialize without local model files, supporting offline use | `python_app/tests/test_window.py`, `python_app/tests/test_vision.py` | exists; offline acceptance remains manual |
 | TEST-STAT-MODELS-1 | STAT-MODELS | Probabilities from the exported numbers equal `predict(type = "probs")` within 1e-9 | `test-model.R` | exists |
 | TEST-STAT-MODELS-2 | STAT-MODELS | A missing, too large, broken or incomplete params file gives `UNCALIBRATED` | `python_app/tests/test_params.py` | exists |
 | TEST-STAT-MODELS-3 | STAT-MODELS | R and Python compute the same ten features on the same fixture | `test_window_features.py` and `test-model.R` | exists |

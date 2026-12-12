@@ -2,16 +2,16 @@
 name: Blink
 description: A webcam driver monitor that reads like a sleep-study recording. Calm, precise, honest about uncertainty.
 colors:
-  ground-dark: "#0D121B"
-  column-dark: "#111927"
+  ground-dark: "#060A12"
+  column-dark: "#0F1726E0"
   strip-dark: "#0A0F17"
-  camera-dark: "#090D14"
-  rule-dark: "#22304A"
-  grid-dark: "#151E2C"
+  camera-dark: "#060A12"
+  rule-dark: "#8CAAD033"
+  grid-dark: "#22304A"
   track-dark: "#1C2738"
   ink-dark: "#E6ECF5"
   ink-2-dark: "#9AA8BC"
-  ink-3-dark: "#7A8AA1"
+  ink-3-dark: "#8494AB"
   ground-light: "#F4F6F9"
   column-light: "#FFFFFF"
   rule-light: "#D5DCE6"
@@ -70,6 +70,9 @@ typography:
     fontWeight: 400
 rounded:
   none: "0px"
+  panel: "18px"
+  control: "12px"
+  pill: "99px"
 spacing:
   s-4: "4px"
   s-8: "8px"
@@ -101,12 +104,12 @@ components:
   button-primary:
     backgroundColor: "{colors.ink-dark}"
     textColor: "{colors.ground-dark}"
-    rounded: "{rounded.none}"
+    rounded: "{rounded.control}"
     padding: "12px 20px"
   badge-uncalibrated:
     backgroundColor: "#E8A33D24"
     textColor: "{colors.warn}"
-    rounded: "{rounded.none}"
+    rounded: "{rounded.pill}"
     padding: "4px 10px"
 ---
 
@@ -127,30 +130,30 @@ Every number in the stills is **example data, not a result**, and each still say
 
 The character is **a careful measuring instrument**: calm, precise, honest about uncertainty. Every verdict sits next to its evidence: the probability, how long it has lasted, and the measurement behind it. `Unknown` and `UNCALIBRATED` are full states, never hidden. Nothing looks like a car dashboard or a safety device.
 
-**Two modes, one set of names.** Blink Live is **dark**: in the dim lighting condition a white window would light the volunteer's face and change what the camera sees, and a dark window is calmer in the volunteer's eyeline. Blink Lab and the reports are **light**: they are read in daylight, projected and printed. Every colour has the same name in both modes (for example `ink` is `#E6ECF5` on dark and `#121A26` on light).
+**One dark visual language for the app, one light language for print.** Blink Live and Blink Lab use the dark sleep-lab palette in the user-supplied Blink Live reference. This keeps the volunteer-facing window dim and gives the dashboard the same visual identity. The Quarto paper and session reports stay light for reading, projection and printing. Behaviour and measurement names keep their meaning across both palettes.
 
 **Chosen layouts**
 - **Blink Live, layout C:** the camera fills the window, with floating panels. The warning band is at the top, the state panel top-left, the probabilities and last events top-right, the recording strip at the bottom left, the shortcuts bottom-right and the status bar along the bottom.
-- **Blink Lab, layout 2:** a dark navigation column on the left (Live, Analysis, Results). On each page, a structured context bar at the top shows the page name and then labelled fields (session, participant, set-up, params; or data, lighting, participant), with one control on the right to change them.
+- **Blink Lab, layout 2:** a dark navigation column on the left (Live, Analysis, Results). On each page, a structured context bar at the top shows the page name and then labelled fields (session, participant, set-up, params; or data, lighting, participant), with one control on the right to change them. Panels use the supplied reference's restrained translucent surface, rounded edges and soft backdrop blur; charts retain their scientific labels and use a dark canvas.
 
 ## Colors
 
 The colour strategy is **restrained**: neutral grounds plus colour that always means something. Colour has exactly three jobs: **behaviour**, **severity** and **measurement channel**.
 
-### Neutral (dark: Blink Live · light: Blink Lab and reports)
+### Neutral (dark: Blink Live and Blink Lab · light: reports)
 
 | Name | Dark | Light | Used for |
 |---|---|---|---|
-| ground | `#0D121B` | `#F4F6F9` | Window or page background |
-| column | `#111927` | `#FFFFFF` | Panels, the readout column, tables, the Lab context bar |
+| ground | `#060A12` | `#F4F6F9` | Window or page background |
+| column | `#0F1726` | `#FFFFFF` | Panels, the readout column, tables, the Lab context bar |
 | strip | `#0A0F17` | `#FAFBFC` | Recording strip and status bar |
 | camera | `#090D14` | n/a | Area behind the camera picture |
-| rule | `#22304A` | `#D5DCE6` | 1 px dividing lines and panel edges |
+| rule | `rgba(140,170,220,.2)` | `#D5DCE6` | 1 px dividing lines and panel edges |
 | grid | `#151E2C` | `#E6EAF0` | Chart grid lines |
 | track | `#1C2738` | `#E3E8EF` | Empty part of a probability bar |
 | ink | `#E6ECF5` | `#121A26` | Main text |
 | ink-2 | `#9AA8BC` | `#4A5869` | Secondary text |
-| ink-3 | `#7A8AA1` | `#647184` | Labels, units, column headers (at least 4.5:1 on its ground) |
+| ink-3 | `#8494AB` | `#647184` | Labels, units and column headers |
 
 ### Severity (warnings only)
 
@@ -235,11 +238,11 @@ All three fonts are free (SIL Open Font License). Download them once from Google
 
 ## Elevation & Depth
 
-Flat. **No shadows, no glow, no blur.** Layers are shown by a slightly lighter panel colour and a 1 px `rule` edge. Floating panels over the camera use `column` at 92% opacity (`#111927EB`), with no blur. The one overlay, the session picker, dims the page with `#121A2633` and has a darker 1 px edge.
+Use the supplied reference's subtle glass treatment for Live and Lab panels: `column` at about 88% opacity, a thin `rule` edge, and a 10 px backdrop blur. Keep depth understated; no heavy drop shadows. The camera feed remains visible behind Live's floating panels. Reports are flat and print-friendly.
 
 ## Shapes
 
-**Square corners everywhere** (radius 0): panels, buttons, badges, bars, the KSS boxes and the warning band. The only round shapes are data points, the recording dot, the landmark dots and the bins in the reliability chart.
+Panels and warning bands use 16–20 px corners; buttons use 12 px; status badges are pills. Progress bars, data points, recording dots, landmark dots and reliability bins are fully round.
 
 ## Components
 
@@ -248,7 +251,7 @@ Flat. **No shadows, no glow, no blur.** Layers are shown by a slightly lighter p
 | Warning band (Quiet, Info, Warning, Critical) | Full width, 72 px. Quiet: column fill with the wordmark and a status line. Info: column fill, info icon. Warning: amber fill. Critical: red fill. Black pictogram square on the left (the only icon in a tile), message in 29 bold, level line under it, sound state, black Acknowledge button. | Top of Blink Live; a 48 px version in the Lab Live tab |
 | CRITICAL fade | The red band fades between `#E5484D` and `#EF6B6F`, 1.25 s per cycle (0.8 Hz), ease in-out. Only the band moves; never a flash, never the whole window. | Blink Live |
 | State block | Behaviour icon (40) + state name (56); three numbers with labels (probability, how long, a measurement); a calibration line (badge + params version). | Live state panel, Lab Live tab |
-| Probability row | Name (112 wide), 8 px bar on a `track`, value in mono. Only the leading state's bar takes its behaviour colour; the others are `ink-3`. | All six states |
+| Probability row | Name, 8 px rounded bar on a `track`, value in mono. Only the leading state's bar takes its behaviour colour; the others are `ink-3`. | All six states |
 | Event table | Fixed columns: Time, Behaviour (colour key + name), p, Length, Alert. Open events first, alert word in its severity colour. Rows divided by 1 px rules. | Live, Lab, Black Box |
 | Recording strip | Last 65 s at 20 px per second, a grid every 5 s, the hypnogram (6 levels) above the EAR, yaw and pitch traces, gaps where the face was lost (labelled Unknown), the open event shaded, a white "now" line. | Live, Lab Live, paper cover |
 | Prompt band | Inverted (light on dark): context line, instruction at 45 bold, timer in mono with a thin progress line. | Set-up, trials, sleepiness rating, Challenge |
@@ -269,7 +272,8 @@ Flat. **No shadows, no glow, no blur.** Layers are shown by a slightly lighter p
 - Use the guide's exact words for the volunteer: "Look straight ahead at the road", "Take a sip from the bottle".
 
 **Don't**
-- Don't use cards as the page structure, shadows, glow, glass, gradients or rounded corners.
+- Don't use fake camera data, hard-coded probabilities, or sample events in the running app. Any screenshot or mock values must be labelled as examples.
+- Don't use heavy shadows, flashing animation, or let decorative effects reduce text contrast.
 - Don't put a small uppercase label above a heading, a coloured stripe down a box edge, or an icon inside a coloured tile (the warning band's black square is the only one).
 - Don't flash anything. Only the CRITICAL band moves.
 - Don't show `Unknown` in green or as Normal, and don't show a missing value as 0.

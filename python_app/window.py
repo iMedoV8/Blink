@@ -2,11 +2,25 @@
 
 from __future__ import annotations
 
+import base64
+import json
 from collections import deque
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QEasingCurve, QPoint, QPointF, Qt, QUrl, QVariantAnimation, Signal, Slot
+from PySide6.QtCore import (
+    QEasingCurve,
+    QObject,
+    QPoint,
+    QPointF,
+    QPropertyAnimation,
+    Qt,
+    QTimer,
+    QUrl,
+    QVariantAnimation,
+    Signal,
+    Slot,
+)
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -18,6 +32,8 @@ from PySide6.QtGui import (
     QShortcut,
 )
 from PySide6.QtMultimedia import QSoundEffect
+from PySide6.QtWebChannel import QWebChannel
+from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QDialog,
     QGridLayout,
@@ -59,48 +75,54 @@ BEHAVIOUR_COLORS = {
 
 DARK_STYLESHEET = """
 QMainWindow, QWidget {
-    background-color: #0D121B;
+    background-color: #060A12;
     color: #E6ECF5;
-    border-radius: 0px;
+    border-radius: 8px;
 }
-QWidget#overlay, QWidget#header { background: transparent; }
-QLabel#wordmark { font-size: 24px; font-weight: 700; padding: 0 18px; }
+QWidget#overlay, QWidget#header { background: transparent; border: none; }
+QLabel#wordmark { font-size: 24px; font-weight: 700; padding: 0 18px; background: transparent; }
 QLabel#stateMetrics { color: #9AA8BC; background: transparent; }
-QLabel#shortcuts { padding: 12px; color: #9AA8BC; }
+QLabel#shortcuts {
+    padding: 12px; color: #9AA8BC; background: rgba(15, 23, 38, 0.88);
+    border: 1px solid rgba(140, 170, 220, 0.2); border-radius: 18px;
+}
 QLabel#videoFeed {
-    background-color: #090D14;
-    border: 1px solid #22304A;
+    background-color: #060A12;
+    border: 1px solid rgba(140, 170, 220, 0.2);
     color: #7A8AA1;
 }
 QWidget#sidePanel, QWidget#statePanel, QLabel#shortcuts {
-    background-color: #111927;
-    border: 1px solid #22304A;
+    background-color: rgba(15, 23, 38, 0.88);
+    border: 1px solid rgba(140, 170, 220, 0.2);
+    border-radius: 18px;
 }
 QLabel#stateCard {
-    background-color: #111927;
+    background-color: transparent;
     color: #E6ECF5;
-    font-size: 36px;
+    font-size: 44px;
     font-weight: 700;
-    padding: 8px 0px;
+    padding: 8px 0px 2px;
 }
 QLabel#badge {
-    background-color: rgba(232, 163, 61, 36);
+    background-color: rgba(232, 163, 61, 38);
     color: #E8A33D;
     padding: 4px 10px;
     font-size: 12px;
     font-weight: 600;
+    border-radius: 99px;
 }
 QLabel#badge[calibrated="true"] {
-    background-color: rgba(0, 158, 115, 36);
+    background-color: rgba(0, 158, 115, 38);
     color: #009E73;
 }
 QLabel#banner {
-    background-color: #111927;
+    background-color: rgba(15, 23, 38, 0.88);
     color: #9AA8BC;
-    border: 1px solid #22304A;
+    border: 1px solid rgba(140, 170, 220, 0.2);
     padding: 12px;
     font-size: 18px;
     font-weight: 700;
+    border-radius: 18px;
 }
 QLabel#banner[severity="INFO"] {
     background-color: #111927;
@@ -124,10 +146,48 @@ QPushButton#ackButton {
     border: none;
     padding: 10px 16px;
     font-weight: 700;
+    border-radius: 12px;
 }
 QPushButton#ackButton:hover {
     background-color: #FFFFFF;
 }
+QPushButton#tourButton {
+    background: transparent;
+    color: #C9DDFB;
+    border: 1px solid rgba(127, 174, 240, 0.38);
+    border-radius: 99px;
+    padding: 8px 16px;
+    font-weight: 700;
+}
+QPushButton#tourButton:hover { background-color: rgba(127, 174, 240, 0.12); }
+QDialog#tourOverlay {
+    background: transparent;
+    border: none;
+}
+QDialog#tourDialog {
+    background-color: rgba(15, 23, 38, 0.97);
+    color: #E6ECF5;
+    border: 1px solid rgba(140, 170, 220, 0.2);
+    border-radius: 22px;
+}
+QWidget#tourCard {
+    background-color: rgba(9, 14, 23, 0.96);
+    border: 1px solid rgba(140, 170, 220, 0.28);
+    border-radius: 22px;
+}
+QLabel#tourMascot {
+    background-color: #111927;
+    color: #009E73;
+    border: 1px solid rgba(140, 170, 220, 0.35);
+    border-radius: 22px;
+    font-size: 18px;
+    font-weight: 700;
+    padding: 8px 14px;
+}
+QLabel#tourBli { color: #7FAEF0; font-size: 16px; font-weight: 700; }
+QLabel#tourCount { color: #8494AB; font-size: 13px; }
+QLabel#tourTitle { color: #E6ECF5; font-size: 25px; font-weight: 700; }
+QLabel#tourBody { color: #9AA8BC; font-size: 15px; }
 QProgressBar {
     background-color: #1C2738;
     border: none;
@@ -135,20 +195,24 @@ QProgressBar {
     text-align: left;
     padding: 2px 6px;
     min-height: 22px;
+    border-radius: 9px;
 }
 QProgressBar::chunk {
     background-color: #7A8AA1;
+    border-radius: 9px;
 }
 QListWidget {
     background-color: #0A0F17;
-    border: 1px solid #22304A;
+    border: 1px solid rgba(140, 170, 220, 0.2);
     color: #E6ECF5;
+    border-radius: 12px;
 }
 QStatusBar {
     background-color: #0A0F17;
     color: #9AA8BC;
-    border-top: 1px solid #22304A;
+    border-top: 1px solid rgba(140, 170, 220, 0.2);
 }
+QLabel#pipelineStatus { color: #9AA8BC; padding: 0 12px; background: transparent; }
 QWidget#promptBand {
     background-color: #E6ECF5;
 }
@@ -168,7 +232,7 @@ QProgressBar#promptProgress {
     padding: 0;
 }
 QProgressBar#promptProgress::chunk {
-    background-color: #0D121B;
+    background-color: #060A12;
 }
 QDialog#kssDialog {
     background-color: #111927;
@@ -312,6 +376,207 @@ class KssDialog(QDialog):
             super().keyPressEvent(event)
 
 
+class GuidedTourDialog(QDialog):
+    """A Bli guided tour that highlights real Live panels without changing detector state."""
+
+    steps = (
+        (
+            "Camera and local processing",
+            "Blink shows the current camera preview here. Frames are processed locally; the app "
+            "does not save video.",
+        ),
+        (
+            "The current state and its evidence",
+            "The state sits beside its saved probability, time in state, eye openness (EAR), "
+            "yaw and pitch. Missing values stay marked as —.",
+        ),
+        (
+            "All six state probabilities",
+            "The six bars use the detector probabilities. A missing face is Unknown; missing "
+            "probabilities are shown as —, never filled in for the tour.",
+        ),
+        (
+            "Warnings and recent events",
+            "The warning band escalates through INFO, WARNING and CRITICAL. The event list "
+            "shows events opened by the detector and its actual alert level.",
+        ),
+        (
+            "The recording strip and data path",
+            "The strip keeps the last 65 seconds of state, EAR, yaw and pitch, with gaps for "
+            "missing face data. Python measures, R supplies parameters, and SQLite saves rows.",
+        ),
+        (
+            "Python measures. R decides.",
+            "Python extracts measurements and applies the parameters loaded from R. Blink saves "
+            "measurements and events to SQLite; this tour never changes the live result.",
+        ),
+        (
+            "A calm warning band",
+            "The band reports the live alert level. Acknowledge and sound controls remain tied "
+            "to the real detector; the tour does not trigger a demo warning.",
+        ),
+    )
+
+    def __init__(self, parent: QWidget, targets: dict[str, QWidget] | None = None):
+        super().__init__(parent, Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
+        self.setObjectName("tourOverlay")
+        self.setWindowTitle("A quick tour of Blink Live")
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setModal(True)
+        self.targets = targets or {}
+        self.index = 0
+
+        self.card = QWidget(self)
+        self.card.setObjectName("tourCard")
+        layout = QVBoxLayout(self.card)
+        layout.setContentsMargins(24, 18, 24, 18)
+        layout.setSpacing(10)
+        heading = QHBoxLayout()
+        guide = QLabel("◉  Bli’s guided tour")
+        guide.setObjectName("tourBli")
+        heading.addWidget(guide)
+        heading.addWidget(QLabel("Blink Live · guided tour"))
+        heading.addStretch()
+        self.counter = QLabel()
+        self.counter.setObjectName("tourCount")
+        heading.addWidget(self.counter)
+        layout.addLayout(heading)
+
+        self.title = QLabel()
+        self.title.setObjectName("tourTitle")
+        self.message = QLabel()
+        self.message.setObjectName("tourBody")
+        self.message.setWordWrap(True)
+        self.message.setMinimumHeight(48)
+        layout.addWidget(self.title)
+        layout.addWidget(self.message)
+
+        controls = QHBoxLayout()
+        self.dots: list[QPushButton] = []
+        for i in range(len(self.steps)):
+            dot = QPushButton("●")
+            dot.setObjectName("tourDot")
+            dot.setFixedSize(28, 30)
+            dot.clicked.connect(lambda checked=False, step=i: self._render_step(step))
+            controls.addWidget(dot)
+            self.dots.append(dot)
+        controls.addStretch()
+        self.back_button = QPushButton("← Back")
+        self.next_button = QPushButton("Next →")
+        self.done_button = QPushButton("Close tour")
+        self.auto_button = QPushButton("▶ Auto tour")
+        self.back_button.clicked.connect(self.previous_step)
+        self.next_button.clicked.connect(self.next_step)
+        self.done_button.clicked.connect(self.reject)
+        self.auto_button.clicked.connect(self._toggle_auto)
+        controls.addWidget(self.back_button)
+        controls.addWidget(self.auto_button)
+        controls.addWidget(self.done_button)
+        controls.addWidget(self.next_button)
+        layout.addLayout(controls)
+        self._render_step()
+
+        self.fly_bli = QLabel("◉", self)
+        self.fly_bli.setObjectName("tourMascot")
+        self.fly_bli.setFixedSize(52, 44)
+        self.fly_bli.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.fly_bli.raise_()
+        self.mascot_animation = QPropertyAnimation(self.fly_bli, b"pos", self)
+        self.mascot_animation.setDuration(620)
+        self.mascot_animation.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        self.auto_timer = QTimer(self)
+        self.auto_timer.setInterval(6000)
+        self.auto_timer.timeout.connect(self.next_step)
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self.setGeometry(self.parentWidget().rect())
+        width = min(940, max(420, self.width() - 32))
+        self.card.setGeometry((self.width() - width) // 2, self.height() - 224, width, 204)
+        self._move_mascot()
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor(4, 8, 16, 172))
+        target = self._target_rect()
+        if target is not None:
+            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Clear)
+            painter.setBrush(Qt.BrushStyle.SolidPattern)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.drawRoundedRect(target.adjusted(-8, -8, 8, 8), 20, 20)
+            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
+            state = self.parentWidget().last_state or "Normal"
+            color = QColor(BEHAVIOUR_COLORS.get(state, "#009E73"))
+            color.setAlpha(220)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QColor(color))
+            painter.drawRoundedRect(target.adjusted(-8, -8, 8, 8), 20, 20)
+
+    def _target_rect(self):
+        key = ("camera", "state", "probabilities", "events", "recording", "pipeline", "warning")[
+            self.index
+        ]
+        widget = self.targets.get(key)
+        if widget is None:
+            return None
+        origin = widget.mapTo(self, QPoint(0, 0))
+        return widget.rect().translated(origin)
+
+    def _move_mascot(self) -> None:
+        target = self._target_rect()
+        if target is None:
+            return
+        destination = QPoint(
+            max(10, min(self.width() - self.fly_bli.width() - 10, target.center().x() - 26)),
+            max(
+                10,
+                min(
+                    self.height() - self.card.height() - self.fly_bli.height() - 22,
+                    target.top() - 52,
+                ),
+            ),
+        )
+        self.mascot_animation.stop()
+        self.mascot_animation.setStartValue(self.fly_bli.pos())
+        self.mascot_animation.setEndValue(destination)
+        self.mascot_animation.start()
+
+    def previous_step(self) -> None:
+        self.index = (self.index - 1) % len(self.steps)
+        self._render_step()
+
+    def next_step(self) -> None:
+        self.index = (self.index + 1) % len(self.steps)
+        self._render_step()
+
+    def _render_step(self, index: int | None = None) -> None:
+        if index is not None:
+            self.index = index
+        title, message = self.steps[self.index]
+        self.title.setText(title)
+        self.message.setText(message)
+        self.counter.setText(f"{self.index + 1} / {len(self.steps)}")
+        self.back_button.setEnabled(self.index > 0)
+        self.next_button.setText("↻ Replay" if self.index == len(self.steps) - 1 else "Next →")
+        for i, dot in enumerate(self.dots):
+            dot.setStyleSheet("color: #009E73;" if i == self.index else "color: #40516D;")
+        self.update()
+        if hasattr(self, "mascot_animation"):
+            self._move_mascot()
+
+    def _toggle_auto(self) -> None:
+        if self.auto_timer.isActive():
+            self.auto_timer.stop()
+            self.auto_button.setText("▶ Auto tour")
+        else:
+            self.auto_button.setText("❚❚ Pause tour")
+            self.auto_timer.start()
+
+    def reject(self) -> None:
+        self.auto_timer.stop()
+        super().reject()
+
+
 class RecordingStrip(QWidget):
     """Four display channels over the last 65 seconds, with gaps for missing observations."""
 
@@ -386,17 +651,139 @@ class RecordingStrip(QWidget):
         painter.drawText(right - 26, height - 4, "now")
 
 
+class WebBridge(QObject):
+    """Small local bridge from the HTML UI to existing Blink actions."""
+
+    actionRequested = Signal(str)
+
+    @Slot(str)
+    def sendAction(self, name: str) -> None:
+        if name == "acknowledge":
+            self.actionRequested.emit(name)
+
+
 class BlinkWindow(QMainWindow):
     """Main Blink Live window: displays worker results and emits operator actions."""
 
     action = Signal(str)
     kss_rated = Signal(int)
 
+    def _handle_web_action(self, name: str) -> None:
+        if name == "acknowledge":
+            self.action.emit(name)
+
+    @Slot(bool)
+    def _web_loaded(self, ok: bool) -> None:
+        self.web_ready = ok
+        if ok:
+            self._publish_web_data()
+
+    def _publish_web_data(self) -> None:
+        if not self.web_ready:
+            return
+        data = json.dumps(self.web_payload, ensure_ascii=True, separators=(",", ":"))
+        self.web_view.page().runJavaScript(
+            f"if (window.updateFromBlink) window.updateFromBlink({data});"
+        )
+
+    def _update_web_result(self, result) -> None:
+        if result is None:
+            self.web_payload = {
+                "state": "Unknown",
+                "alert": "OFF",
+                "banner": "Camera lost",
+                "status": self.status,
+                "calibration": "UNCALIBRATED",
+                "session": "LIVE",
+                "probabilities": {},
+                "events": list(self.recent_events),
+                "trace": [],
+                "frame": None,
+                "faceVisible": False,
+                "replay": self.status.startswith("REPLAY"),
+                "prompt": self._prompt_payload(),
+            }
+            self._publish_web_data()
+            return
+
+        probabilities = result.probs or {}
+        if not isinstance(probabilities, dict):
+            probabilities = {}
+        for behaviour in result.opened or []:
+            self.recent_events.appendleft(
+                {
+                    "time": f"{result.t_ms / 1000:.1f}s",
+                    "state": behaviour,
+                    "probability": probabilities.get(behaviour),
+                    "duration": "—",
+                    "alert": result.alert_level or "—",
+                }
+            )
+
+        frame = None
+        if result.image is not None:
+            try:
+                import cv2
+
+                ok, encoded = cv2.imencode(".jpg", result.image, [cv2.IMWRITE_JPEG_QUALITY, 72])
+                if ok:
+                    frame = base64.b64encode(encoded).decode("ascii")
+            except (ImportError, ValueError):
+                frame = None
+
+        trace = [
+            {
+                "state": state,
+                "ear": values[0],
+                "yaw": values[1],
+                "pitch": values[2],
+            }
+            for _, state, values in self.recording.samples
+        ]
+        prompt = self._prompt_payload()
+        self.web_payload = {
+            "state": result.state,
+            "probabilities": probabilities,
+            "alert": result.alert_level or "OFF",
+            "banner": (
+                "Watching · no warning"
+                if result.alert_level in (None, "OFF")
+                else f"{result.alert_level}: {result.state}"
+            ),
+            "duration": (
+                None
+                if result.state == "Unknown" or self.state_since_ms is None
+                else max(0, result.t_ms - self.state_since_ms) / 1000
+            ),
+            "ear": getattr(result, "measurements", (None, None, None))[0],
+            "yaw": getattr(result, "measurements", (None, None, None))[1],
+            "pitch": getattr(result, "measurements", (None, None, None))[2],
+            "calibration": "CALIBRATED" if self.status.startswith("CALIBRATED") else "UNCALIBRATED",
+            "session": "REPLAY" if self.status.startswith("REPLAY") else "LIVE",
+            "params": self.status,
+            "status": self.status,
+            "events": list(self.recent_events),
+            "trace": trace,
+            "frame": frame,
+            "faceVisible": result.state != "Unknown",
+            "replay": self.status.startswith("REPLAY"),
+            "prompt": prompt,
+        }
+        self._publish_web_data()
+
+    def _prompt_payload(self) -> dict | None:
+        prompt = self.frame_prompt or self.study_notice
+        if prompt is None:
+            return None
+        return {"context": prompt.context, "text": prompt.text, "timer": prompt.timer}
+
     def __init__(self, states: list[str], status: str, *, alerts: dict | None = None):
         super().__init__()
         self.setWindowTitle("Blink Live")
         self.status = status
         self.last_t_ms = 0
+        self.state_since_ms: int | None = None
+        self.last_state: str | None = None
         self.warning_after_ms = alerts.get("warning_after_ms") if alerts is not None else None
         self.setStyleSheet(DARK_STYLESHEET)
         self.frame_prompt: Prompt | None = None
@@ -404,6 +791,9 @@ class BlinkWindow(QMainWindow):
         self.kss_reminder = False
         self.scheduled_kss = False
         self.kss_due_ms: int | None = None
+        self.recent_events: deque[dict] = deque(maxlen=4)
+        self.web_payload: dict = {}
+        self.web_ready = False
 
         self.video = QLabel("camera starting")
         self.video.setObjectName("videoFeed")
@@ -430,6 +820,9 @@ class BlinkWindow(QMainWindow):
         wordmark = QLabel("Blink")
         wordmark.setObjectName("wordmark")
         warning_band.addWidget(wordmark)
+        self.tour_button = QPushButton("Tour")
+        self.tour_button.setObjectName("tourButton")
+        warning_band.addWidget(self.tour_button)
         self.banner.setFixedHeight(72)
         warning_band.addWidget(self.banner, stretch=1)
         warning_band.addWidget(self.ack_button)
@@ -440,6 +833,7 @@ class BlinkWindow(QMainWindow):
         state_layout = QVBoxLayout(state_panel)
         self.state_metrics = QLabel("—  probability  ·  —  mean EAR")
         self.state_metrics.setObjectName("stateMetrics")
+        self.state_metrics.setWordWrap(True)
         for widget in (self.state_card, self.state_metrics, self.badge):
             state_layout.addWidget(widget)
 
@@ -498,10 +892,39 @@ class BlinkWindow(QMainWindow):
         layout.addLayout(warning_band)
         layout.addWidget(self.prompt_band)
         layout.addWidget(camera, stretch=1)
-        self.setCentralWidget(central)
+        self.legacy_ui = central
+        self.legacy_ui.setParent(self)
+        self.legacy_ui.hide()
+        self.web_view = QWebEngineView(self)
+        self.setCentralWidget(self.web_view)
         self.setMinimumSize(740, 580)
         self.resize(1280, 800)
+        self.web_bridge = WebBridge()
+        self.web_bridge.actionRequested.connect(self._handle_web_action)
+        self.web_channel = QWebChannel(self.web_view.page())
+        self.web_channel.registerObject("blink", self.web_bridge)
+        self.web_view.page().setWebChannel(self.web_channel)
+        self.web_view.loadFinished.connect(self._web_loaded)
+        ui_file = Path(__file__).with_name("ui") / "blink_live.html"
+        self.web_view.setUrl(QUrl.fromLocalFile(str(ui_file)))
+        pipeline = QLabel("Python measures   →   R params decide   →   SQLite saves")
+        pipeline.setObjectName("pipelineStatus")
         self.statusBar().showMessage(status)
+        self.statusBar().addPermanentWidget(pipeline)
+        self.statusBar().hide()
+        self.tour_dialog = GuidedTourDialog(
+            self,
+            {
+                "camera": self.video,
+                "state": state_panel,
+                "probabilities": side_panel,
+                "events": self.events,
+                "recording": self.recording,
+                "pipeline": pipeline,
+                "warning": self.banner,
+            },
+        )
+        self.tour_button.clicked.connect(self.tour_dialog.open)
         self.critical_fade = QVariantAnimation(self)
         self.critical_fade.setStartValue(QColor("#E5484D"))
         self.critical_fade.setKeyValueAt(0.5, QColor("#EF6B6F"))
@@ -536,13 +959,28 @@ class BlinkWindow(QMainWindow):
             self.state_card.setText("Camera lost")
             self._set_state_color("Unknown")
             self._set_banner("OFF", "")
+            self.last_state = None
+            self.state_since_ms = None
+            self._update_web_result(None)
             return
         self.recording.append(r)
+        if r.state != self.last_state:
+            self.last_state = r.state
+            self.state_since_ms = r.t_ms
         probability = r.probs.get(r.state) if r.probs else None
-        ear = getattr(r, "measurements", (None,))[0]
+        measurements = getattr(r, "measurements", (None, None, None))
+        ear, yaw, pitch = (*measurements, None, None, None)[:3]
         p_text = "—" if probability is None else f"{probability:.2f}"
         ear_text = "—" if ear is None else f"{ear:.2f}"
-        self.state_metrics.setText(f"{p_text}  probability  ·  {ear_text}  mean EAR")
+        duration = (
+            "—" if r.state == "Unknown" else f"{max(0, r.t_ms - self.state_since_ms) / 1000:.1f} s"
+        )
+        yaw_text = "—" if yaw is None else f"{yaw:.0f}°"
+        pitch_text = "—" if pitch is None else f"{pitch:.0f}°"
+        self.state_metrics.setText(
+            f"{p_text} probability  ·  {duration}  ·  {ear_text} mean EAR\n"
+            f"Yaw {yaw_text}  ·  Pitch {pitch_text}"
+        )
         self.state_card.setText(r.state)
         self._set_state_color(r.state)
         for s, bar in self.bars.items():
@@ -564,8 +1002,7 @@ class BlinkWindow(QMainWindow):
             self.events.insertItem(0, f"{r.t_ms / 1000:8.1f} s   {behaviour}")
         if r.play_sound:
             self.beep.play()
-        if r.image is not None:
-            self.show_image(r.image)
+        self._update_web_result(r)
         self.statusBar().showMessage(f"{self.status}    {r.fps:.0f} FPS")
 
     def _show_result_prompt(self, result) -> None:
@@ -585,6 +1022,7 @@ class BlinkWindow(QMainWindow):
         elif self.kss_reminder:
             prompt = Prompt("Ask out loud, then enter the answer (K)", KSS_QUESTION, "K", 0.0)
         self.prompt_band.show_prompt(prompt)
+        self._publish_web_data()
 
     @Slot(str)
     def show_setup_done(self, outcome: str) -> None:

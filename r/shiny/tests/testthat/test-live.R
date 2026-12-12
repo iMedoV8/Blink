@@ -45,3 +45,29 @@ test_that("DASHBOARD: Live notices finalization after the last observation", {
     expect_match(output$ctx_session$html, "lasted")
   })
 })
+
+test_that("DASHBOARD: the Lab follows the supplied dark glass reference", {
+  css <- paste(readLines(file.path(root, "r/shiny/www/blink.css"), warn = FALSE), collapse = "\n")
+  expect_match(css, "--ground: #060A12")
+  expect_match(css, "--column: rgba\\(15, 23, 38, 0.88\\)")
+  expect_match(css, "backdrop-filter: blur\\(10px\\)")
+})
+
+test_that("DASHBOARD: Live explains the real Python to R to SQLite handoff", {
+  shiny::testServer(file.path(root, "r/shiny"), {
+    expect_match(output$pipeline$html, "Python measures, R decides")
+    expect_match(output$pipeline$html, "R · params file")
+    expect_match(output$pipeline$html, "SQLite · no video")
+  })
+})
+
+test_that("DASHBOARD: the optional tour describes real pages without fake states", {
+  shiny::testServer(file.path(root, "r/shiny"), {
+    session$setInputs(tour_start = 1)
+    expect_match(output$tour_content$html, "Meet Bli")
+    session$setInputs(tour_next = 1)
+    expect_match(output$tour_content$html, "current state")
+    session$setInputs(tour_next = 2)
+    expect_match(output$tour_content$html, "six rows show the probabilities")
+  })
+})
