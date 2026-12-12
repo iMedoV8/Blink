@@ -10,6 +10,7 @@ The three looks the team chooses from before any slide is built (RULES §8, spec
 
 - Open `index.html?look=night|aurora|paper&theme=dark|light&slide=title|mixture` in Chrome (add `&still` for the final frame). The face blinks and turns slowly.
 - **The team's pick (12 Dec): Night Recording light, with Aurora's light.** Add `&glow=soft` or `&glow=rich` to a `look=night&theme=light` address; `stills/blend-*.jpg` and `stills/blend-sheet.jpg` show both strengths.
+- **Lighting round 2 (12 Dec):** the blob light was rejected. Three studies replace it: `&light=key` (one directional light), `&light=ribbon` (the eye-openness trace as blurred light), `&light=halo` (light only on the face). See `stills/light-sheet.jpg`.
 - `stills/` holds the twelve pictures and `sheet.jpg` (all twelve). Redraw them with `./render_stills.sh` from this folder.
 - The data is the simulated study (`make demo`), drawn by `make_sample_data.R`: P01's 115 set-up frames, the curves R fitted, and three cut-offs. It is labelled simulated.
 - The face is MediaPipe's canonical face mesh (`face-mesh.js`, Apache 2.0): a generic average face, not a person.

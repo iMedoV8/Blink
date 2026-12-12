@@ -5,11 +5,11 @@
 'use strict';
 const Q = new URLSearchParams(location.search);
 const LOOK = Q.get('look') || 'night', THEME = Q.get('theme') || 'dark', SLIDE = Q.get('slide') || 'title';
-const GLOW = Q.get('glow');
+const GLOW = Q.get('glow'), LIGHT = Q.get('light');
 const STILL = Q.has('still') || matchMedia('(prefers-reduced-motion: reduce)').matches;
 const W = 1600, H = 900, NS = 'http://www.w3.org/2000/svg';
 const stage = document.getElementById('stage');
-stage.dataset.look = LOOK; stage.dataset.theme = THEME; if (GLOW && LOOK === 'night') stage.dataset.glow = GLOW; stage.classList.add(LOOK);
+stage.dataset.look = LOOK; stage.dataset.theme = THEME; if (GLOW && LOOK === 'night') stage.dataset.glow = GLOW; if (LIGHT && LOOK === 'night') stage.dataset.light = LIGHT; stage.classList.add(LOOK);
 const css = n => getComputedStyle(stage).getPropertyValue(n).trim();
 const P1 = SAMPLE.people[0], P2 = SAMPLE.people[1], POP = SAMPLE.population_threshold;
 const f3 = v => v.toFixed(3);
@@ -58,6 +58,15 @@ function face(opts){
         if (a < 0.01) discard; gl_FragColor = vec4(vC, a * uAlpha * (0.45 + 0.55 * vDepth)); }`
   });
   const group = new THREE.Group(); scene.add(group);
+  if (opts.underglow) {
+    const gcol = new Float32Array(n * 3), gsize = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const k = Math.min(1, Math.max(0, (F.points[i][0] + 7.7) / 15.4));
+      new THREE.Color(opts.underglow[0]).lerp(new THREE.Color(opts.underglow[1]), k).toArray(gcol, i * 3); gsize[i] = opts.ptSize * 5.5; }
+    const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', geo.getAttribute('position'));
+    g2.setAttribute('size', new THREE.BufferAttribute(gsize, 1)); g2.setAttribute('color', new THREE.BufferAttribute(gcol, 3));
+    const m2 = mat.clone(); m2.uniforms = {uPx: {value: mat.uniforms.uPx.value}, uSoft: {value: 0.5}, uAlpha: {value: 0.16}};
+    group.add(new THREE.Points(g2, m2));
+  }
   group.add(new THREE.Points(geo, mat));
   /* the faint triangulation */
   const edges = new Set(), seg = [];
@@ -207,21 +216,45 @@ const MIX = {h: '23 seconds to learn your eyes',
 
 const build = {
   night: {
+    light(slide){
+      if (!LIGHT) return;
+      if (LIGHT === 'key') { stage.append(html(`<div class="light key"><div class="grain"></div></div>`)); return; }
+      if (LIGHT === 'halo') {
+        const spots = slide === 'title'
+          ? [[760, 40, 760, 720, 'radial-gradient(closest-side, rgba(150,195,250,.55), rgba(150,195,250,.18) 55%, rgba(150,195,250,0))'],
+             [820, 330, 420, 360, 'radial-gradient(closest-side, rgba(214,140,180,.30), rgba(214,140,180,0))']]
+          : [[560, 20, 1100, 760, 'radial-gradient(closest-side, rgba(150,195,250,.40), rgba(150,195,250,0))']];
+        stage.append(html(`<div class="light halo">${spots.map(([x, y, w, h, bg]) => `<i style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:${bg}"></i>`).join('')}<div class="grain"></div></div>`));
+        return;
+      }
+      /* ribbon: P01's own set-up trace (the same data as the strip), smoothed, stretched across the slide */
+      const e = P1.ear, sm = e.map((_, i) => { const a = e.slice(Math.max(0, i - 3), i + 4); return a.reduce((x, y) => x + y, 0) / a.length; });
+      const path = (y0, amp, phase) => sm.map((v, i) => { const x = -80 + i / (sm.length - 1) * (W + 160); const y = y0 - (v - 0.2) * amp + Math.sin(i / 9 + phase) * 26; return `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`; }).join('');
+      const y0 = slide === 'title' ? 735 : 745;
+      stage.append(html(`<div class="light ribbon"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+        <defs><linearGradient id="rib" x1="0" x2="1"><stop offset="0" stop-color="#E7A9C9"/><stop offset=".5" stop-color="#B9B4F0"/><stop offset="1" stop-color="#8CC4F5"/></linearGradient>
+        <linearGradient id="rib2" x1="0" x2="1"><stop offset="0" stop-color="#9ED8C4"/><stop offset="1" stop-color="#A9CDF3"/></linearGradient></defs>
+        <path d="${path(y0, 1500, 0)}" fill="none" stroke="url(#rib)" stroke-width="120" stroke-linecap="round" opacity=".55"/>
+        <path d="${path(y0 - 40, 1100, 2)}" fill="none" stroke="url(#rib2)" stroke-width="70" stroke-linecap="round" opacity=".38"/>
+      </svg><div class="grain"></div></div>`));
+    },
     glow(spots){ if (!GLOW) return; stage.append(html(`<div class="glow">${spots.map(([x, y, w, h, r, v]) => `<i style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;transform:rotate(${r}deg);background:var(${v})"></i>`).join('')}</div>`));
       if (!STILL) gsap.utils.toArray('.glow i').forEach((e, i) => gsap.to(e, {x: i % 2 ? 40 : -40, y: i % 2 ? -24 : 24, duration: 10 + i * 2, yoyo: true, repeat: -1, ease: 'sine.inOut'})); },
     title(){
       this.glow([[700, 120, 620, 300, -16, '--g1'], [1080, 90, 640, 380, 14, '--g2'], [860, 470, 700, 250, 6, '--g3'], [40, 560, 560, 220, -6, '--g4']]);
+      this.light('title');
       stage.append(html(`<div class="bar"><b>Blink</b><span>Advanced Statistics · December 2026</span><span class="r rec"><i></i>params v1 · simulated</span></div>
         <div class="title"><h1>Blink</h1><p>${TITLE_LINE}</p></div>
         <div class="who">${team.map((t, i) => `<span><b>${['Brain', 'Eyes', 'Voice', 'Trial'][i]}</b>${t}</span>`).join('')}</div>`));
-      face({x: 9.6, y: 1.6, scale: 1.02, yaw: -0.72, pitch: 0.06, ptSize: 0.3, eyeSize: 0.52, soft: 0.12, alpha: 0.95, additive: false, eyeLine: 0.9, tint: GLOW === 'rich' ? ['#B0487F', '#2F6FC0'] : null});
+      face({x: 9.6, y: 1.6, scale: 1.02, yaw: -0.72, pitch: 0.06, ptSize: 0.3, eyeSize: 0.52, soft: 0.12, alpha: 0.95, additive: false, eyeLine: 0.9, tint: GLOW === 'rich' ? ['#B0487F', '#2F6FC0'] : null, underglow: LIGHT === 'halo' ? ['#E58BBE', '#7DB4F5'] : null});
       strip(0);
       if (!STILL) gsap.from('.title h1, .title p, .who', {opacity: 0, y: 26, filter: 'blur(8px)', duration: 1.2, stagger: .12, ease: 'expo.out', delay: .2});
     },
     mixture(){
       /* the light matches the curves: pink behind "eyes closed" (left), blue behind "eyes open" (right) */
       this.glow([[600, 300, 520, 360, -10, '--g1'], [1150, 60, 520, 460, 12, '--g2'], [-80, 120, 560, 300, 8, '--g3'], [380, 520, 520, 200, -4, '--g4']]);
-      stage.append(html(`${GLOW ? '<div class="card"></div>' : ''}<div class="bar"><b>Blink</b><span>The brain · Ahmed</span><span class="r rec"><i></i>params v1 · simulated</span></div>
+      this.light('mixture');
+      stage.append(html(`${GLOW || LIGHT ? '<div class="card"></div>' : ''}<div class="bar"><b>Blink</b><span>The brain · Ahmed</span><span class="r rec"><i></i>params v1 · simulated</span></div>
         <h2 class="slide-h">${MIX.h}</h2><p class="slide-p">${MIX.p}</p><div class="formula">${MIX.f}</div><div class="stamp">${MIX.stamp}</div><div class="chart"></div>`));
       mixture(stage.querySelector('.chart'), 'night'); strip(0);
     }
