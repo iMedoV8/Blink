@@ -1,6 +1,8 @@
 # data and privacy: never commit real participant data or video
 # Everything under data/ is made on each laptop (databases, CSV exports, order files, results).
 data/
+# ...except the deck's numbers: made by R from the simulated study, no participant data
+!presentation/data/
 *.mp4
 *.avi
 
@@ -30,3 +32,6 @@ docs/build/out/
 
 # Design tool working files (decision pages, previews)
 .impeccable/
+
+# Generated slide backup
+presentation/out/

@@ -1,0 +1,117 @@
+/* Blink deck style sampler. Three looks, each in dark and light. Tokens first, then the shared stage,
+   then each look's own composition. Fonts ship in the folder; the Lab Paper serif is the Mac's own
+   Iowan Old Style for the sampler only (the real deck would ship an OFL serif). */
+@font-face { font-family: "Atkinson Hyperlegible"; src: url("../vendor/fonts/AtkinsonHyperlegible-Regular.ttf"); font-weight: 400; }
+@font-face { font-family: "Atkinson Hyperlegible"; src: url("../vendor/fonts/AtkinsonHyperlegible-Bold.ttf"); font-weight: 700; }
+@font-face { font-family: "Inter"; src: url("../vendor/fonts/Inter-Variable.ttf"); font-weight: 100 900; }
+@font-face { font-family: "Roboto Mono"; src: url("../vendor/fonts/RobotoMono-Variable.ttf"); font-weight: 100 700; }
+@font-face { font-family: "Geist"; src: url("fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Sampler Serif"; src: local("Iowan Old Style"), local("Charter"); }
+
+/* ---------- tokens ---------- */
+.stage[data-look="night"][data-theme="dark"]  { --bg:#0D121B; --panel:#111927; --rule:#22304A; --grid:#151E2C; --ink:#E6ECF5; --ink2:#9AA8BC; --ink3:#7A8AA1; --ear:#7FAEF0; --closed:#CC79A7; --open:#7FAEF0; --token:#E6ECF5; --pt:#9AA8BC; --mesh:.07; }
+.stage[data-look="night"][data-theme="light"] { --bg:#F4F6F9; --panel:#FFFFFF; --rule:#D5DCE6; --grid:#E6EAF0; --ink:#121A26; --ink2:#4A5869; --ink3:#647184; --ear:#2F6FC0; --closed:#A4487A; --open:#2F6FC0; --token:#121A26; --pt:#4A5869; --mesh:.10; }
+.stage[data-look="aurora"][data-theme="dark"]  { --bg:#06070D; --ink:#F3F5FB; --ink2:#B7BED0; --ink3:#8790A6; --rule:rgba(255,255,255,.14); --glass:rgba(22,26,40,.42); --glass-edge:rgba(255,255,255,.12); --ear:#9CCBFF; --closed:#F08FC4; --open:#9CCBFF; --token:#FFFFFF; --pt:#CFE2FF; --mesh:.05;
+  --a1:rgba(204,121,167,.55); --a2:rgba(0,158,115,.38); --a3:rgba(86,180,233,.42); --a4:rgba(230,159,0,.22); }
+.stage[data-look="aurora"][data-theme="light"] { --bg:#EDEFF5; --ink:#0D1120; --ink2:#454D62; --ink3:#5E6780; --rule:rgba(13,17,32,.14); --glass:rgba(255,255,255,.52); --glass-edge:rgba(255,255,255,.9); --ear:#2B64B8; --closed:#B03F7A; --open:#2B64B8; --token:#0D1120; --pt:#2A3550; --mesh:.07;
+  --a1:rgba(204,121,167,.42); --a2:rgba(0,158,115,.24); --a3:rgba(86,180,233,.38); --a4:rgba(240,190,90,.30); }
+.stage[data-look="paper"][data-theme="light"] { --bg:#F3EEE3; --ink:#1C1B18; --ink2:#4B4840; --ink3:#6F6A5F; --rule:#CBC2AF; --grid:#E4DCCB; --ear:#1C1B18; --closed:#6F6A5F; --open:#1C1B18; --red:#B0372B; --token:#B0372B; --pt:#1C1B18; --mesh:.09; }
+.stage[data-look="paper"][data-theme="dark"]  { --bg:#1D2326; --ink:#ECE8DC; --ink2:#C2BEB2; --ink3:#97938A; --rule:#3B4448; --grid:#283035; --ear:#ECE8DC; --closed:#97938A; --open:#ECE8DC; --red:#F08A7C; --token:#F08A7C; --pt:#ECE8DC; --mesh:.08; }
+
+/* ---------- the stage: a fixed 1600 x 900 canvas scaled to the window ---------- */
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; background: #000; overflow: hidden; }
+#viewport { position: fixed; inset: 0; display: grid; place-items: center; }
+.stage { position: relative; width: 1600px; height: 900px; overflow: hidden; background: var(--bg); color: var(--ink);
+  transform-origin: center; font-family: Inter, sans-serif; font-feature-settings: "tnum" 1; }
+.stage ::selection { background: var(--ear); color: var(--bg); }
+.stage canvas.gl { position: absolute; inset: 0; width: 1600px; height: 900px; }
+.layer { position: absolute; inset: 0; }
+.num { font-family: "Roboto Mono", monospace; font-variant-numeric: tabular-nums; }
+svg text { font-feature-settings: "tnum" 1; }
+.stamp { position: absolute; font: 500 14px/1 "Roboto Mono", monospace; letter-spacing: .02em; color: var(--ink3); }
+
+/* =====================================================================================
+   A · NIGHT RECORDING: Blink's own instrument world. Left-aligned, ruled, a live strip.
+   ===================================================================================== */
+.night .bar { position: absolute; left: 0; right: 0; top: 0; height: 56px; display: flex; align-items: center; gap: 40px; padding: 0 56px;
+  border-bottom: 1px solid var(--rule); font: 400 15px/1 Inter, sans-serif; color: var(--ink3); }
+.night .bar b { font-weight: 600; color: var(--ink); }
+.night .bar .r { margin-left: auto; }
+.night .bar .rec { display: inline-flex; align-items: center; gap: 10px; color: var(--ink2); }
+.night .bar .rec i { width: 8px; height: 8px; border-radius: 50%; background: var(--ear); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ear) 18%, transparent); }
+.night .title { position: absolute; left: 112px; top: 250px; width: 760px; }
+.night .title h1 { font: 700 232px/.86 "Atkinson Hyperlegible", sans-serif; letter-spacing: -.045em; color: var(--ink); }
+.night .title p { margin-top: 38px; font: 400 40px/1.25 "Atkinson Hyperlegible", sans-serif; color: var(--ink2); max-width: 15em; text-wrap: balance; }
+.night .title p em { font-style: normal; color: var(--ink); }
+.night .who { position: absolute; left: 112px; top: 640px; display: flex; gap: 28px; font: 500 17px/1 Inter, sans-serif; color: var(--ink3); }
+.night .who span b { color: var(--ink2); font-weight: 600; margin-right: 8px; }
+.night .strip { position: absolute; left: 0; right: 0; bottom: 0; height: 150px; border-top: 1px solid var(--rule); background: color-mix(in srgb, var(--bg) 80%, #000 20%); }
+.stage[data-theme="light"].night .strip { background: color-mix(in srgb, var(--bg) 70%, #fff 30%); }
+.night .strip svg { position: absolute; inset: 0; }
+.night .slide-h { position: absolute; left: 112px; top: 118px; font: 700 60px/1.02 "Atkinson Hyperlegible", sans-serif; letter-spacing: -.025em; width: 560px; text-wrap: balance; }
+.night .slide-p { position: absolute; left: 112px; top: 268px; width: 470px; font: 400 23px/1.45 Inter, sans-serif; color: var(--ink2); }
+.night .slide-p b { color: var(--ink); font-weight: 600; }
+.night .chart { position: absolute; left: 640px; top: 100px; width: 900px; height: 560px; }
+.night .formula { position: absolute; left: 112px; top: 560px; width: 470px; font: 400 15px/1.5 "Roboto Mono", monospace; color: var(--ink3); }
+.night .stamp { left: 112px; top: 700px; }
+.night .stamp::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 10px; border: 1.5px solid var(--ink3); border-radius: 50%; vertical-align: 0; }
+
+/* =====================================================================================
+   B · CINEMATIC AURORA: light as material, the face as a nebula, huge centred type.
+   ===================================================================================== */
+.aurora .sky { position: absolute; inset: -20%; filter: blur(70px) saturate(1.1); }
+.aurora .sky i { position: absolute; border-radius: 50%; mix-blend-mode: screen; }
+.stage[data-theme="light"].aurora .sky i { mix-blend-mode: multiply; }
+.aurora .sky i:nth-child(1) { left: 8%;  top: 30%; width: 62%; height: 26%; background: var(--a1); transform: rotate(-14deg); }
+.aurora .sky i:nth-child(2) { left: 46%; top: 18%; width: 52%; height: 30%; background: var(--a3); transform: rotate(12deg); }
+.aurora .sky i:nth-child(3) { left: 24%; top: 58%; width: 58%; height: 22%; background: var(--a2); transform: rotate(6deg); }
+.aurora .sky i:nth-child(4) { left: 60%; top: 62%; width: 34%; height: 20%; background: var(--a4); transform: rotate(-8deg); }
+.aurora .grain { position: absolute; inset: 0; opacity: .14; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/></filter><rect width='160' height='160' filter='url(%23n)' opacity='.6'/></svg>"); }
+.aurora .vignette { position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 45%, transparent 55%, color-mix(in srgb, var(--bg) 85%, transparent) 100%); }
+.aurora .title { position: absolute; left: 0; right: 0; top: 548px; text-align: center; }
+.aurora .title h1 { font: 640 250px/.8 Geist, sans-serif; letter-spacing: -.06em; color: var(--ink); }
+.aurora .title p { margin-top: 34px; font: 400 34px/1.2 Geist, sans-serif; letter-spacing: -.01em; color: var(--ink2); }
+.aurora .title p em { font-style: normal; color: var(--ink); }
+.aurora .who { position: absolute; left: 0; right: 0; bottom: 46px; text-align: center; font: 500 15px/1 "Roboto Mono", monospace; letter-spacing: .14em; color: var(--ink3); text-transform: uppercase; }
+.aurora .slide-h { position: absolute; left: 110px; top: 128px; width: 540px; font: 620 64px/1 Geist, sans-serif; letter-spacing: -.035em; text-wrap: balance; }
+.aurora .slide-p { position: absolute; left: 110px; top: 292px; width: 470px; font: 400 23px/1.45 Geist, sans-serif; color: var(--ink2); }
+.aurora .slide-p b { color: var(--ink); font-weight: 600; }
+.aurora .card { position: absolute; left: 640px; top: 96px; width: 880px; height: 600px; border-radius: 28px; background: var(--glass);
+  border: 1px solid var(--glass-edge); backdrop-filter: blur(28px) saturate(1.3); -webkit-backdrop-filter: blur(28px) saturate(1.3);
+  box-shadow: 0 40px 80px -30px rgba(0,0,0,.45); }
+.stage[data-theme="light"].aurora .card { box-shadow: 0 40px 80px -36px rgba(40,50,90,.35); }
+.aurora .chart { position: absolute; left: 660px; top: 120px; width: 840px; height: 560px; }
+.aurora .formula { position: absolute; left: 110px; top: 590px; width: 470px; font: 400 15px/1.5 "Roboto Mono", monospace; color: var(--ink3); }
+.aurora .stamp { left: 110px; top: 760px; padding: 9px 14px; border-radius: 99px; border: 1px solid var(--rule); }
+
+/* =====================================================================================
+   C · LAB PAPER: the deck is a journal article; figures, captions, a running head.
+   ===================================================================================== */
+.paper .head { position: absolute; left: 96px; right: 96px; top: 44px; display: flex; justify-content: space-between; padding-bottom: 12px;
+  border-bottom: 1px solid var(--ink); font: italic 400 18px/1 "Sampler Serif", serif; color: var(--ink2); }
+.paper .head span:last-child { font-style: normal; font-variant-numeric: oldstyle-nums; }
+.paper .foot { position: absolute; left: 96px; right: 96px; bottom: 40px; display: flex; justify-content: space-between; padding-top: 12px;
+  border-top: 1px solid var(--rule); font: 400 16px/1 "Sampler Serif", serif; color: var(--ink3); }
+.paper .title { position: absolute; left: 96px; top: 190px; width: 720px; }
+.paper .title h1 { font: 700 200px/.9 "Sampler Serif", serif; letter-spacing: -.035em; }
+.paper .title p { margin-top: 30px; font: italic 400 40px/1.25 "Sampler Serif", serif; color: var(--ink2); max-width: 16em; text-wrap: balance; }
+.paper .authors { position: absolute; left: 96px; top: 560px; font: 400 22px/1.5 "Sampler Serif", serif; color: var(--ink); font-variant-caps: small-caps; letter-spacing: .04em; }
+.paper .authors small { display: block; font: italic 400 18px/1.4 "Sampler Serif", serif; letter-spacing: 0; font-variant-caps: normal; color: var(--ink3); }
+.paper .abstract { position: absolute; left: 96px; top: 668px; width: 640px; font: 400 18px/1.5 "Sampler Serif", serif; color: var(--ink2); hyphens: auto; }
+.paper .abstract b { font-variant-caps: small-caps; letter-spacing: .05em; color: var(--ink); font-weight: 600; }
+.paper .figcap { position: absolute; font: 400 17px/1.45 "Sampler Serif", serif; color: var(--ink2); }
+.paper .figcap b { color: var(--ink); font-weight: 700; }
+.paper .anno { position: absolute; font: italic 400 17px/1.2 "Sampler Serif", serif; color: var(--ink); white-space: nowrap; }
+.paper .anno i { font-style: normal; display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--ink); border-radius: 50%; font-size: 13px; margin-right: 8px; vertical-align: 1px; }
+.paper .slide-h { position: absolute; left: 96px; top: 120px; width: 600px; font: 700 58px/1.04 "Sampler Serif", serif; letter-spacing: -.02em; text-wrap: balance; }
+.paper .slide-h small { display: block; font: italic 400 26px/1.3 "Sampler Serif", serif; color: var(--ink2); letter-spacing: 0; margin-top: 10px; }
+.paper .slide-p { position: absolute; left: 96px; top: 330px; width: 470px; font: 400 22px/1.5 "Sampler Serif", serif; color: var(--ink2); }
+.paper .slide-p b { color: var(--ink); }
+.paper .chart { position: absolute; left: 650px; top: 120px; width: 860px; height: 560px; }
+.paper .formula { position: absolute; left: 96px; top: 640px; width: 480px; font: italic 400 19px/1.5 "Sampler Serif", serif; color: var(--ink2); }
+.paper .stamp { right: 96px; top: 80px; font: italic 400 17px/1 "Sampler Serif", serif; color: var(--red); letter-spacing: 0; }
+
+/* label under each still in all.html */
+.tag { position: absolute; right: 18px; top: 14px; font: 600 12px/1 Inter, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--ink3); opacity: .0; }

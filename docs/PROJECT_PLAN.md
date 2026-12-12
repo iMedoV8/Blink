@@ -159,6 +159,8 @@ With three people, one person takes both Vision and App.
 6. **Challenge Mode:** the professor tests it; the accuracy curve updates live.
 7. **Close:** the one-click session report; our limits.
 
+**The talk as given ([spec 031](../specs/031-presentation/spec.md)):** an offline animated deck in `presentation/` (about 15 minutes; Ahmed, Ammar, Yasmine, Omar). Steps 2–5 are replays inside the deck with simulated numbers, labelled so; Challenge Mode (step 6) is the one live part, with a replay if it fails.
+
 ## 14. How we check it works
 
 Python measurement code is tested on hand-made face points with known answers; R analyses are tested on simulated data with known answers; a smoke test runs fake measurements through the whole live chain into a test database; speed is measured on the demo laptop. Details: [testing.md](testing.md).
