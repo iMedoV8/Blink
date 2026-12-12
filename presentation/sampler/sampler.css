@@ -115,3 +115,18 @@ svg text { font-feature-settings: "tnum" 1; }
 
 /* label under each still in all.html */
 .tag { position: absolute; right: 18px; top: 14px; font: 600 12px/1 Inter, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--ink3); opacity: .0; }
+
+/* =====================================================================================
+   A + B · NIGHT RECORDING LIGHT WITH AURORA LIGHT (the team's pick, 12 Dec): Blink's light instrument
+   world, lit by soft behaviour-coloured light. ?look=night&theme=light&glow=soft|rich
+   ===================================================================================== */
+.stage.night[data-glow="soft"] { --g1: rgba(204,121,167,.30); --g2: rgba(86,180,233,.34); --g3: rgba(0,158,115,.16); --g4: rgba(240,190,90,.22); --pane: rgba(255,255,255,.58); }
+.stage.night[data-glow="rich"] { --g1: rgba(204,121,167,.50); --g2: rgba(86,180,233,.50); --g3: rgba(0,158,115,.26); --g4: rgba(240,190,90,.34); --pane: rgba(255,255,255,.50); }
+.night .glow { position: absolute; inset: 0; filter: blur(64px) saturate(1.15); pointer-events: none; }
+.night .glow i { position: absolute; border-radius: 50%; mix-blend-mode: multiply; }
+.stage.night[data-glow] .bar,
+.stage.night[data-glow] .strip { background: var(--pane); backdrop-filter: blur(26px) saturate(1.5); -webkit-backdrop-filter: blur(26px) saturate(1.5); }
+.stage.night[data-glow] .strip { border-top-color: rgba(255,255,255,.95); box-shadow: 0 -1px 0 var(--rule), 0 -18px 40px -30px rgba(40,60,100,.25); }
+.night .card { position: absolute; left: 620px; top: 84px; width: 940px; height: 600px; border-radius: 22px; background: var(--pane);
+  border: 1px solid rgba(255,255,255,.95); backdrop-filter: blur(26px) saturate(1.4); -webkit-backdrop-filter: blur(26px) saturate(1.4);
+  box-shadow: 0 1px 0 var(--rule), 0 34px 70px -38px rgba(40,55,95,.35); }

@@ -5,10 +5,11 @@
 'use strict';
 const Q = new URLSearchParams(location.search);
 const LOOK = Q.get('look') || 'night', THEME = Q.get('theme') || 'dark', SLIDE = Q.get('slide') || 'title';
+const GLOW = Q.get('glow');
 const STILL = Q.has('still') || matchMedia('(prefers-reduced-motion: reduce)').matches;
 const W = 1600, H = 900, NS = 'http://www.w3.org/2000/svg';
 const stage = document.getElementById('stage');
-stage.dataset.look = LOOK; stage.dataset.theme = THEME; stage.classList.add(LOOK);
+stage.dataset.look = LOOK; stage.dataset.theme = THEME; if (GLOW && LOOK === 'night') stage.dataset.glow = GLOW; stage.classList.add(LOOK);
 const css = n => getComputedStyle(stage).getPropertyValue(n).trim();
 const P1 = SAMPLE.people[0], P2 = SAMPLE.people[1], POP = SAMPLE.population_threshold;
 const f3 = v => v.toFixed(3);
@@ -37,7 +38,10 @@ function face(opts){
   for (let i = 0; i < n; i++) {
     const eye = eyeSet.has(i), lip = lipSet.has(i);
     size[i] = eye ? opts.eyeSize : lip ? opts.ptSize * 1.15 : opts.ptSize * (0.75 + 0.5 * ((i * 7919) % 97) / 97);
-    (eye ? cEye : cPt).toArray(col, i * 3);
+    if (!eye && opts.tint) {
+      const k = Math.min(1, Math.max(0, (F.points[i][0] + 7.7) / 15.4));
+      cPt.clone().lerp(new THREE.Color(opts.tint[0]).lerp(new THREE.Color(opts.tint[1]), k), 0.55).toArray(col, i * 3);
+    } else (eye ? cEye : cPt).toArray(col, i * 3);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -143,7 +147,7 @@ function mixture(host, look){
   if (serif) svgEl('rect', {x: L, y: T, width: R - L, height: B - T, fill: 'none', stroke: css('--ink'), 'stroke-width': 1}, svg);
   else svgEl('line', {x1: L, x2: R, y1: B, y2: B, stroke: css('--rule'), 'stroke-width': 1}, svg);
   [0.1, 0.2, 0.3, 0.4].forEach(v => { svgEl('line', {x1: X(v), x2: X(v), y1: B, y2: B + (serif ? -6 : 6), stroke: serif ? css('--ink') : css('--ink3')}, svg); txt(X(v), B + 26, v.toFixed(1), {a: 'middle', c: css('--ink3'), f: mono, s: serif ? 17 : 14}); });
-  txt((L + R) / 2, B + 54, serif ? 'eye aspect ratio, EAR' : 'eye openness (EAR)', {a: 'middle', c: css('--ink3'), s: serif ? 18 : 14, i: serif});
+  txt((L + R) / 2, B + 48, serif ? 'eye aspect ratio, EAR' : 'eye openness (EAR)', {a: 'middle', c: css('--ink3'), s: serif ? 18 : 14, i: serif});
   /* histogram of the 115 set-up frames */
   const bars = dens.map(([x, d]) => svgEl('rect', {x: X(x) + 1, y: Y(d), width: X(x + bw) - X(x) - 2, height: B - Y(d),
     fill: serif ? 'url(#hatch)' : look === 'aurora' ? (THEME === 'dark' ? 'rgba(255,255,255,.16)' : 'rgba(13,17,32,.12)') : css('--ink3'),
@@ -174,16 +178,16 @@ function mixture(host, look){
     const t = svgEl('text', {x: 12 + pw / 2, y: 21, fill: tokC, 'font-size': 15, 'font-family': '"Roboto Mono", monospace', 'font-weight': 600, 'text-anchor': 'middle'}, tg); t.textContent = label;
   }
   /* the second beat: the same rule gives each person their own number */
-  const ny = h - 64;
+  const ny = h - 40;
   svgEl('line', {x1: L, x2: R, y1: ny, y2: ny, stroke: serif ? css('--ink') : css('--rule'), 'stroke-width': 1}, svg);
-  txt(L, ny - 52, serif ? 'Each driver, their own cut-off' : 'Same rule, different people, different cut-offs', {c: css('--ink'), w: serif ? 400 : 600, s: serif ? 20 : 16, i: serif});
+  txt(L, B + 90, serif ? 'Each driver, their own cut-off' : 'Same rule, different people, different cut-offs', {c: css('--ink'), w: serif ? 400 : 600, s: serif ? 20 : 16, i: serif});
   const marks = [[POP, 'population', css('--ink3'), 'dash'], [P2.threshold, P2.code, css('--ink2')], [P1.threshold, P1.code, tokC]];
   /* labels alternate below / above the line so close values never collide */
   marks.forEach(([v, name, c, dash], i) => {
     svgEl('circle', {cx: X(v), cy: ny, r: dash ? 5 : 7, fill: dash ? css('--bg') : c, stroke: c, 'stroke-width': 1.5}, svg);
     const below = i % 2 === 0;
     svgEl('line', {x1: X(v), x2: X(v), y1: ny + (below ? 9 : -9), y2: ny + (below ? 14 : -14), stroke: c, 'stroke-width': 1}, svg);
-    txt(X(v), below ? ny + 32 : ny - 20, `${name} ${f3(v)}`, {a: 'middle', c, f: mono, s: serif ? 17 : 14, w: 500});
+    txt(dash ? X(v) + 6 : X(v), below ? ny + 28 : ny - 18, `${name} ${f3(v)}`, {a: dash ? 'end' : 'middle', c, f: mono, s: serif ? 17 : 14, w: 500});
   });
   if (!STILL) {
     const tl = gsap.timeline({delay: .4});
@@ -203,16 +207,21 @@ const MIX = {h: '23 seconds to learn your eyes',
 
 const build = {
   night: {
+    glow(spots){ if (!GLOW) return; stage.append(html(`<div class="glow">${spots.map(([x, y, w, h, r, v]) => `<i style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;transform:rotate(${r}deg);background:var(${v})"></i>`).join('')}</div>`));
+      if (!STILL) gsap.utils.toArray('.glow i').forEach((e, i) => gsap.to(e, {x: i % 2 ? 40 : -40, y: i % 2 ? -24 : 24, duration: 10 + i * 2, yoyo: true, repeat: -1, ease: 'sine.inOut'})); },
     title(){
+      this.glow([[700, 120, 620, 300, -16, '--g1'], [1080, 90, 640, 380, 14, '--g2'], [860, 470, 700, 250, 6, '--g3'], [40, 560, 560, 220, -6, '--g4']]);
       stage.append(html(`<div class="bar"><b>Blink</b><span>Advanced Statistics · December 2026</span><span class="r rec"><i></i>params v1 · simulated</span></div>
         <div class="title"><h1>Blink</h1><p>${TITLE_LINE}</p></div>
         <div class="who">${team.map((t, i) => `<span><b>${['Brain', 'Eyes', 'Voice', 'Trial'][i]}</b>${t}</span>`).join('')}</div>`));
-      face({x: 9.6, y: 1.6, scale: 1.02, yaw: -0.72, pitch: 0.06, ptSize: 0.3, eyeSize: 0.52, soft: 0.12, alpha: 0.95, additive: false, eyeLine: 0.9});
+      face({x: 9.6, y: 1.6, scale: 1.02, yaw: -0.72, pitch: 0.06, ptSize: 0.3, eyeSize: 0.52, soft: 0.12, alpha: 0.95, additive: false, eyeLine: 0.9, tint: GLOW === 'rich' ? ['#B0487F', '#2F6FC0'] : null});
       strip(0);
       if (!STILL) gsap.from('.title h1, .title p, .who', {opacity: 0, y: 26, filter: 'blur(8px)', duration: 1.2, stagger: .12, ease: 'expo.out', delay: .2});
     },
     mixture(){
-      stage.append(html(`<div class="bar"><b>Blink</b><span>The brain · Ahmed</span><span class="r rec"><i></i>params v1 · simulated</span></div>
+      /* the light matches the curves: pink behind "eyes closed" (left), blue behind "eyes open" (right) */
+      this.glow([[600, 300, 520, 360, -10, '--g1'], [1150, 60, 520, 460, 12, '--g2'], [-80, 120, 560, 300, 8, '--g3'], [380, 520, 520, 200, -4, '--g4']]);
+      stage.append(html(`${GLOW ? '<div class="card"></div>' : ''}<div class="bar"><b>Blink</b><span>The brain · Ahmed</span><span class="r rec"><i></i>params v1 · simulated</span></div>
         <h2 class="slide-h">${MIX.h}</h2><p class="slide-p">${MIX.p}</p><div class="formula">${MIX.f}</div><div class="stamp">${MIX.stamp}</div><div class="chart"></div>`));
       mixture(stage.querySelector('.chart'), 'night'); strip(0);
     }
