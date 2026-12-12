@@ -8,10 +8,8 @@
     }
   };
 
-  BLINK.def('title', placeholder);
   BLINK.def('problem', placeholder);
   BLINK.def('boundary', placeholder);
-  BLINK.def('setup', placeholder);
   BLINK.def('model', placeholder);
   BLINK.def('params', placeholder);
   BLINK.def('pixels', placeholder);

@@ -101,7 +101,10 @@ function mount(S, info, final) {
   const root = el('section', 'slide', def.html(info));
   root.id = 's-' + info.id;
   root.setAttribute('aria-label', info.title);
+  const old = S.slides.firstElementChild;
   S.slides.replaceChildren(root);
+  if (old && S.drift && BLINK.leave) { old.classList.add('ghost'); S.slides.append(old); BLINK.leave(old); }
+  S.drift = false;
   S.dim.style.opacity = def.dim ?? 0;
   S.readout.replaceChildren();
   gsap.set(S.readout, {opacity: 0});
@@ -118,6 +121,7 @@ function mount(S, info, final) {
     t.play();
   }
   if (MODE !== 'presenter') BLINK3D.show(S.stage, info.id, final);
+  BLINK.decorate?.(S, info, h, final);
   return h;
 }
 
@@ -169,6 +173,7 @@ function runDeck(host) {
         }
       }
       if (!current?.backup && info.backup) returnTo = current || main.at(-1);
+      S.drift = !!current && current.speaker === info.speaker && current !== info;
       current = info;
       identify(document.body, info);
       h = mount(S, info, reduce || end);

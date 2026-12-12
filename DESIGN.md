@@ -275,3 +275,15 @@ Flat. **No shadows, no glow, no blur.** Layers are shown by a slightly lighter p
 - Don't show `Unknown` in green or as Normal, and don't show a missing value as 0.
 - Don't add a keyboard shortcut, a number or a behaviour that `docs/design.md` and the params file do not define.
 - Don't show a real face. The camera picture in the stills is a synthetic landmark mesh.
+
+## The presentation deck (a separate surface)
+
+Chosen by the team lead on 12 Dec 2026 from the sampler in `presentation/sampler/` ([spec 031](specs/031-presentation/spec.md)): **Night Recording light, lit face, open frame.** The deck inherits Blink's light tokens, type (Atkinson Hyperlegible, Inter, Roboto Mono), behaviour and channel colours, and the recording strip. Because it is projected to a room, not operated, **it is the one surface allowed three things the product screens are not:**
+
+1. **One rounded object per slide:** the card that holds the data (radius 22 px, 66% white glass, a soft shadow). Everything else stays square and flat: the top bar is text over a 1 px rule, the strip is open under a 1 px rule.
+2. **Light on the subject only:** a soft blue halo behind the face (and behind the data card), with a faint pink-to-blue glow on the face points. No coloured washes behind text.
+3. **Motion that carries meaning:** the face assembles and blinks; each speaker change is a real blink (the lids close over the slide, the next speaker's name shows, the lids open); the strip's trace dips when the face blinks; data arrives the way it was made (set-up frames fall from the strip into the histogram). Exponential ease-out, nothing flashes, and reduced motion shows each slide's final frame.
+
+**Grid:** a 40 px outer margin; every left edge at 112 px; the data card's right edge on the margin. **Labels:** every slide with a number carries "Simulated: shows the method, not a result" until real results exist.
+
+The product screens (Blink Live, Blink Lab, reports) keep every rule above.
