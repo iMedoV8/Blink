@@ -41,4 +41,26 @@ The motion plan for the deck (spec 031). The look is in [DESIGN.md](../DESIGN.md
 
 ## Build order (also the cut order)
 
-1, the blink transition and the strip → 4 → 14–15 → 5 → the rest. Claude builds 1, 4, 5, 14, 15, 19 and the transitions; Codex builds the others from this table.
+1, the blink transition and the strip → 4 → 14–15 → 5 → the rest. Claude builds every slide (team lead, 12 Dec: "do it all yourself").
+
+## Particles everywhere (team lead, 12 Dec: "increase these kind of animations")
+
+The particles on slides 1 and 4 are the deck's strongest moment, so **every slide with data gets one particle move**, built with `particles.js` (`BLINK.swarm`, `BLINK.textPoints`, `BLINK.seeded`). Rules: a particle is always *a real unit* (a frame, a trial, a person, a replicate, one percent of probability), never decoration; counts come from `BLINK_NUMBERS`; particles that carry data land where a chart then draws on them.
+
+| # | id | Particle move |
+|---|---|---|
+| 2 | problem | The guessed `0.25` shatters into its own pixels, which fall into the strip; beat 1 they rise again and condense into the seven state chips. |
+| 3 | boundary | Python's side streams measurement particles across the split; R condenses them into the params card; the card flies back. |
+| 5 | model | 600 windows (one particle each, 3-D) start as one grey cloud and separate into the six coloured states; beat 1: **100 particles = 100 %** pour into the six bars in proportion to the example's probabilities. |
+| 6 | params | Beat 1: the file's text shatters into particles that fall into the strip; `UNCALIBRATED` remains. |
+| 7 | pixels | A drawn camera frame (a grid of cells, no face) breaks into particles that fly into the 468 face points. |
+| 8 | ear | A comet of particles draws the 20 s trace; where it dips below the cut-off the particles turn pink. |
+| 10 | window | Frames stream along a conveyor, ten per second; each second's ten particles condense into one row of eleven numbers. |
+| 11 | cutoffs | Each single-cut-off crossing throws a spark burst (one alarm); with two cut-offs the sparks merge into the events. |
+| 13 | event | The 20 s of measurements (one particle per row) fold into the single `events` row. |
+| 14 | lopo | Each person is a cloud of their trials; one cloud steps out, the others stream into the model, the tested trials turn right or wrong (count = R's accuracy × trials). |
+| 15 | bootstrap | People tokens are drawn with replacement; then **2,000 replicate particles rain into their histogram**. |
+| 16 | reliability | The trials fly into their probability bins, stack, and resolve into each bin's dot and interval. |
+| 17 | hypotheses | H2's ratings arrive as one pooled grey cloud, then each person's particles take their colour and their own line. |
+| 18 | challenge | Each try is a particle that drops into a "right" or "wrong" column; the posterior narrows. |
+| 19 | close | Every particle of the talk gathers into the face; the face closes its eyes. |

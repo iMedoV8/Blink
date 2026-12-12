@@ -36,14 +36,24 @@ const FS = `varying vec3 vC; varying float vA; varying float vD; uniform float u
     if (a < 0.01) discard; gl_FragColor = vec4(vC, a * vA * uAlpha * (0.45 + 0.55 * vD)); }`;
 
 window.BLINKFACE = {scene(o = {}){
-  const opt = Object.assign({x: 9.6, y: 1.6, scale: 1.02, yaw: -.72, pitch: .06, pt: .3, eye: .52, assemble: 2.6, firstBlink: 3.4, every: 4.6, closeAt: null}, o);
+  const opt = Object.assign({x: 9.6, y: 1.6, scale: 1.02, yaw: -.72, pitch: .06, pt: .3, eye: .52, assemble: 2.6, firstBlink: 3.4, every: 4.6, closeAt: null,
+    start: 'shell', delay: 0, startYaw: null, yawFn: null, gridW: 18, gridH: 13.5}, o);
+  if (opt.startYaw == null) opt.startYaw = opt.start === 'grid' ? 0 : opt.yaw - .9;
+  /* 'grid': the points start as a flat camera frame (26 x 18 cells), in reading order, facing the camera */
+  let start = scatter;
+  if (opt.start === 'grid') {
+    start = new Float32Array(n * 3);
+    const order = [...Array(n).keys()].sort((a, b) => (F.points[b][1] - F.points[a][1]) || (F.points[a][0] - F.points[b][0]));
+    order.forEach((i, k) => { const c = k % 26, r = Math.floor(k / 26);
+      start.set([(c - 12.5) * opt.gridW / 26 / opt.scale, (8.5 - r) * opt.gridH / 18 / opt.scale, 4], i * 3); });
+  }
   let pos, base, alpha, geo, glowGeo, lineMat, eyeMats = [], group, lastBlink = -1, blinkT = -1;
   return {
     init(scene, camera, renderer){
       camera.fov = 24; camera.position.set(0, 0, 60); camera.updateProjectionMatrix();
       const ink = new THREE.Color('#4A5869'), eyeCol = new THREE.Color('#2F6FC0'), pink = new THREE.Color('#E58BBE'), sky = new THREE.Color('#7DB4F5');
       base = new Float32Array(n * 3); F.points.forEach((p, i) => base.set(p, i * 3));
-      pos = scatter.slice(); alpha = new Float32Array(n);
+      pos = start.slice(); alpha = new Float32Array(n);
       const size = new Float32Array(n), col = new Float32Array(n * 3), gsize = new Float32Array(n), gcol = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) {
         const e = eyeSet.has(i), k = clamp((F.points[i][0] + 7.7) / 15.4);
@@ -79,20 +89,20 @@ window.BLINKFACE = {scene(o = {}){
       group.position.set(opt.x, opt.y, 0); group.scale.setScalar(opt.scale);
     },
     update(dt, t){
-      const final = t > 1e5, p = final ? 1 : clamp(t / opt.assemble);
-      /* 1 · assemble: eyes first, the rim last */
+      const final = t > 1e5, p = final ? 1 : clamp((t - opt.delay) / opt.assemble), grid = opt.start === 'grid';
+      /* 1 · assemble: eyes first, the rim last (from a grid: every point at once, in a wave) */
       for (let i = 0; i < n; i++) {
         const q = ease(clamp((p * 1.7 - .7 * dist[i] / dmax) / 1));
-        for (let a = 0; a < 3; a++) pos[i * 3 + a] = scatter[i * 3 + a] + (base[i * 3 + a] - scatter[i * 3 + a]) * q;
-        alpha[i] = clamp(q * 1.4);
+        for (let a = 0; a < 3; a++) pos[i * 3 + a] = start[i * 3 + a] + (base[i * 3 + a] - start[i * 3 + a]) * q;
+        alpha[i] = grid ? .55 + .45 * q : clamp(q * 1.4);
       }
       lineMat.opacity = .1 * clamp((p - .75) / .25);
       eyeMats.forEach(m => m.opacity = .9 * clamp((p - .55) / .3));
       /* 2 · blink: on a schedule after assembly, or a slow final close */
       let b = 0;
-      if (!final && t > opt.firstBlink) {
-        const k = Math.floor((t - opt.firstBlink) / opt.every);
-        if (k !== lastBlink) { lastBlink = k; blinkT = opt.firstBlink + k * opt.every; window.BLINK?.blinkStrip?.(); }
+      if (!final && t > opt.firstBlink + opt.delay) {
+        const k = Math.floor((t - opt.firstBlink - opt.delay) / opt.every);
+        if (k !== lastBlink) { lastBlink = k; blinkT = opt.firstBlink + opt.delay + k * opt.every; window.BLINK?.blinkStrip?.(); }
         const u = (t - blinkT) / .34; if (u >= 0 && u <= 1) b = u < .3 ? ease(u / .3) : 1 - ease((u - .3) / .7);
       }
       if (opt.closeAt != null) b = Math.max(b, final ? 1 : ease(clamp((t - opt.closeAt) / 1.4)));
@@ -100,12 +110,18 @@ window.BLINKFACE = {scene(o = {}){
         for (let a = 0; a < 3; a++) { const U = base[ui * 3 + a], L = base[li * 3 + a]; pos[ui * 3 + a] = U + (L - U) * b * .92; pos[li * 3 + a] = L + (U - L) * b * .06; } });
       geo.attributes.position.needsUpdate = true; geo.attributes.alpha.needsUpdate = true;
       /* 3 · life: a slow turn while assembling, then breathing */
-      const settle = final ? 1 : ease(clamp(t / (opt.assemble + .6)));
-      group.rotation.y = opt.yaw - (1 - settle) * .9 + (final ? 0 : Math.sin(t * .32) * .06 * settle);
+      const settle = final ? 1 : ease(clamp((t - opt.delay) / (opt.assemble + .6)));
+      group.rotation.y = opt.startYaw + (opt.yaw - opt.startYaw) * settle + (final ? 0 : Math.sin(t * .32) * .06 * settle) + (opt.yawFn ? opt.yawFn() : 0);
       group.rotation.x = opt.pitch + (final ? 0 : Math.sin(t * .21) * .02);
     },
     dispose(){ geo?.dispose(); glowGeo?.dispose(); }
   };
 }};
-if (window.BLINK3D) BLINK3D.scene('title', BLINKFACE.scene());
+if (window.BLINK3D) {
+  BLINK3D.scene('title', BLINKFACE.scene());
+  BLINK3D.scene('pixels', BLINKFACE.scene({start: 'grid', x: 6, y: 1, scale: .95, yaw: -.32, delay: 1.1, assemble: 2.4, firstBlink: 2.6}));
+  window.BLINK_HEAD = {yaw: 0};
+  BLINK3D.scene('head', BLINKFACE.scene({x: 8.6, y: 2.4, scale: .82, yaw: -.1, assemble: 1.8, firstBlink: 2.4, every: 5.2, yawFn: () => BLINK_HEAD.yaw}));
+  BLINK3D.scene('close', BLINKFACE.scene({x: 9.6, y: 1.6, assemble: 2.6, firstBlink: 3.4, every: 99, closeAt: 6.2}));
+}
 })();

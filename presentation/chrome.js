@@ -73,6 +73,8 @@ function drawStrip(s){
   });
 }
 if (!STATIC) gsap.ticker.add((time, dt) => { clock += dt / 1000; strips.forEach(drawStrip); });
+/* static strips (print, presenter, reduced motion) are drawn once; draw them again when the fonts have loaded */
+document.fonts.ready.then(() => strips.forEach(drawStrip));
 
 /* ---------- the top bar ---------- */
 const EYE = '<svg viewBox="0 0 26 14" aria-hidden="true"><path d="M1 7 Q13 -3 25 7 Q13 17 1 7Z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="13" cy="7" r="2.6" fill="currentColor"/></svg>';

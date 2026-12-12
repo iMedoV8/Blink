@@ -11,7 +11,7 @@ const text = (parent, x, y, s, a = {}) => { const e = svgEl('text', {x, y, ...a}
 BLINK.def('title', {
   halo: {v: 1, x: 72, y: 44},
   html: () => `<div class="t-title"><h1>${[...'Blink'].map(c => `<span>${c}</span>`).join('')}</h1>
-      <p>Every alert is a <em>statistical decision.</em></p></div>
+      <p>Every alert is a<br><em>statistical decision.</em></p></div>
     <div class="t-team">${[['Brain', 'Ahmed'], ['Eyes', 'Ammar'], ['Voice', 'Yasmine'], ['Trial', 'Omar']].map(([a, w]) => `<span><b>${a}</b>${w}</span>`).join('')}</div>`,
   build(t, h){
     t.fromTo(h.qa('h1 span'), {opacity: 0, y: 90, rotateX: -60, filter: 'blur(18px)'},
@@ -131,4 +131,166 @@ BLINK.def('setup', {
     t.fromTo(mPop, {opacity: 0, y: 10}, {opacity: 1, y: 0, duration: .6}, at3 + 1.5);
   }
 });
+
+/* ============================== 2 · the problem: a guessed number shatters ============================== */
+BLINK.def('problem', {
+  halo: {v: .3, x: 70, y: 40},
+  html: () => `<h2 class="s-h">Would you defend this warning?</h2>
+    <p class="s-p" style="top:276px">Most webcam projects copy one cut-off from a blog post and call it a rule. A statistician asks: <b>where did it come from, for whom, and how sure are you?</b></p>
+    <p class="s-p p2" style="top:500px"><b>In Blink, not one number is guessed.</b> Every rule is estimated in R, from data, for each person.</p>
+    <div class="datacard"></div>
+    <div class="band"><span class="pic"><svg viewBox="0 0 24 24"><path d="M3 12 Q12 19 21 12" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M6 15.5l-1.6 2.2M12 17.2v2.6M18 15.5l1.6 2.2" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></span><span><b>Drowsy</b><small>Warning · eyes closed</small></span></div>
+    <div class="code"><span class="kw">if ear &lt;</span></div><div class="guess">0.25</div>
+    <div class="cap">copied from a blog · the same for everyone · no interval</div>
+    <div class="chips">${['Normal', 'Drowsy', 'Distracted', 'Using Phone', 'Eating', 'Drinking', 'Unknown'].map(s => `<span data-s="${s}">${s}</span>`).join('')}</div>`,
+  build(t, h){
+    const ink = BLINK.cssVar(h, '--ink'), ear = BLINK.cssVar(h, '--ear');
+    BLINK.rise(t, [h.q('.s-h'), h.q('.s-p')], .1);
+    t.fromTo(h.q('.datacard'), {opacity: 0, y: 40}, {opacity: 1, y: 0, duration: 1}, .2);
+    t.fromTo(h.q('.band'), {opacity: 0, y: -30}, {opacity: 1, y: 0, duration: .8, ease: 'back.out(1.4)'}, .55);
+    BLINK.rise(t, [h.q('.code'), h.q('.guess'), h.q('.cap')], .9, {stagger: .15});
+    gsap.set([h.q('.p2'), ...h.qa('.chips span')], {opacity: 0});
+    /* beat 1: the guess shatters into its own pixels, which fall into the recording strip */
+    h.beat(t, t.duration());
+    const at1 = t.duration(), rnd = BLINK.seeded(11);
+    const pts = BLINK.textPoints('0.25', '700 150px Atkinson', 900, 412, 4);
+    const items = pts.map(([x, y]) => ({sx: x, sy: y, ex: 270 + rnd() * 1250, ey: 790 + rnd() * 60, d: (x - 900) / 330 * .6 + rnd() * .4, r: 2.4, c: ink, c2: ear, a: 1, a2: .0}));
+    t.to(h.q('.guess'), {opacity: 0, duration: .05}, at1);
+    t.to(h.q('.cap'), {opacity: .35, duration: .4}, at1);
+    const fall = BLINK.swarm(h, t, {at: at1, dur: 2.2, items, path: 'fall', span: .6});
+    BLINK.rise(t, h.q('.p2'), at1 + 1.1);
+    /* beat 2: the same particles rise from the data and become the six states and Unknown */
+    h.beat(t, t.duration());
+    const at2 = t.duration(), chips = h.qa('.chips span');
+    /* fixed chip geometry (no measuring): width from the label, wrapping inside the card */
+    let cx = 700, cy = 560;
+    const boxes = chips.map(c => { const w = 32 + c.dataset.s.length * 9.2; if (cx + w > 1510) { cx = 700; cy += 52; }
+      const b = {x: cx, y: cy, w, h: 38, col: BLINK.stateColor(h, c.dataset.s)}; Object.assign(c.style, {left: cx + 'px', top: cy + 'px', width: w + 'px'}); cx += w + 9; return b; });
+    const per = Math.ceil(items.length / boxes.length);
+    fall.then(t, {at: at2, dur: 2, path: 'arc', lift: 120, span: .55, map: (it, i) => {
+      const b = boxes[Math.floor(i / per)] || boxes.at(-1), q = (i % per) / per, P = 2 * (b.w + b.h), s = q * P;
+      const [ex, ey] = s < b.w ? [b.x + s, b.y] : s < b.w + b.h ? [b.x + b.w, b.y + s - b.w] : s < 2 * b.w + b.h ? [b.x + b.w - (s - b.w - b.h), b.y + b.h] : [b.x, b.y + b.h - (s - 2 * b.w - b.h)];
+      return {ex, ey, d: (i % per) / per * .5 + Math.floor(i / per) / boxes.length * .5, c: ear, c2: b.col, a: .9, a2: .9, r: 2.4, r2: 1.6};
+    }});
+    chips.forEach((c, i) => t.fromTo(c, {opacity: 0, scale: .9}, {opacity: 1, scale: 1, duration: .6, ease: 'expo.out'}, at2 + 1.2 + i * .07));
+  }
+});
+
+/* ============================== 3 · the boundary: Python measures, R decides ============================== */
+BLINK.def('boundary', {
+  halo: {v: .25, x: 75, y: 55},
+  html: () => `<h2 class="s-h" style="width:900px">Python measures. R decides how to decide.</h2>
+    <div class="zone py"><b>Python</b><small>Blink Live, every frame</small>
+      ${['eye openness', 'mouth opening', 'head turn and nod', 'hands to mouth and ear', 'phone, cup, food'].map(s => `<div class="row">${s}</div>`).join('')}</div>
+    <div class="divider"><span>the boundary · decision D-002</span></div>
+    <div class="zone r"><b>R</b><small>blinkstats, from data</small>
+      ${['personal cut-offs', 'the model\'s weights', 'event cut-offs', 'warning times'].map(s => `<div class="row">${s}</div>`).join('')}</div>
+    <div class="pcard"><b>params_v1.json</b><small>every cut-off and weight</small></div>
+    <p class="s-p stamp2" style="top:704px;width:1380px"><b>Not one hand-picked number in the app.</b> No file, or a broken one, and Blink shows UNCALIBRATED.</p>`,
+  build(t, h){
+    const cols = ['--ear', '--closed', '--distracted', '--normal', '--phone'].map(v => BLINK.cssVar(h, v)), rnd = BLINK.seeded(3);
+    BLINK.rise(t, h.q('.s-h'), .1);
+    BLINK.rise(t, [h.q('.zone.py'), h.q('.divider'), h.q('.zone.r')], .35, {stagger: .18});
+    const rows = h.qa('.zone.py .row');
+    gsap.set([h.q('.pcard'), h.q('.stamp2')], {opacity: 0});
+    /* measurements stream across the boundary and condense into the params file */
+    const items = [];
+    rows.forEach((r, k) => { for (let i = 0; i < 64; i++) items.push({sx: 140 + rnd() * 260, sy: 364 + k * 50 + rnd() * 14, ex: 1105 + (rnd() - .5) * 260, ey: 633 + (rnd() - .5) * 64, d: rnd(), r: 2.6, c: cols[k], c2: BLINK.cssVar(h, '--ink'), a: .95, a2: .0, lift: 60 + rnd() * 120}); });
+    BLINK.swarm(h, t, {at: 1, dur: 2.6, items, span: .45});
+    t.fromTo(h.q('.pcard'), {opacity: 0, scale: .6, filter: 'blur(10px)'}, {opacity: 1, scale: 1, filter: 'blur(0px)', duration: 1, ease: 'expo.out', clearProps: 'filter'}, 2.9);
+    /* beat 1: the file goes back across to Python; the stamp */
+    h.beat(t, t.duration());
+    const at = t.duration();
+    t.to(h.q('.pcard'), {x: -785, y: 26, duration: 1.2, ease: 'power3.inOut'}, at);
+    BLINK.rise(t, h.q('.stamp2'), at + .9);
+  }
+});
+
+/* ============================== 6 · the params file: typed out, then deleted ============================== */
+BLINK.def('params', {
+  halo: {v: .35, x: 68, y: 42},
+  html: () => {
+    const C = N.params.content, round = v => typeof v === 'number' ? +v.toFixed(3) : v;
+    const fmt = (v, d) => Array.isArray(v) ? (v.length > 3 ? `[… ${v.length} values]` : JSON.stringify(v.map(round)))
+      : v && typeof v === 'object' ? (d ? `{… ${Object.keys(v).length} fields}` : null) : JSON.stringify(round(v));
+    const lines = ['{'];
+    for (const [k, v] of Object.entries(C)) {
+      const f = fmt(v, 0);
+      if (f != null) { lines.push(`  "${k}": ${f},`); continue; }
+      lines.push(`  "${k}": {`); Object.entries(v).slice(0, 3).forEach(([k2, v2]) => lines.push(`    "${k2}": ${fmt(v2, 1)},`));
+      if (Object.keys(v).length > 3) lines.push(`    …`); lines.push('  },');
+    }
+    lines.push('}');
+    return `<h2 class="s-h">The params file</h2>
+      <p class="s-p" style="top:276px">R writes one file, <b>params_v1.json</b>. Python reads it and applies it. Its version is saved with every session and every event.</p>
+      <p class="s-p p2" style="top:470px"><b>Fail closed.</b> No file, or a broken one, and the app refuses to guess: it says so.</p>
+      <div class="s-stamp" style="top:704px">${N.params.label}</div>
+      <div class="datacard"></div><pre class="json">${(lines.length > 24 ? [...lines.slice(0, 23), '  …'] : lines).map(l => `<span>${l.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>`).join('\n')}</pre>
+      <div class="writer">written by <b>export_params()</b> in R</div>
+      <div class="uncal"><span>UNCALIBRATED</span><small>no valid params file · no guessed numbers</small></div>`;
+  },
+  build(t, h){
+    BLINK.rise(t, [h.q('.s-h'), h.q('.s-p')], .1);
+    t.fromTo(h.q('.datacard'), {opacity: 0, y: 40}, {opacity: 1, y: 0, duration: 1}, .2);
+    const spans = h.qa('pre.json span');
+    t.fromTo(spans, {opacity: 0, x: -12}, {opacity: 1, x: 0, duration: .35, stagger: .06, ease: 'power2.out'}, .6);
+    BLINK.rise(t, [h.q('.writer'), h.q('.s-stamp')], .6 + spans.length * .06);
+    gsap.set([h.q('.p2'), h.q('.uncal')], {opacity: 0});
+    /* beat 1: delete the file: its text falls apart into the strip */
+    h.beat(t, t.duration());
+    const at = t.duration(), pre = h.q('pre.json'), rnd = BLINK.seeded(5), ink = BLINK.cssVar(h, '--ink-2');
+    const items = [];
+    spans.forEach((s, i) => BLINK.textPoints(s.textContent, '400 15px "Roboto Mono"', 680, 160 + i * 19.5, 3)
+      .forEach(([x, y]) => items.push({sx: x, sy: y, ex: 270 + rnd() * 1250, ey: 790 + rnd() * 60, d: i / spans.length * .7 + rnd() * .3, r: 1.3, c: ink, a: .9, a2: 0})));
+    t.to([pre, h.q('.writer')], {opacity: 0, duration: .1}, at);
+    BLINK.swarm(h, t, {at, dur: 2, items, path: 'fall', span: .55});
+    t.fromTo(h.q('.uncal'), {opacity: 0, scale: .9}, {opacity: 1, scale: 1, duration: .9, ease: 'expo.out'}, at + 1.3);
+    BLINK.rise(t, h.q('.p2'), at + 1.5);
+  }
+});
+
+
+/* ============================== 5 · one model, six probabilities ============================== */
+const STATES = ['Normal', 'Drowsy', 'Distracted', 'Using Phone', 'Eating', 'Drinking'];
+BLINK.def('model', {
+  halo: {v: .4, x: 69, y: 38},
+  html: () => `<h2 class="s-h">One model, six probabilities</h2>
+    <p class="s-p" style="top:276px">Every second becomes eleven numbers. <b>One multinomial logistic model</b>, fitted in R, turns them into a probability for each state. Each dot is one simulated second, placed by its first three principal components.</p>
+    <div class="legend">${STATES.map(s => `<span><i data-s="${s}"></i>${s}</span>`).join('')}</div>
+    <div class="s-formula" style="top:600px">P(state k | x) = exp(βₖ·x) / Σⱼ exp(βⱼ·x)<br>nnet::multinom, eleven features</div>
+    <div class="s-stamp" style="top:704px">${N.model.label}</div>
+    <div class="ex"><b>One second, scored.</b> True state: Normal. The model: <em>Using Phone ${Math.round(N.model.example.probabilities['Using Phone'] * 100)} %</em>: a phone was in view. Slide 16 checks how often the model is this sure and still wrong.</div>
+    <svg class="overlay" viewBox="0 0 1600 900"></svg>`,
+  init(h){ h.qa('.legend i').forEach(i => i.style.background = BLINK.stateColor(h, i.dataset.s)); },
+  build(t, h){
+    BLINK_CLOUD.dim = 0;
+    BLINK.rise(t, [h.q('.s-h'), h.q('.s-p')], .1);
+    BLINK.rise(t, h.qa('.legend span'), 1.4, {stagger: .06});
+    BLINK.rise(t, [h.q('.s-formula'), h.q('.s-stamp')], 2);
+    gsap.set(h.q('.ex'), {opacity: 0});
+    /* beat 1: 100 particles = 100 %, poured into the six states in proportion to R's probabilities */
+    h.beat(t, t.duration());
+    const at = t.duration(), svg = h.q('svg.overlay'), P = N.model.example.probabilities;
+    t.to(BLINK_CLOUD, {dim: 1, duration: .8}, at);
+    const raw = STATES.map(s => P[s] * 100), cnt = raw.map(Math.floor);       /* largest remainder: whole dots that add to 100 */
+    raw.map((v, i) => [v - cnt[i], i]).sort((a, b) => b[0] - a[0]).slice(0, 100 - cnt.reduce((a, b) => a + b, 0)).forEach(([, i]) => cnt[i]++);
+    const x0 = 700, gap = 133, base = 680, pitch = 11.5, per = 5, items = [], rnd = BLINK.seeded(9);
+    STATES.forEach((s, k) => {
+      const c = BLINK.stateColor(h, s), cx = x0 + k * gap;
+      for (let j = 0; j < cnt[k]; j++) items.push({sx: 1100 + (rnd() - .5) * 60, sy: 358 + (rnd() - .5) * 60, ex: cx + (j % per) * pitch, ey: base - Math.floor(j / per) * pitch,
+        d: (k * 20 + j) / 120, r: 4.4, c: BLINK.cssVar(h, '--ink-3'), c2: c, lift: 80 + rnd() * 80});
+      BLINK.svgText(svg, cx + 2 * pitch, base + 30, s, {'text-anchor': 'middle', 'font-size': 14, fill: BLINK.cssVar(h, '--ink-2'), class: 'lbl'});
+      BLINK.svgText(svg, cx + 2 * pitch, base - Math.max(1, Math.ceil(cnt[k] / per)) * pitch - 6, `${(P[s] * 100).toFixed(P[s] < .001 ? 2 : 1)} %`,
+        {'text-anchor': 'middle', 'font-size': 14, fill: c, class: 'mono pct', 'font-weight': 600});
+    });
+    BLINK.svgEl('line', {x1: x0 - 10, x2: x0 + 5 * gap + 60, y1: base + 8, y2: base + 8, stroke: BLINK.cssVar(h, '--rule')}, svg);
+    gsap.set(svg.children, {opacity: 0});
+    t.to(svg.querySelectorAll('.lbl, line'), {opacity: 1, duration: .5}, at + .3);
+    BLINK.swarm(h, t, {at: at + .4, dur: 2.4, items, span: .45});
+    t.to(svg.querySelectorAll('.pct'), {opacity: 1, duration: .5, stagger: .08}, at + 2.2);
+    BLINK.rise(t, h.q('.ex'), at + 2.4);
+  },
+  leave(){ BLINK_CLOUD.dim = 0; }
+});
+
 })();
