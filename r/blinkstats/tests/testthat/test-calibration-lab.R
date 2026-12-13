@@ -74,3 +74,32 @@ test_that("CALIBRATION: counterfactual replay shows personal set-up avoids false
   expect_equal(cf$personal_total, 0L)
   expect_gt(cf$by_behaviour$population[cf$by_behaviour$behaviour == "Drowsy"], 0L)
 })
+
+test_that("CALIBRATION: a v0.2 session is replayed with the v0.2 model file", {
+  root <- withr::local_tempdir()
+  dir.create(file.path(root, "models"))
+  for (v in c("v0", "v0.2")) {
+    writeLines(sprintf('{"params_version": "%s", "model": {"coefficients": [[0, 1], [1, 0]]}}', v),
+               file.path(root, "models", paste0("params_", gsub(".", "_", v, fixed = TRUE), ".json")))
+  }
+  expect_equal(load_blink_params(root, "v0.2")$params_version, "v0.2")
+  expect_equal(load_blink_params(root, "v0")$params_version, "v0")
+})
+
+test_that("CALIBRATION: the replay opens each state at its own cut-off", {
+  params <- load_blink_params(normalizePath("../../../..", mustWork = FALSE), "v0.2")
+  # a model that always answers Eating 0.55 and Normal 0.45, whatever the features are
+  params$model$coefficients[] <- 0
+  params$model$intercept <- ifelse(params$model$classes == "Eating", log(0.55),
+                                   ifelse(params$model$classes == "Normal", log(0.45), -50))
+  params$events$enter_by_state <- list(Drowsy = 0.65, Eating = 0.5)
+  n <- 80
+  obs <- data.frame(session_id = "s", t_ms = (seq_len(n) - 1) * 100, visibility = 1, ear_avg = 0.3,
+                    yaw_deg = 0, pitch_deg = 0, gaze_down = 0.1, mar = 0.01, hand_mouth_d = NA_real_,
+                    hand_ear_d = NA_real_, phone_score = NA_real_, phone_face_d = NA_real_,
+                    phone_hand_d = NA_real_, cup_score = NA_real_, cup_mouth_d = NA_real_,
+                    food_score = NA_real_, food_mouth_d = NA_real_)
+  counts <- replay_events_for_values(obs, params$population, params)
+  expect_equal(counts[["Eating"]], 1L)          # with the Drowsy cut-off it would never open
+  expect_equal(counts[["Drowsy"]], 0L)
+})

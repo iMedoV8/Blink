@@ -8,7 +8,7 @@ load_blink_params <- function(root, params_version = NULL) {
   candidates <- character()
   if (!is.null(params_version) && length(params_version) > 0 && !is.na(params_version[1]) &&
       nzchar(params_version[1])) {
-    v <- as.character(params_version[1])
+    v <- gsub(".", "_", as.character(params_version[1]), fixed = TRUE)   # v0.2 -> params_v0_2.json
     stem <- if (grepl("^params_", v)) v else paste0("params_", v)
     base_stem <- sub("-(simulated|uncalibrated)$", "", stem)
     candidates <- c(
@@ -264,7 +264,7 @@ replay_events_for_values <- function(mon, me, params) {
   probs <- predict_probs_from_params(w, params)
   for (k in risky) {
     ev <- events_from_probs(w$t_end_ms, probs[, k],
-                            enter_for(params$events, "Drowsy"), params$events$exit_prob,
+                            enter_for(params$events, k), params$events$exit_prob,
                             params$events$min_event_ms)
     counts[[k]] <- nrow(ev)
   }
