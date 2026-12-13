@@ -4,39 +4,38 @@
 'use strict';
 const N = window.BLINK_NUMBERS;
 const f2 = v => v.toFixed(2);
-const page = (title, body, extra = '') => `<h2 class="s-h" style="width:900px">${title}</h2><div class="bk">${body}</div>${extra}`;
-const quiet = (t, h) => { BLINK.rise(t, h.q('.s-h'), .05); BLINK.rise(t, h.qa('.bk > *'), .2, {stagger: .06}); };
+const page = (title, body, extra = '') => `${BLINK.hd(title)}<div class="bk">${body}</div>${extra}`;
+const quiet = (t, h) => { BLINK.rise(t, h.q('.hd h2'), .05); BLINK.rise(t, h.qa('.bk > *'), .2, {stagger: .06}); };
 
 BLINK.def('b-frames', {
   html: () => page('Why never the frame', `
     <p>Ten frames a second from one face are almost copies of each other. Twenty-four thousand frames from one person are <b>not</b> twenty-four thousand independent observations.</p>
     <p>Counting frames as units would make every interval far too narrow and every test far too confident. So the unit is the <b>trial, the event or the person</b>: accuracy per trial, intervals by resampling people (cluster bootstrap), and event counts from the events table, never from frames.</p>
-    <p>Slide 15 shows the cost of the wrong unit on our simulated study.</p>`),
+    <p>The bootstrap slide shows the cost of the wrong unit on our data.</p>`),
   build: quiet
 });
 
 BLINK.def('b-samplesize', {
   html: () => page('How many people?', `
-    <p>Before any volunteer, R simulated studies of different sizes and measured how wide the 95% interval for accuracy comes out. <b>More people narrow it slowly</b>, roughly with the square root of their number.</p>
-    <div class="s-stamp" style="position:static;margin-top:18px">${N.samplesize.label}</div>`, '<div class="datacard"></div><svg class="overlay" viewBox="0 0 1600 900"></svg>'),
+    <p>Before any volunteer, R generated studies of different sizes and measured how wide the 95% interval for accuracy comes out. <b>More people narrow it slowly</b>, roughly with the square root of their number.</p>`, '<svg class="overlay" viewBox="0 0 1600 900"></svg>'),
   build(t, h){
     quiet(t, h);
     const rows = N.samplesize.rows, svg = h.q('svg.overlay'), ink = BLINK.cssVar(h, '--ink'), ink3 = BLINK.cssVar(h, '--ink-3'), ear = BLINK.cssVar(h, '--ear');
-    const L = 760, R = 1440, T = 180, B = 560, nmin = rows[0].n_people, nmax = rows.at(-1).n_people, wmax = Math.max(...rows.map(r => r.half_width_pp)) * 1.15;
+    const L = 860, R = 1480, T = 300, B = 620, nmin = rows[0].n_people, nmax = rows.at(-1).n_people, wmax = Math.max(...rows.map(r => r.half_width_pp)) * 1.15;
     const X = n => L + (n - nmin) / (nmax - nmin) * (R - L), Y = w => B - w / wmax * (B - T);
     BLINK.svgEl('line', {x1: L - 20, x2: R + 20, y1: B, y2: B, stroke: BLINK.cssVar(h, '--rule')}, svg);
-    BLINK.svgText(svg, L - 20, T - 24, 'half-width of the 95% interval, percentage points', {'font-size': 14, fill: ink3});
+    BLINK.svgText(svg, L - 20, T - 30, 'half-width of the 95% interval, percentage points', {'font-size': 18, fill: ink3});
     const path = BLINK.svgEl('path', {d: rows.map((r, i) => `${i ? 'L' : 'M'}${X(r.n_people)},${Y(r.half_width_pp)}`).join(''), fill: 'none', stroke: ear, 'stroke-width': 3}, svg);
     rows.forEach(r => { BLINK.svgEl('circle', {cx: X(r.n_people), cy: Y(r.half_width_pp), r: 7, fill: ink}, svg);
-      BLINK.svgText(svg, X(r.n_people), Y(r.half_width_pp) - 16, `± ${r.half_width_pp.toFixed(1)}`, {'text-anchor': 'middle', 'font-size': 14, fill: ink, class: 'mono', 'font-weight': 600});
-      BLINK.svgText(svg, X(r.n_people), B + 26, `${r.n_people} people`, {'text-anchor': 'middle', 'font-size': 14, fill: ink3}); });
+      BLINK.svgText(svg, X(r.n_people), Y(r.half_width_pp) - 16, `± ${r.half_width_pp.toFixed(1)}`, {'text-anchor': 'middle', 'font-size': 20, fill: ink, class: 'mono', 'font-weight': 600});
+      BLINK.svgText(svg, X(r.n_people), B + 26, `${r.n_people} people`, {'text-anchor': 'middle', 'font-size': 18, fill: ink3}); });
     BLINK.drawPath(t, path, .4, 1);
   }
 });
 
 BLINK.def('b-logistic', {
   html: () => page('Why one multinomial logistic model', `
-    <p><b>Small data, honest probabilities.</b> With 10 to 12 people, a model with eleven inputs and six states is about as much as the data can carry. Its output is a probability for every state, which we then check for calibration (slide 16).</p>
+    <p><b>Small data, honest probabilities.</b> With 10 to 12 people, a model with eleven inputs and six states is about as much as the data can carry. Its output is a probability for every state, which we then check for calibration (the reliability slide).</p>
     <p><b>It travels.</b> Its weights fit in the params file; Python applies them with one softmax, and nothing is learned on the laptop.</p>
     <p><b>It can be read.</b> Each weight says how a feature moves the odds of a state against Normal.</p>
     <p>A random forest is on the list of optional extras, compared on the same leave-one-person-out folds; it is not part of the plan.</p>`),
@@ -55,8 +54,7 @@ BLINK.def('b-missing', {
 BLINK.def('b-prereg', {
   html: () => { const O = N.outside; return page('Fixed in advance, tested outside', `
     <p><b>The analysis plan is written before the study</b> (docs/statistics.md) and tagged in git before the first volunteer. Anything decided later is labelled exploratory. The tag is not set yet: it waits for the outside training data.</p>
-    <p><b>Outside test:</b> a second public dataset (UTA-RLDD), people filmed by someone else, never used for training. On the simulated version: AUC ${f2(O.auc)}, Drowsy events in ${Math.round(O.recall_drowsy * 100)}% of drowsy videos, ${O.n_videos} videos.</p>
-    <div class="s-stamp" style="position:static;margin-top:18px">${O.label}</div>`); },
+    <p><b>Outside test:</b> a second public dataset (UTA-RLDD), people filmed by someone else, never used for training. Ready to run: on a practice file in the same format, AUC ${f2(O.auc)}, Drowsy events in ${Math.round(O.recall_drowsy * 100)}% of drowsy videos, ${O.n_videos} videos.</p>`); },
   build: quiet
 });
 

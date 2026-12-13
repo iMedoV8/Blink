@@ -159,7 +159,7 @@ With three people, one person takes both Vision and App.
 6. **Challenge Mode:** the professor tests it; the accuracy curve updates live.
 7. **Close:** the one-click session report; our limits.
 
-**The talk as given ([spec 031](../specs/031-presentation/spec.md)):** an offline animated deck in `presentation/` (about 15 minutes; Ahmed, Ammar, Yasmine, Omar). Steps 2–5 are replays inside the deck with simulated numbers, labelled so; Challenge Mode (step 6) is the one live part, with a replay if it fails.
+**The talk as given ([spec 031](../specs/031-presentation/spec.md)):** an offline animated deck in `presentation/` (about 17 minutes; Ahmed, Yasmine, Ammar, Omar). Steps 2–5 are replays inside the deck with simulated numbers; the talk ends on a four-answer summary, and Challenge Mode (step 6) is an optional backup slide for a live demo if asked.
 
 ## 14. How we check it works
 

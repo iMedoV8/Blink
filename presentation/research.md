@@ -189,7 +189,7 @@ Each entry gives the primary source (original paper, textbook, or official docum
 
 *Conventions: 2–5 natural spoken sentences per slide, intuition first, with the key technical point for the professor built in. Never speak a hard-coded result number—read `[number from the deck]` directly from R's exported slide data. Speaker hand-overs appear at the end of `params`, `window`, `event`, and `challenge`.*
 
-### Act 1 — Brain (Ahmed, Team Lead · ~4.5 min)
+### Parts 0–1 — What is Blink? How does Blink get to know you? (Ahmed, Team Lead · ~7.7 min)
 
 #### `title` — Ahmed
 Blink is a laptop webcam prototype that monitors a seated driver—and our central idea is that every alert on screen is a statistical decision, not a guessed rule. Before we show a single chart, one promise up front: our volunteer study has not run yet, so every number in this deck is computed by R from our simulator to demonstrate the method, never a finished result. Over the next fifteen minutes, we will follow one number—a driver's personal eye-openness cut-off—from the moment R estimates it, through the live Python app, all the way to a live test with you at the end.
@@ -206,41 +206,41 @@ Here is where our personal cut-off is born: before a session begins, the driver 
 #### `model` — Ahmed
 Once we have personal baselines, R fits one statistical model that turns 11 one-second window features into a probability for all six behaviours at once. We chose a weight-decayed multinomial logistic regression (`nnet::multinom`, `decay = 0.01`, with `Normal` as the reference state) instead of a black-box classifier because it resists overfitting on small samples, produces probabilities directly via softmax, and lets us inspect every single coefficient. In the real study, it trains on our volunteers plus clean classes from the outside DMD dataset (`D-019`); on this simulated run, `[number from the deck]` illustrates how the standardised weights separate the states.
 
-#### `params` — Ahmed *(hand-over to Ammar)*
+#### `params` — Ahmed *(hand-over to Yasmine)*
 Everything R learns—population fallbacks, feature centres and scales, missing-hand fill values, the model's intercepts and coefficients, and the event cut-offs—is exported once into a versioned JSON file, `models/params_vN.json`. R verifies before saving that Python's softmax arithmetic matches `predict()` within `1e-9`, and if the file is missing, broken, or trained only on simulated data, the live app fails closed and stamps `UNCALIBRATED` on screen. *Now that R has written the rules, I'll hand over to Ammar to show how Python turns live webcam pixels into the 11 numbers that feed them.*
 
 ---
 
-### Act 2 — Eyes (Ammar · ~3 min)
+### Part 2 — What does Blink see? (Yasmine · ~2.2 min)
 
-#### `pixels` — Ammar
+#### `pixels` — Yasmine
 On the live side, Python uses off-the-shelf MediaPipe Face and Hand Landmarkers plus YOLO11n—none fine-tuned—running on a single worker thread so the window never freezes. Every frame becomes a clean numeric record of face points, head angles, hand distances, and object scores, and raw video is never saved to disk. Just as importantly, whenever the camera loses the face, Python stores `NULL`, never zero—because "I could not see you" must never be logged as `Normal`.
 
-#### `ear` — Ammar
+#### `ear` — Yasmine
 To measure eye openness in a way that works whether you sit close to or far from the laptop, we use Soukupová & Čech's Eye Aspect Ratio—vertical eyelid gap divided by horizontal eye width across six landmarks per eye—and the same ratio for mouth opening. That raw EAR meets the driver's personal cut-off from R (`[number from the deck]`) to produce three eye features: standardised openness (`ear_z`), the share of closed frames (`closed_frac`), and completed blinks per minute (`blink_rate`, `D-029`). That combination lets the model distinguish a quick, healthy blink from sustained eye closure.
 
-#### `head` — Ammar
+#### `head` — Yasmine *(hand-over to Ammar)*
 Drowsiness is only one of the six states, so we also measure where the head points and what the hands and objects are doing. MediaPipe's 3D facial transform gives yaw and pitch in degrees, which we turn into personal z-scores using that driver's own forward-looking baseline so natural posture differences do not trigger false distraction alarms. Closest hand-to-mouth and hand-to-ear distances are divided by eye-to-eye distance to stay scale-free, while YOLO runs every few frames for phone, cup/bottle, and food scores—letting the model tell phone *use* near the ear or gaze apart from a phone lying harmlessly on the desk.
 
-#### `window` — Ammar *(hand-over to Yasmine)*
+#### `window` — backup slide
 Single frames are noisy, so every half-second Python rolls the last one second of saved observations into the exact same 11 features that R computes in `window_features()`, and automated tests check that Python and R agree. If fewer than half the frames in that second have a visible face, Python refuses to guess and outputs `Unknown`; when no hand is detected, hand distances take R's exported 95th-percentile fill value representing a distant hand. *Now that Python produces six live probabilities every half-second, Yasmine will show how Blink turns those numbers into calm, single-counted events and warnings.*
 
 ---
 
-### Act 3 — Voice (Yasmine · ~3 min)
+### Part 3 — When does Blink warn you? (Ammar · ~2.6 min)
 
-#### `cutoffs` — Yasmine
+#### `cutoffs` — Ammar
 If you fire an alert the instant a probability crosses one line, normal frame noise makes the warning flicker on and off and turns one sleepy moment into ten fake events. Like a home thermostat, Blink uses two-threshold hysteresis: an event opens only when a risky state stays at or above `enter_prob` (`[number from the deck]`) for `min_event_ms` (`[number from the deck]`), and closes only when it falls below a lower `exit_prob` (`[number from the deck]`). All three values are tuned in R by nested leave-one-person-out to maximise event F1 while capping false alarms during Normal time, and because the six probabilities sum to 1, Blink never claims two behaviours at once (`D-020`).
 
-#### `escalation` — Yasmine
+#### `escalation` — Ammar
 Constant beeping trains drivers to ignore warnings, so an open event escalates calmly over time. It starts as a quiet `INFO` banner, moves to `WARNING` if the behaviour continues, and reaches `CRITICAL` with an optional sound alert only for sustained `Drowsy` or `Distracted` episodes—fading gently rather than flashing. Once cleared or acknowledged, a cooldown prevents immediate re-alerting for the same state, and every timing constant is loaded from R's params file rather than hardcoded in Python.
 
-#### `event` — Yasmine *(hand-over to Omar)*
+#### `event` — Ammar *(hand-over to Omar)*
 Whenever a risky episode closes, it is stored as one single row in SQLite's `events` table—with its start time, duration, peak probability, minimum EAR, head pose, and alert level—so every analysis counts episodes once, never by counting frames. From that table, one SQL view (`brief_export`) generates the course's 7-column CSV, and Blink Lab's Black Box view lets anyone click an alert to inspect the 20 seconds of raw measurements and probabilities behind it. *That is how one personal cut-off travels from R into one recorded event—now Omar will show how we test Blink fairly on unseen people, and then invite you to test it live.*
 
 ---
 
-### Act 4 — Trial (Omar · ~4 min)
+### Part 4 — Can you trust Blink? (Omar · ~2.8 min)
 
 #### `lopo` — Omar
 A common mistake in behaviour monitoring is splitting frames or trials at random, which puts the same person's face in both training and testing and inflates accuracy. We enforce strict leave-one-person-out cross-validation (`docs/statistics.md §5`): for every volunteer held out, R refits everything learned from data—population set-up values, feature scaling, fill values, model weights, and nested event cut-offs—without that person, then scores one prediction per acted trial (`D-020`). On simulated data here, held-out trial accuracy is `[number from the deck]`; in the real study we will also run a pre-planned outside drowsiness test on UTA-RLDD videos filmed by another research group (`D-019`).

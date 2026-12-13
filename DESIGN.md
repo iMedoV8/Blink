@@ -284,6 +284,6 @@ Chosen by the team lead on 12 Dec 2026 from the sampler in `presentation/sampler
 2. **Light on the subject only:** a soft blue halo behind the face (and behind the data card), with a faint pink-to-blue glow on the face points. No coloured washes behind text.
 3. **Motion that carries meaning:** the face assembles and blinks; each speaker change is a real blink (the lids close over the slide, the next speaker's name shows, the lids open); the strip's trace dips when the face blinks; data arrives the way it was made (set-up frames fall from the strip into the histogram). Exponential ease-out, nothing flashes, and reduced motion shows each slide's final frame.
 
-**Grid:** a 40 px outer margin; every left edge at 112 px; the data card's right edge on the margin. **Labels:** every slide with a number carries "Simulated: shows the method, not a result" until real results exist.
+**Grid:** a 40 px outer margin; every left edge at 112 px; the data card's right edge on the margin. **Labels:** no per-slide "simulated" stamp (team lead, 13 Dec); the speaker notes carry it.
 
 The product screens (Blink Live, Blink Lab, reports) keep every rule above.

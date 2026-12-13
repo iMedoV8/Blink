@@ -25,7 +25,7 @@ test_that("SIMULATOR: presentation numbers are stamped, reproducible and drawabl
                brier = conf$brier, brier_no_skill = conf$no_skill), file.path(dir, "results.rds"))
 
   x <- build_numbers(dir)
-  expect_named(x, c("meta", "setup", "model", "params", "ear", "cutoffs", "escalation",
+  expect_named(x, c("meta", "problem", "setup", "model", "head", "params", "ear", "cutoffs", "escalation",
                     "event", "lopo", "bootstrap", "reliability", "hypotheses", "challenge",
                     "samplesize", "outside"))
   check_values <- function(v, noted) {
@@ -44,6 +44,18 @@ test_that("SIMULATOR: presentation numbers are stamped, reproducible and drawabl
   expect_equal(nrow(x$setup$people[[1]]$density), 120)
   expect_equal(nrow(x$model$features), 11)
   expect_equal(sum(unlist(x$model$example$probabilities)), 1, tolerance = 1e-5)
+  # the scores are softmax_probs() step 2: softmax of them gives the probabilities
+  sc <- unlist(x$model$example$scores)
+  expect_equal(unname(exp(sc) / sum(exp(sc))), unname(unlist(x$model$example$probabilities)),
+               tolerance = 1e-5)
+  pr <- x$problem
+  expect_identical(pr$guessed_cutoff, 0.25)
+  for (q in pr$people) {
+    expect_equal(sum(q$counts), q$n_frames)
+    expect_true(q$share_below_guess >= 0 && q$share_below_guess <= 1)
+  }
+  hd <- x$head
+  expect_equal(hd$people$z, (hd$angle - hd$people$yaw_mu) / hd$people$yaw_sd)
   expect_equal(nrow(x$ear$trace), 20 * p$timing$observation_hz)
   runs <- rle(x$ear$trace$ear < x$ear$cutoff)
   closed <- runs$lengths[runs$values] / p$timing$observation_hz

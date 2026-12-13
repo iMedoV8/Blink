@@ -9,8 +9,10 @@ const N = window.BLINK_NUMBERS || {};
 const params = new URLSearchParams(location.search);
 const STATIC = params.has('print') || params.has('presenter') || matchMedia('(prefers-reduced-motion: reduce)').matches;
 const W = 1600, H = 900, NS = 'http://www.w3.org/2000/svg';
-const SEG = {'Introduction': 0, 'The brain': 0, 'The eyes': 1, 'The voice': 2, 'The trial': 3, 'Close': 4};
-const ACTS = [['Brain', 'Ahmed'], ['Eyes', 'Ammar'], ['Voice', 'Yasmine'], ['Trial', 'Omar']];
+/* five parts: what Blink is, then four plain questions; the close lights them all */
+const SEG = {'What is Blink?': 0, 'How does Blink get to know you?': 1, 'What does Blink see?': 2, 'When does Blink warn you?': 3, 'Can you trust Blink?': 4, 'Close': 5};
+const ACTS = [['What it is', 'Ahmed'], ['Knows you', 'Ahmed'], ['Sees', 'Yasmine'], ['Warns', 'Ammar'], ['Trust', 'Omar']];
+const CLOSE = ACTS.length;
 const slides = () => window.BLINK_SLIDES.filter(s => !s.backup);
 const css = (el, name) => getComputedStyle(el).getPropertyValue(name).trim();
 
@@ -62,11 +64,11 @@ function drawStrip(s){
   g.textAlign = 'left';
   g.fillStyle = ear; g.font = '700 16px Inter'; g.fillText('EAR', 72, 52);
   g.fillStyle = ink3; g.font = '400 13px Inter'; g.fillText('eye openness', 72, 72);
-  const aw = (x1 - x0) / 4;
+  const aw = (x1 - x0) / ACTS.length;
   ACTS.forEach(([a, who], i) => {
-    const x = x0 + i * aw, on = s.seg === i || s.seg === 4, done = s.seg > i && s.seg !== 4;
+    const x = x0 + i * aw, on = s.seg === i || s.seg === CLOSE, done = s.seg > i && s.seg !== CLOSE;
     g.fillStyle = rule; g.fillRect(x + 2, 114, aw - 4, 3);
-    const fill = on ? (s.seg === 4 ? 1 : s.prog) : done ? 1 : 0;
+    const fill = on ? (s.seg === CLOSE ? 1 : s.prog) : done ? 1 : 0;
     if (fill) { g.fillStyle = on ? ear : ink3; g.fillRect(x + 2, 114, (aw - 4) * fill, 3); }
     g.fillStyle = on ? ink : ink3; g.font = '700 15px Inter'; g.fillText(a, x + 2, 140);
     const w = g.measureText(a).width; g.fillStyle = on ? css(s.stage, '--ink-2') : ink3; g.font = '400 15px Inter'; g.fillText(who, x + 12 + w, 140);
@@ -80,7 +82,7 @@ document.fonts.ready.then(() => strips.forEach(drawStrip));
 const EYE = '<svg viewBox="0 0 26 14" aria-hidden="true"><path d="M1 7 Q13 -3 25 7 Q13 17 1 7Z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="13" cy="7" r="2.6" fill="currentColor"/></svg>';
 function makeBar(stage){
   const bar = document.createElement('div'); bar.className = 'bar';
-  bar.innerHTML = `<span class="mark">${EYE}Blink</span><span class="where"></span><span class="r"><span class="rec"><i></i>params ${(N.meta && N.meta.params_version) || 'v1'} · simulated</span><span class="num"></span></span>`;
+  bar.innerHTML = `<span class="mark">${EYE}Blink</span><span class="where"></span><span class="r"><span class="rec"><i></i>params ${((N.meta && N.meta.params_version) || 'v1').replace(/-simulated$/, '')}</span><span class="num"></span></span>`;
   stage.append(bar);
   return bar;
 }
@@ -92,7 +94,7 @@ BLINK.decorate = (S, info, h, final) => {
   const main = slides(), i = main.indexOf(info);
   S.chrome.bar.querySelector('.where').innerHTML = info.backup ? '<b>Backup</b>' : `<b>${info.act}</b> · ${info.speaker}`;
   S.chrome.bar.querySelector('.num').textContent = info.backup ? '' : `${i + 1} / ${main.length}`;
-  const seg = SEG[info.act] ?? 4, same = main.filter(s => (SEG[s.act] ?? 4) === seg);
+  const seg = SEG[info.act] ?? CLOSE, same = main.filter(s => (SEG[s.act] ?? CLOSE) === seg);
   S.chrome.strip.seg = seg; S.chrome.strip.prog = (same.indexOf(info) + 1) / same.length;
   if (STATIC || final) drawStrip(S.chrome.strip);
   /* the halo: light on the subject only */
@@ -125,10 +127,10 @@ BLINK.transition = (from, to) => new Promise(resolve => {
     gsap.to(slidesEl, {opacity: 0, duration: .2, onComplete: () => { resolve(); gsap.to(slidesEl, {opacity: 1, duration: .3, delay: .05}); }});
     return;
   }
-  const seg = SEG[to.act] ?? 4, meet = 500;
+  const seg = SEG[to.act] ?? CLOSE, meet = 500;
   const lids = document.createElement('div'); lids.className = 'lids';
   lids.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><path class="u"/><path class="l"/><path class="e" fill="none"/></svg>
-    <div class="card"><div class="act">${seg === 4 ? 'In closing' : to.act}</div><div class="who">${to.speaker}</div><div class="n">${seg === 4 ? 'AHMED · TEAM LEAD' : `ACT ${seg + 1} OF 4`}</div></div>`;
+    <div class="card"><div class="act">${seg === CLOSE ? 'In closing' : to.act}</div><div class="who">${to.speaker}</div><div class="n">${seg === CLOSE ? 'AHMED · TEAM LEAD' : seg ? `PART ${seg} OF 4` : ''}</div></div>`;
   stage.append(lids);
   const [u, l, e] = lids.querySelectorAll('path'), card = lids.querySelector('.card'), slidesEl = stage.querySelector('.slides');
   u.setAttribute('fill', css(stage, '--lid')); l.setAttribute('fill', css(stage, '--lid'));

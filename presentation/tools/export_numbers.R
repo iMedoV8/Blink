@@ -78,7 +78,56 @@ model_section <- function(w, p) {
        embedding = data.frame(x = xyz[, 1], y = xyz[, 2], z = xyz[, 3], state = sample$state),
        variance_share = pc$sdev[1:3]^2 / sum(pc$sdev^2),
        example = list(state = example$state, values = as.list(example[f]),
+                      standardised = as.list(setNames(
+                        (unlist(example[f]) - p$features$center) / p$features$scale, f)),
+                      scores = as.list(setNames(example_scores(example, p), p$states)),
                       probabilities = as.list(setNames(window_probs(example, p)[1, ], p$states))))
+}
+
+# The linear score of each state before softmax, step 2 of softmax_probs().
+example_scores <- function(example, p) {
+  z <- (unlist(example[p$features$names]) - p$features$center) / p$features$scale
+  as.vector(p$model$intercept + as.vector(p$model$coefficients %*% z))
+}
+
+problem_section <- function(d, p) {
+  # 0.25 is the eye cut-off often copied from tutorials: the counter-example the
+  # talk opens with. It is never a Blink setting. Each person's Normal-trial
+  # frames are compared with it and with their own fitted cut-off.
+  guessed <- 0.25
+  breaks <- seq(0.10, 0.42, by = 0.01)
+  ok <- d$calibrations$quality == "accepted"
+  people <- lapply(unique(d$calibrations$session_id[ok]), function(id) {
+    o <- d$observations[d$observations$session_id == id, ]
+    tr <- d$trials[d$trials$session_id == id & d$trials$instructed == "Normal" &
+                     d$trials$excluded == 0, ]
+    normal <- Reduce(`|`, lapply(seq_len(nrow(tr)), function(i)
+      o$t_ms >= tr$start_t_ms[i] & o$t_ms < tr$end_t_ms[i]), FALSE)
+    ear <- o$ear_avg[normal & is.na(o$setup_step) & !is.na(o$ear_avg)]
+    setup <- o$ear_avg[!is.na(o$setup_step) & !is.na(o$ear_avg)]
+    fit <- fit_ear_mixture(setup)
+    h <- graphics::hist(pmin(pmax(ear, min(breaks)), max(breaks) - 1e-9), breaks = breaks,
+                        plot = FALSE)
+    list(participant_code = d$sessions$participant_code[match(id, d$sessions$session_id)],
+         n_frames = length(ear), open_mu = fit$ear_open_mu, cutoff = fit$ear_threshold,
+         share_below_guess = mean(ear < guessed), share_below_own = mean(ear < fit$ear_threshold),
+         counts = h$counts)
+  })
+  list(about = "Normal-trial eye openness per person against a copied cut-off and against fit_ear_mixture() on their own set-up.",
+       guessed_cutoff = guessed, breaks = breaks, people = people)
+}
+
+head_section <- function(d, p) {
+  # The same head angle, scored against each person's set-up and against the population (yaw_z).
+  angle <- -12
+  cal <- d$calibrations[d$calibrations$quality == "accepted", ]
+  cal$participant_code <- d$sessions$participant_code[match(cal$session_id, d$sessions$session_id)]
+  pop <- p$population
+  list(about = "Set-up yaw from the calibrations table; z = (angle - mean) / sd, the yaw_z feature.",
+       angle = angle, flag_z = p$head_pose_z,
+       population = list(yaw_mu = pop$yaw_mu, yaw_sd = pop$yaw_sd, z = (angle - pop$yaw_mu) / pop$yaw_sd),
+       people = data.frame(participant_code = cal$participant_code, yaw_mu = cal$yaw_mu,
+                           yaw_sd = cal$yaw_sd, z = (angle - cal$yaw_mu) / cal$yaw_sd))
 }
 
 params_section <- function(p) {
@@ -244,6 +293,13 @@ hypotheses_section <- function(r, personal, population, trials, p) {
     arms <- merge(score(personal), score(population), by = "participant_code",
                   suffixes = c("_personal", "_population"))
     h1$per_person <- merge(arms, h1$per_person, by = "participant_code")
+    # Rates rest on very little Normal time in the simulated study: show the counts too.
+    ok <- trials[trials$excluded == 0 & trials$instructed == "Normal", ]
+    normal_s <- tapply((ok$end_t_ms - ok$start_t_ms) / 1000, ok$participant_code, sum)
+    h1$per_person$normal_seconds <- as.numeric(normal_s[h1$per_person$participant_code])
+    hours <- h1$per_person$normal_seconds / 3600
+    h1$per_person$false_count_personal <- round(h1$per_person$false_per_normal_hour_personal * hours)
+    h1$per_person$false_count_population <- round(h1$per_person$false_per_normal_hour_population * hours)
     if (is.null(h1$test)) notes <- c(notes, h1_test_note(h1))
     h1 <- c(h1[setdiff(names(h1), "test")],
             list(statistic = unname(h1$test$statistic), p = h1$test$p.value,
@@ -331,7 +387,8 @@ build_numbers <- function(dir) {
   setup <- setup_section(d, p)
   sections <- list(
     meta = meta_section(r, p, files[file.exists(path(files))]),
-    setup = setup, model = model_section(w, p), params = params_section(p),
+    problem = problem_section(d, p), setup = setup, model = model_section(w, p),
+    head = head_section(d, p), params = params_section(p),
     ear = ear_section(setup, p), cutoffs = cutoffs_section(d, p),
     escalation = escalation_section(p), event = event_section(d, db),
     lopo = lopo_section(pred, r, w, trials, p, path("dmd.csv")),

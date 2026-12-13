@@ -89,6 +89,12 @@ BLINK.stateColor = (h, s) => BLINK.cssVar(h, BLINK.STATE_VAR[s] || '--unknown');
 BLINK.drawPath = (t, path, at, dur = 1.2, ease = 'power2.inOut') => { const len = path.getTotalLength();
   t.fromTo(path, {strokeDasharray: len, strokeDashoffset: len, opacity: 1}, {strokeDashoffset: 0, duration: dur, ease}, at); };
 
+/* the slide header: one takeaway headline and at most one short line (deck.css .hd) */
+/* the header: the takeaway, one plain line, and (where a key idea is introduced) its statistician's name */
+BLINK.hd = (title, sub = '', term = '') => `<header class="hd"><h2>${title}</h2>${sub || term ? `<p>${sub}${term ? ` <span class="term"><small>statistician's name</small>${term}</span>` : ''}</p>` : ''}</header>`;
+/* type sizes for SVG labels, in stage px (deck.css --label / --small) */
+BLINK.FS = {label: 18, small: 17, big: 48};
+
 /* a seeded random for layouts that must look the same every time (and in print) */
 BLINK.seeded = (seed = 1) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 })();

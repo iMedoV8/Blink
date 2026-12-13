@@ -9,6 +9,69 @@ window.BLINK_NUMBERS = {
     "params_version": "v1-simulated",
     "sources": ["study.sqlite", "params_v1_simulated.json", "results.rds", "lopo_personal.rds", "lopo_population.rds", "dmd.csv", "uta.csv"]
   },
+  "problem": {
+    "simulated": true,
+    "label": "Simulated: shows the method, not a result",
+    "about": "Normal-trial eye openness per person against a copied cut-off and against fit_ear_mixture() on their own set-up.",
+    "guessed_cutoff": 0.25,
+    "breaks": [0.1, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18, 0.19, 0.2, 0.21, 0.22, 0.23, 0.24, 0.25, 0.26, 0.27, 0.28, 0.29, 0.3, 0.31, 0.32, 0.33, 0.34, 0.35, 0.36, 0.37, 0.38, 0.39, 0.4, 0.41, 0.42],
+    "people": [
+      {
+        "participant_code": "P01",
+        "n_frames": 178,
+        "open_mu": 0.328279,
+        "cutoff": 0.238417,
+        "share_below_guess": 0.0224719,
+        "share_below_own": 0.0224719,
+        "counts": [4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 18, 38, 29, 46, 25, 13, 2, 0, 0, 0, 0, 0]
+      },
+      {
+        "participant_code": "P02",
+        "n_frames": 168,
+        "open_mu": 0.27215,
+        "cutoff": 0.202587,
+        "share_below_guess": 0.208333,
+        "share_below_own": 0.0892857,
+        "counts": [10, 1, 3, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 3, 15, 16, 35, 34, 34, 10, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      },
+      {
+        "participant_code": "P03",
+        "n_frames": 178,
+        "open_mu": 0.344872,
+        "cutoff": 0.239839,
+        "share_below_guess": 0.0561798,
+        "share_below_own": 0.0561798,
+        "counts": [4, 1, 4, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 24, 35, 45, 26, 17, 8, 0, 0, 0, 0]
+      },
+      {
+        "participant_code": "P04",
+        "n_frames": 175,
+        "open_mu": 0.287343,
+        "cutoff": 0.209829,
+        "share_below_guess": 0.0685714,
+        "share_below_own": 0.0571429,
+        "counts": [8, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 11, 19, 29, 40, 35, 20, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      },
+      {
+        "participant_code": "P05",
+        "n_frames": 178,
+        "open_mu": 0.323432,
+        "cutoff": 0.225796,
+        "share_below_guess": 0.0449438,
+        "share_below_own": 0.0449438,
+        "counts": [6, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 9, 17, 31, 46, 37, 17, 7, 1, 1, 0, 0, 0, 0]
+      },
+      {
+        "participant_code": "P06",
+        "n_frames": 176,
+        "open_mu": 0.322657,
+        "cutoff": 0.211005,
+        "share_below_guess": 0.0284091,
+        "share_below_own": 0.0284091,
+        "counts": [1, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 9, 28, 40, 47, 25, 12, 4, 1, 1, 0, 0, 0, 0]
+      }
+    ]
+  },
   "setup": {
     "simulated": true,
     "label": "Simulated: shows the method, not a result",
@@ -5168,6 +5231,27 @@ window.BLINK_NUMBERS = {
         "food_score": 0,
         "blink_rate": 0
       },
+      "standardised": {
+        "ear_z": 0.503744,
+        "closed_frac": -0.530996,
+        "yaw_z": -0.296261,
+        "pitch_z": 0.0291678,
+        "mar_max": -0.767187,
+        "hand_mouth_min": 1.34181,
+        "hand_ear_min": -1.48645,
+        "phone_score": 2.80984,
+        "cup_score": -0.310948,
+        "food_score": -0.267182,
+        "blink_rate": -0.442187
+      },
+      "scores": {
+        "Normal": 0,
+        "Drowsy": -7.92857,
+        "Distracted": -19.5594,
+        "Using Phone": 0.791427,
+        "Eating": -6.29022,
+        "Drinking": -10.8379
+      },
       "probabilities": {
         "Normal": 0.311645,
         "Drowsy": 0.000112286,
@@ -5177,6 +5261,56 @@ window.BLINK_NUMBERS = {
         "Drinking": 6.12101e-06
       }
     }
+  },
+  "head": {
+    "simulated": true,
+    "label": "Simulated: shows the method, not a result",
+    "about": "Set-up yaw from the calibrations table; z = (angle - mean) / sd, the yaw_z feature.",
+    "angle": -12,
+    "flag_z": 2.58,
+    "population": {
+      "yaw_mu": -2.5887,
+      "yaw_sd": 5.48543,
+      "z": -1.71569
+    },
+    "people": [
+      {
+        "participant_code": "P01",
+        "yaw_mu": -7.67929,
+        "yaw_sd": 4.21083,
+        "z": -1.02609
+      },
+      {
+        "participant_code": "P02",
+        "yaw_mu": -2.65132,
+        "yaw_sd": 4.27237,
+        "z": -2.18817
+      },
+      {
+        "participant_code": "P03",
+        "yaw_mu": -7.00185,
+        "yaw_sd": 3.89826,
+        "z": -1.28215
+      },
+      {
+        "participant_code": "P04",
+        "yaw_mu": 2.80396,
+        "yaw_sd": 4.39141,
+        "z": -3.37112
+      },
+      {
+        "participant_code": "P05",
+        "yaw_mu": -0.313188,
+        "yaw_sd": 3.59109,
+        "z": -3.25439
+      },
+      {
+        "participant_code": "P06",
+        "yaw_mu": -0.765478,
+        "yaw_sd": 3.97022,
+        "z": -2.8297
+      }
+    ]
   },
   "params": {
     "simulated": true,
@@ -9565,7 +9699,10 @@ window.BLINK_NUMBERS = {
           "false_per_normal_hour_population": 0,
           "recall_population": 0.55,
           "false_diff": 0,
-          "recall_diff": 0.3
+          "recall_diff": 0.3,
+          "normal_seconds": 18,
+          "false_count_personal": 0,
+          "false_count_population": 0
         },
         {
           "participant_code": "P02",
@@ -9574,7 +9711,10 @@ window.BLINK_NUMBERS = {
           "false_per_normal_hour_population": 0,
           "recall_population": 0.7,
           "false_diff": 0,
-          "recall_diff": -0.05
+          "recall_diff": -0.05,
+          "normal_seconds": 18,
+          "false_count_personal": 0,
+          "false_count_population": 0
         },
         {
           "participant_code": "P03",
@@ -9583,7 +9723,10 @@ window.BLINK_NUMBERS = {
           "false_per_normal_hour_population": 0,
           "recall_population": 0.05,
           "false_diff": 0,
-          "recall_diff": 0.6
+          "recall_diff": 0.6,
+          "normal_seconds": 18,
+          "false_count_personal": 0,
+          "false_count_population": 0
         },
         {
           "participant_code": "P04",
@@ -9592,7 +9735,10 @@ window.BLINK_NUMBERS = {
           "false_per_normal_hour_population": 0,
           "recall_population": 0.5,
           "false_diff": 0,
-          "recall_diff": 0.25
+          "recall_diff": 0.25,
+          "normal_seconds": 18,
+          "false_count_personal": 0,
+          "false_count_population": 0
         },
         {
           "participant_code": "P05",
@@ -9601,7 +9747,10 @@ window.BLINK_NUMBERS = {
           "false_per_normal_hour_population": 0,
           "recall_population": 0.05,
           "false_diff": 0,
-          "recall_diff": 0.85
+          "recall_diff": 0.85,
+          "normal_seconds": 18,
+          "false_count_personal": 0,
+          "false_count_population": 0
         },
         {
           "participant_code": "P06",
@@ -9610,7 +9759,10 @@ window.BLINK_NUMBERS = {
           "false_per_normal_hour_population": 800,
           "recall_population": 0.6,
           "false_diff": -800,
-          "recall_diff": -0.1
+          "recall_diff": -0.1,
+          "normal_seconds": 18,
+          "false_count_personal": 0,
+          "false_count_population": 4
         }
       ],
       "n_people": 6,

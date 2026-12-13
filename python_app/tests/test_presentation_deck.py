@@ -26,17 +26,17 @@ def test_slide_ids_are_unique_and_registered_once():
     assert Counter(registrations) == Counter(ids)
 
 
-def test_slide_list_has_19_main_and_6_backup_slides():
-    assert Counter(s.get("backup", False) for s in slides()) == {False: 19, True: 6}
+def test_slide_list_has_22_main_and_8_backup_slides():
+    assert Counter(s.get("backup", False) for s in slides()) == {False: 22, True: 8}
 
 
-def test_four_speaker_budgets_total_14_to_16_minutes():
+def test_four_speaker_budgets_total_14_to_20_minutes():
     budgets = Counter()
     for slide in slides():
         if not slide.get("backup"):
             budgets[slide["speaker"]] += slide["minutes"]
     assert set(budgets) == {"Ahmed", "Ammar", "Yasmine", "Omar"}
-    assert 14 <= sum(budgets.values()) <= 16
+    assert 14 <= sum(budgets.values()) <= 20  # spec 031, decision 15: up to about 20 minutes
 
 
 def test_index_has_no_network_urls():
