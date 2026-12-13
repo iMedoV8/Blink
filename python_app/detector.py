@@ -13,7 +13,6 @@ from pathlib import Path
 import numpy as np
 
 from python_app.storage.db import update_event, write_rows
-from python_app.vision import OBJECT_GROUPS
 
 REQUIRED = [
     "params_version",
@@ -30,15 +29,17 @@ REQUIRED = [
 FEATURE_NAMES = (
     "ear_z",
     "closed_frac",
+    "blink_rate",
     "yaw_z",
     "pitch_z",
-    "mar_max",
-    "hand_mouth_min",
-    "hand_ear_min",
-    "phone_score",
-    "cup_score",
-    "food_score",
-    "blink_rate",
+    "gaze_down",
+    "mouth_open",
+    "mouth_motion",
+    "hand_mouth_near",
+    "hand_ear_near",
+    "phone_near",
+    "cup_near",
+    "food_near",
 )
 PRIORITY = ["Drowsy", "Using Phone", "Distracted", "Drinking", "Eating", "Normal"]
 
@@ -100,11 +101,18 @@ def _params_problem(params: dict) -> str | None:
     if not isinstance(feature_names, list) or sorted(feature_names) != sorted(FEATURE_NAMES):
         return "invalid feature names"
     coefficients = model["coefficients"]
+    classes = model.get("classes", states)  # the model may also learn parts of a state (Yawning)
+    class_state = model.get("class_state", classes)  # the state each class counts as
+    if not isinstance(classes, list) or not isinstance(class_state, list):
+        return "invalid model classes"
+    if len(class_state) != len(classes):
+        return "invalid model classes"
     if (
         not isinstance(coefficients, list)
-        or len(coefficients) != len(states)
+        or len(coefficients) != len(classes)
         or not all(vector(row, len(feature_names)) for row in coefficients)
-        or not vector(model["intercept"], len(states))
+        or not vector(model["intercept"], len(classes))
+        or sorted(set(class_state)) != sorted(states)
     ):
         return "model shape does not match"
     if not all(vector(features[key], len(feature_names)) for key in ("center", "scale")):
@@ -118,7 +126,7 @@ def _params_problem(params: dict) -> str | None:
     if (
         not numbers(population, ("ear_threshold", "ear_open_mu", "yaw_mu", "pitch_mu"))
         or not numbers(population, ("ear_open_sd", "yaw_sd", "pitch_sd"), 0, strict=True)
-        or not numbers(features["fill"], ("hand_mouth_min", "hand_ear_min"))
+        or not numbers(features["fill"], ("hand_mouth_near", "hand_ear_near"))
         or not numbers(params, ("head_pose_z",), 0, strict=True)
         or type(params["calibrated"]) is not bool
         or not isinstance(params["params_version"], str)
@@ -126,7 +134,14 @@ def _params_problem(params: dict) -> str | None:
     ):
         return "invalid set-up or model metadata"
     if (
-        not numbers(timing, ("window_ms", "step_ms", "observation_hz"), 0, strict=True)
+        not numbers(
+            timing,
+            ("window_ms", "memory_ms", "step_ms", "observation_hz", "yolo_conf", "hand_conf"),
+            0,
+            strict=True,
+        )
+        or timing["memory_ms"] < timing["window_ms"]
+        or max(timing["yolo_conf"], timing["hand_conf"]) > 1
         or not numbers(timing, ("visibility_floor",))
         or not 0 <= timing["visibility_floor"] <= 1
         or any(
@@ -141,6 +156,7 @@ def _params_problem(params: dict) -> str | None:
         or not numbers(events, events, 0)
         or not 0 <= events["exit_prob"] < events["enter_prob"] <= 1
         or not numbers(alerts, ("warning_after_ms", "critical_after_ms", "cooldown_ms"), 0)
+        or not numbers(alerts, ("sleeping_after_ms",), 0, strict=True)
         or alerts["critical_after_ms"] < alerts["warning_after_ms"]
         or not isinstance(alerts["critical_states"], list)
         or not set(alerts["critical_states"]) <= set(states)
@@ -211,8 +227,20 @@ class AlertPolicy:
         self.a = alerts
         self.last_closed: dict[str, int] = {}
 
-    def level(self, state: str, opened_ms: int, now_ms: int, acknowledged: bool = False) -> str:
-        """Return the alert level for an open event at now_ms."""
+    def level(
+        self,
+        state: str,
+        opened_ms: int,
+        now_ms: int,
+        acknowledged: bool = False,
+        detail: str | None = None,
+    ) -> str:
+        """Return the alert level for an open event at now_ms.
+
+        Sleeping is critical at once, even in the cooldown. A yawn is never critical.
+        """
+        if detail == "Sleeping" and not acknowledged:
+            return "CRITICAL"
         cleared = self.last_closed.get(state)
         if cleared is not None and opened_ms - cleared < self.a["cooldown_ms"]:
             return "OFF"
@@ -221,6 +249,7 @@ class AlertPolicy:
             state in self.a["critical_states"]
             and age >= self.a["critical_after_ms"]
             and not acknowledged
+            and detail != "Yawning"
         ):
             return "CRITICAL"
         if age >= self.a["warning_after_ms"]:
@@ -253,8 +282,17 @@ def mean_abs_z(values: list[float | None], mu: float, sd: float) -> float | None
     return sum(abs(v - mu) / sd for v in valid) / len(valid)
 
 
+def near(distance: float | None) -> float | None:
+    """exp(-distance in eye-distances): 1 when touching, about 0 across the desk."""
+    return None if distance is None else math.exp(-distance)
+
+
 class WindowFeatures:
-    """Keeps the last timing.window_ms of FrameFeatures and turns them into the model features."""
+    """Keeps the last timing.memory_ms of FrameFeatures and turns them into the model features.
+
+    Most features use only the last timing.window_ms. Chewing, blinks and "was a hand or an
+    object just at the mouth?" use the whole memory. R computes the same numbers (model.R).
+    """
 
     def __init__(self, params: dict, personal: dict | None = None):
         self.timing, self.fill = params["timing"], params["features"]["fill"]
@@ -262,7 +300,7 @@ class WindowFeatures:
         self.frames = deque()
 
     def prune(self, now_ms: int) -> None:
-        while self.frames and now_ms - self.frames[0].t_ms >= self.timing["window_ms"]:
+        while self.frames and now_ms - self.frames[0].t_ms >= self.timing["memory_ms"]:
             self.frames.popleft()
 
     def add(self, f) -> None:
@@ -270,48 +308,60 @@ class WindowFeatures:
         self.prune(f.t_ms)
 
     def compute(self, now_ms: int | None = None) -> dict | None:
-        """The eleven features, or None when too little of the window shows a face (Unknown)."""
-        if now_ms is not None:
-            self.prune(now_ms)
-        frames = list(self.frames)
-        visible = [f for f in frames if f.visibility > 0]
-        if not frames or len(visible) / len(frames) < self.timing["visibility_floor"]:
+        """The features, or None when too little of the window shows a face (Unknown)."""
+        if not self.frames:
             return None
-        me = self.me
-        ears = [f.ear_avg for f in sorted(visible, key=lambda f: f.t_ms) if f.ear_avg is not None]
-        threshold = me["ear_threshold"]
+        end_ms = self.frames[-1].t_ms if now_ms is None else now_ms
+        self.prune(end_ms)
+        long = sorted(self.frames, key=lambda f: f.t_ms)
+        window = [f for f in long if end_ms - f.t_ms < self.timing["window_ms"]]
+        visible = [f for f in window if f.visibility > 0]
+        if not window or len(visible) / len(window) < self.timing["visibility_floor"]:
+            return None
+        me, threshold = self.me, self.me["ear_threshold"]
+        long_visible = [f for f in long if f.visibility > 0]
         runs = []
-        for ear in ears:
-            is_closed = ear < threshold
-            if not runs or runs[-1] != is_closed:
-                runs.append(is_closed)
+        for f in long_visible:
+            if f.ear_avg is not None and (not runs or runs[-1] != (f.ear_avg < threshold)):
+                runs.append(f.ear_avg < threshold)
         blinks = sum(runs[1:-1]) if len(runs) >= 3 else 0
-        ear_mean = mean_or_none(ears)
-        pitch_mean = mean_or_none([f.pitch_deg for f in visible])
-        mars = [f.mar for f in visible if f.mar is not None]
-        mouth = [f.hand_mouth_d for f in frames if f.hand_mouth_d is not None]
-        ear_side = [f.hand_ear_d for f in frames if f.hand_ear_d is not None]
+        mars = [f.mar for f in long_visible if f.mar is not None]
+        steps = [abs(b - a) for a, b in zip(mars, mars[1:], strict=False)]
 
-        def best(group):  # highest YOLO score for this group; 0 if none seen
+        def nearest(frames, name, if_none):
             return max(
-                (f.obj_score for f in frames if OBJECT_GROUPS.get(f.obj_class) == group),
-                default=0.0,
+                (near(getattr(f, name)) or 0.0 for f in frames if getattr(f, name) is not None),
+                default=if_none,
             )
 
-        ear_z = None if ear_mean is None else (ear_mean - me["ear_open_mu"]) / me["ear_open_sd"]
-        pitch_z = None if pitch_mean is None else (pitch_mean - me["pitch_mu"]) / me["pitch_sd"]
+        def held(score, *distances):  # best score x nearness in the memory; 0 if never seen
+            best = 0.0
+            for f in long:
+                known = [d for d in (getattr(f, n) for n in distances) if d is not None]
+                if getattr(f, score) is not None and known:
+                    best = max(best, getattr(f, score) * near(min(known)))
+            return best
+
+        ear_mean = mean_or_none([f.ear_avg for f in visible])
+        pitch_mean = mean_or_none([f.pitch_deg for f in visible])
         feats = {
-            "ear_z": ear_z,
-            "closed_frac": closed_frac(ears, threshold),
+            "ear_z": None
+            if ear_mean is None
+            else (ear_mean - me["ear_open_mu"]) / me["ear_open_sd"],
+            "closed_frac": closed_frac([f.ear_avg for f in visible], threshold),
+            "blink_rate": blinks * 60_000 / self.timing["memory_ms"],
             "yaw_z": mean_abs_z([f.yaw_deg for f in visible], me["yaw_mu"], me["yaw_sd"]),
-            "pitch_z": pitch_z,
-            "mar_max": max(mars, default=None),
-            "hand_mouth_min": min(mouth, default=self.fill["hand_mouth_min"]),
-            "hand_ear_min": min(ear_side, default=self.fill["hand_ear_min"]),
-            "phone_score": best("phone"),
-            "cup_score": best("cup"),
-            "food_score": best("food"),
-            "blink_rate": blinks * 60_000 / self.timing["window_ms"],
+            "pitch_z": None
+            if pitch_mean is None
+            else (pitch_mean - me["pitch_mu"]) / me["pitch_sd"],
+            "gaze_down": mean_or_none([f.gaze_down for f in visible]),
+            "mouth_open": mean_or_none([f.mar for f in visible]),
+            "mouth_motion": sum(steps) / len(steps) if steps else 0.0,
+            "hand_mouth_near": nearest(long, "hand_mouth_d", self.fill["hand_mouth_near"]),
+            "hand_ear_near": nearest(window, "hand_ear_d", self.fill["hand_ear_near"]),
+            "phone_near": held("phone_score", "phone_face_d", "phone_hand_d"),
+            "cup_near": held("cup_score", "cup_mouth_d"),
+            "food_near": held("food_score", "food_mouth_d"),
         }
         return None if any(v is None for v in feats.values()) else feats
 
@@ -358,6 +408,7 @@ class StepResult:
     sound_event_ids: tuple[str, ...] = ()
     blink_rate: float | None = None
     hud_bounds: dict | None = None
+    detail: str | None = None  # what kind of Drowsy this is now: "Sleeping", "Yawning" or None
 
 
 class Pipeline:
@@ -382,6 +433,7 @@ class Pipeline:
         self.policy = AlertPolicy(params["alerts"])
         self.open, self.live = {}, {}  # per open event: its row, and its live values
         self.n_events, self.valid_ms, self.sound_on = 0, 0, True
+        self.closed_since = None  # t_ms when the eyes closed without opening again
         self.setup_step = None  # "forward" / "blink" / "closed" during the set-up
         self.last = StepResult(0, "Unknown", None)
         self.last_step_ms = self.last_obs_ms = self.prev_t_ms = None
@@ -417,6 +469,11 @@ class Pipeline:
         )
         if save:
             self.window.add(f)  # the model sees only the saved frames, exactly what R trains on
+            shut = f.ear_avg is not None and f.ear_avg < self.window.me["ear_threshold"]
+            if not shut:
+                self.closed_since = None
+            elif self.closed_since is None:
+                self.closed_since = f.t_ms
         if self.last_step_ms is None or f.t_ms - self.last_step_ms >= timing["step_ms"]:
             self.last_step_ms = f.t_ms
             out = self._model_step(f)
@@ -436,6 +493,7 @@ class Pipeline:
             alert_ms=alert_ms,
             sound_on=self.sound_on,
             blink_rate=out.blink_rate if visible else None,
+            detail=out.detail if visible else None,
             hud_bounds=self.hud_bounds(),
         )
 
@@ -445,15 +503,28 @@ class Pipeline:
             fp, m = self.p["features"], self.p["model"]
             x = [feats[name] for name in fp["names"]]
             values = probabilities(x, fp["center"], fp["scale"], m["intercept"], m["coefficients"])
-            probs = dict(zip(self.p["states"], values.tolist(), strict=True))
+            classes = m.get("classes", self.p["states"])
+            probs = dict.fromkeys(self.p["states"], 0.0)
+            for s, value in zip(m.get("class_state", classes), values.tolist(), strict=True):
+                probs[s] += value  # Yawning counts as Drowsy
         state = primary_state(None if probs is None else list(probs.values()), self.p["states"])
+        detail = None
+        if state == "Drowsy":
+            closed_ms = 0 if self.closed_since is None else f.t_ms - self.closed_since
+            by_class = dict(zip(classes, values.tolist(), strict=True))
+            if closed_ms >= self.p["alerts"]["sleeping_after_ms"]:
+                detail = "Sleeping"
+            elif by_class.get("Yawning", 0.0) > by_class["Drowsy"]:
+                detail = "Yawning"
         sound_ids, opened = [], []
         for s, tracker in self.trackers.items():
             change = tracker.update(f.t_ms, None if probs is None else probs[s])
             if change == "opened":
                 self._open(s, tracker.open_since)
                 opened.append(s)
-            if s in self.open and self._follow(s, f, feats, probs):
+            if s in self.open and self._follow(
+                s, f, feats, probs, detail if s == "Drowsy" else None
+            ):
                 sound_ids.append(self.open[s]["event_id"])
             if change == "closed":
                 self._close(s, f.t_ms)
@@ -473,6 +544,7 @@ class Pipeline:
             alert_state=alert_state,
             sound_event_ids=tuple(sound_ids),
             blink_rate=None if feats is None else float(feats["blink_rate"]),
+            detail=detail,
         )
 
     def _open(self, state: str, start_ms: int) -> None:
@@ -487,6 +559,7 @@ class Pipeline:
             "start_utc": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "peak_prob": 0.0,
             "ear_min": None,
+            "reason": None,
             "alert_level": level,
             "alert_acknowledged": 0,
             "sound_played": 0,
@@ -496,9 +569,11 @@ class Pipeline:
         if self.record:
             self.rows["events"].append(dict(self.open[state]))  # end_t_ms still NULL
 
-    def _follow(self, state: str, f, feats, probs) -> bool:
+    def _follow(self, state: str, f, feats, probs, detail=None) -> bool:
         """Update an open event. Returns True when the sound should play now."""
         e, live = self.open[state], self.live[state]
+        if detail is not None and e["reason"] != "Sleeping":  # the log keeps the more serious one
+            e["reason"] = detail
         if probs is not None:
             e["peak_prob"] = max(e["peak_prob"], probs[state])
         if f.ear_avg is not None:
@@ -508,7 +583,7 @@ class Pipeline:
             live["pitch_z"] = min(live["pitch_z"], feats["pitch_z"])
         before = live["level"]
         live["level"] = self.policy.level(
-            state, e["start_t_ms"], f.t_ms, bool(e["alert_acknowledged"])
+            state, e["start_t_ms"], f.t_ms, bool(e["alert_acknowledged"]), detail
         )
         e["alert_level"] = max(e["alert_level"], live["level"], key=LEVELS.index)  # highest
         if (
@@ -554,6 +629,7 @@ class Pipeline:
                     "peak_prob": e["peak_prob"],
                     "ear_min": e["ear_min"],
                     "head_pose": pose,
+                    "reason": e["reason"],
                     "alert_level": e["alert_level"],
                     "alert_acknowledged": e["alert_acknowledged"],
                     "sound_played": e["sound_played"],

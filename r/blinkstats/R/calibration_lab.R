@@ -247,12 +247,17 @@ predict_probs_from_params <- function(windows, params) {
   eta <- eta - apply(eta, 1, max)
   ex <- exp(eta)
   probs <- ex / rowSums(ex)
+  if (!is.null(params$model$classes)) {
+    colnames(probs) <- params$model$classes
+    mapping <- stats::setNames(params$model$class_state, params$model$classes)
+    return(state_probs(probs, mapping)[, params$states, drop = FALSE])
+  }
   colnames(probs) <- params$states
   probs
 }
 
 replay_events_for_values <- function(mon, me, params) {
-  w <- window_features(mon, me, params$features$fill, params$timing)
+  w <- window_features(mon, me, NO_HAND, params$timing)
   risky <- setdiff(params$states, "Normal")
   counts <- stats::setNames(integer(length(risky)), risky)
   if (is.null(w) || nrow(w) == 0L) return(counts)

@@ -52,6 +52,9 @@ test_that("CALIBRATION: counterfactual replay shows personal set-up avoids false
     pitch_deg = rep(params$population$pitch_mu, length(t_ms)),
     hand_mouth_d = rep(NA_real_, length(t_ms)),
     hand_ear_d = rep(NA_real_, length(t_ms)),
+    gaze_down = .12, phone_score = NA_real_, phone_face_d = NA_real_,
+    phone_hand_d = NA_real_, cup_score = NA_real_, cup_mouth_d = NA_real_,
+    food_score = NA_real_, food_mouth_d = NA_real_,
     obj_class = rep(NA_character_, length(t_ms)),
     obj_score = rep(NA_real_, length(t_ms)),
     visibility = rep(1.0, length(t_ms))

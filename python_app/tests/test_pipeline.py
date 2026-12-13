@@ -31,18 +31,22 @@ PARAMS = {  # hand-made for the test: the share of closed-eye frames pushes Drow
         "names": ["closed_frac"],
         "center": [0],
         "scale": [1],
-        "fill": {"hand_mouth_min": 3, "hand_ear_min": 3},
+        "fill": {"hand_mouth_near": 0, "hand_ear_near": 0},
     },
     "model": {"intercept": [0, -5], "coefficients": [[0], [10]]},
     "events": {"enter_prob": 0.6, "exit_prob": 0.4, "min_event_ms": 1000},
     "alerts": {
         "warning_after_ms": 1500,
         "critical_after_ms": 4000,
+        "sleeping_after_ms": 6000,  # Keep these scripted closures on the ordinary cooldown path.
         "critical_states": ["Drowsy"],
         "cooldown_ms": 10000,
     },
     "timing": {
         "window_ms": 1000,
+        "memory_ms": 3000,
+        "hand_conf": 0.35,
+        "yolo_conf": 0.15,
         "step_ms": 500,
         "observation_hz": 10,
         "yolo_every_n_frames": 6,
@@ -56,7 +60,9 @@ def frame(t_ms, ear=None):
     """A scripted frame with the eyes at `ear`, or no face at all when ear is None."""
     if ear is None:
         return FrameFeatures(t_ms, False, 0.0, *[None] * 11)
-    return FrameFeatures(t_ms, True, 1.0, ear, ear, ear, 0.1, 0.0, 0.0, 0.0, None, None, None, None)
+    return FrameFeatures(
+        t_ms, True, 1.0, ear, ear, ear, 0.1, 0.0, 0.0, 0.0, None, None, None, None, gaze_down=0.12
+    )
 
 
 def script():

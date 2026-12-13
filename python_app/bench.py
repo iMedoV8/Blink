@@ -60,7 +60,11 @@ def main() -> None:
         raise SystemExit(status)
 
     timing = params["timing"]
-    vision = Vision.create(yolo_every_n=timing["yolo_every_n_frames"])
+    vision = Vision.create(
+        yolo_every_n=timing["yolo_every_n_frames"],
+        yolo_conf=timing["yolo_conf"],
+        hand_conf=timing["hand_conf"],
+    )
     pipeline = Pipeline(params, session_id="BENCH", started_utc=datetime.now(UTC))
     camera = Camera.open(args.camera_device)
     try:

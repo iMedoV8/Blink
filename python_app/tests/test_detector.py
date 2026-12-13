@@ -103,12 +103,12 @@ def test_calibration_hud_bounds_come_from_params_and_flip_to_personal():
     assert bounds["ear_threshold"] == PARAMS["population"]["ear_threshold"]
     assert bounds["head_pose_z"] == PARAMS["head_pose_z"]
 
-    # Feed a completed open -> closed -> open blink inside the 1 s window
+    # Feed a completed open -> closed -> open blink inside the 3 s memory
     ears = [0.30, 0.30, 0.10, 0.10, 0.30, 0.30]
     for i, ear in enumerate(ears):
         res = pipeline.step(frame(i * 100, ear=ear))
     assert res.hud_bounds == bounds
-    assert res.blink_rate == pytest.approx(60.0)
+    assert res.blink_rate == pytest.approx(20.0)
 
     personal = {
         **PARAMS["population"],

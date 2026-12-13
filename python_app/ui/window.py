@@ -561,7 +561,8 @@ class BlinkWindow(QMainWindow):
     def _show_state(self, r) -> None:
         if self._state_since is None or self._state_since[0] != r.state:
             self._state_since = (r.state, r.t_ms)
-        self.state_block.set_state(r.state)
+        detail = getattr(r, "detail", None)  # Sleeping or Yawning: a kind of Drowsy
+        self.state_block.set_state(r.state, detail)
         probability = r.probs.get(r.state) if r.probs else None
         ear = (getattr(r, "measurements", None) or (None,))[0]
         self.state_block.probability.set(t.fmt(probability))
@@ -593,19 +594,21 @@ class BlinkWindow(QMainWindow):
         state = getattr(r, "alert_state", None) or r.state
         alert_ms = getattr(r, "alert_ms", None)
         took = f" for {alert_ms / 1000:.1f} s" if alert_ms is not None else ""
+        kind = getattr(r, "detail", None) if state == "Drowsy" else None
+        name = kind or state
         if level == "INFO":
             detail = "Info"
             if self.warning_after_ms is not None:
                 detail += f" · becomes a warning after {self.warning_after_ms / 1000:g} s"
-            self.banner.set_alert("INFO", f"{state}{took}", detail, state)
+            self.banner.set_alert("INFO", f"{name}{took}", detail, state)
         elif level == "WARNING":
             detail = "Warning"
-            if self.critical_after_ms is not None:
+            if self.critical_after_ms is not None and kind != "Yawning":
                 detail += f" · critical after {self.critical_after_ms / 1000:g} s"
-            self.banner.set_alert("WARNING", f"{state}{took}", detail, state)
+            self.banner.set_alert("WARNING", f"{name}{took}", detail, state)
         elif level == "CRITICAL":
             detail = "Critical · " + ("sound on" if self.sound_on else "muted")
-            self.banner.set_alert("CRITICAL", f"{state}{took}", detail, state)
+            self.banner.set_alert("CRITICAL", f"{name}{took}", detail, state)
         else:
             self.banner.set_alert("OFF", "", "", r.state)
             self._quiet_line()

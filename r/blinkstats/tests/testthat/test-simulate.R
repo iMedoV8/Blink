@@ -84,3 +84,19 @@ test_that("DROWSINESS: simulated Drowsy has more and longer closures than Normal
   expect_gt(length(closed$Drowsy), length(closed$Normal))
   expect_gt(mean(closed$Drowsy), mean(closed$Normal))
 })
+
+test_that("SIMULATOR: webcam cues, winning object and missing measurements agree", {
+  states <- rep(c("Normal", "Using Phone", "Eating", "Drinking", "Unknown"), each = 1000)
+  o <- simulate_session(states = states, seed = 42)$observations
+  normal <- o[o$true_state == "Normal" & o$visibility > 0, ]
+  expect_true(abs(mean(!is.na(normal$hand_mouth_d)) - .13) < .05)
+  expect_true(abs(median(normal$mar) - .006) < .003)
+  expect_true(abs(mean(normal$gaze_down) - .12) < .04)
+  fields <- c("gaze_down", "gaze_side", "jaw_open", "mouth_pucker", "phone_score",
+              "phone_face_d", "phone_hand_d", "cup_score", "cup_mouth_d", "food_score",
+              "food_mouth_d", "obj_score", "obj_class")
+  expect_true(all(is.na(o[o$visibility == 0, fields])))
+  expect_equal(o$obj_score, pmax(o$phone_score, o$cup_score, o$food_score, na.rm = TRUE))
+  expect_true(any(normal$phone_face_d >= 2.5, na.rm = TRUE))
+  expect_true(any(normal$cup_mouth_d >= 2.5, na.rm = TRUE))
+})

@@ -37,6 +37,10 @@ CREATE TABLE IF NOT EXISTS observations (
   yaw_deg          REAL, pitch_deg REAL, roll_deg REAL,
   hand_mouth_d     REAL, hand_ear_d REAL,
   obj_class        TEXT, obj_score REAL,
+  gaze_down        REAL, gaze_side REAL, jaw_open REAL, mouth_pucker REAL,
+  phone_score      REAL, phone_face_d REAL, phone_hand_d REAL,
+  cup_score        REAL, cup_mouth_d REAL,
+  food_score       REAL, food_mouth_d REAL,
   p_normal REAL, p_drowsy REAL, p_distracted REAL, p_phone REAL, p_eating REAL, p_drinking REAL,
   primary_state    TEXT CHECK (primary_state IN
                      ('Normal','Drowsy','Distracted','Using Phone','Eating','Drinking','Unknown')),

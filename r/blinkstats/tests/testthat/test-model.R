@@ -54,7 +54,8 @@ test_that("STAT-MODELS: R's features match the shared fixture file used by Pytho
   path <- "../../../../python_app/tests/fixtures/window_case.json"
   skip_if_not(file.exists(path))                     # the App lead adds it in their Step 3
   case <- jsonlite::fromJSON(path)
-  f <- features_of_window(case$frames, case$setup, case$fill, case$visibility_floor, case$window_ms)
+  f <- features_of_window(case$frames, case$setup, case$fill, case$visibility_floor, case$window_ms,
+                          case$memory_ms)
   expect_equal(f, unlist(case$expected), tolerance = 1e-9)
 })
 
@@ -97,6 +98,9 @@ test_that("DROWSINESS: params_v0 detects forward-facing closed eyes under both p
     ear_avg = rep(0.035, length(t_ms)), mar = rep(0.18, length(t_ms)),
     yaw_deg = rep(0.4, length(t_ms)), pitch_deg = rep(-6.0, length(t_ms)),
     hand_mouth_d = rep(NA_real_, length(t_ms)), hand_ear_d = rep(NA_real_, length(t_ms)),
+    gaze_down = .12, phone_score = NA_real_, phone_face_d = NA_real_,
+    phone_hand_d = NA_real_, cup_score = NA_real_, cup_mouth_d = NA_real_,
+    food_score = NA_real_, food_mouth_d = NA_real_,
     obj_class = rep(NA_character_, length(t_ms)), obj_score = rep(NA_real_, length(t_ms)),
     visibility = rep(1.0, length(t_ms))
   )
@@ -106,8 +110,19 @@ test_that("DROWSINESS: params_v0 detects forward-facing closed eyes under both p
   ear_z_idx <- match("ear_z", params$features$names)
   expect_lte(params$model$coefficients[drowsy_idx, ear_z_idx], 0)
   for (me in list(params$population, personal)) {
-    w <- window_features(obs, me, params$features$fill, params$timing)
+    w <- window_features(obs, me, NO_HAND, params$timing)
     p <- predict_probs_from_params(w, params)
     expect_gt(mean(p[, "Drowsy"]), 0.70)
   }
+})
+
+test_that("STAT-MODELS: exported classes combine into the six replay states", {
+  params <- list(states = BLINK_STATES, features = list(names = "x", center = 0, scale = 1),
+                 model = list(classes = MODEL_CLASSES, class_state = unname(CLASS_STATE),
+                              coefficients = matrix(0, length(MODEL_CLASSES), 1),
+                              intercept = rep(0, length(MODEL_CLASSES))))
+  p <- predict_probs_from_params(data.frame(x = 0), params)
+  expect_identical(colnames(p), BLINK_STATES)
+  expect_equal(p[1, "Drowsy"], 2 / 7, ignore_attr = TRUE)
+  expect_equal(sum(p), 1)
 })

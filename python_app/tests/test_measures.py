@@ -13,7 +13,16 @@ from python_app.landmarks import (
     RIGHT_EYE,
     blank_face,
 )
-from python_app.measures import ear, ear_avg, hand_distances, head_angles, mar
+from python_app.measures import (
+    box_point_distance,
+    ear,
+    ear_avg,
+    extract_blendshapes,
+    hand_distances,
+    head_angles,
+    mar,
+    object_distances,
+)
 
 
 def eye_face(height: float):
@@ -111,3 +120,45 @@ def test_eating_hand_mouth_d_uses_the_closest_hand_point_not_only_fingertips():
     hand[0] = (5, 11)  # wrist is 1 pixel from the mouth centre
     mouth_d, _ = hand_distances(face, [hand])
     assert mouth_d == approx(0.1)
+
+
+def test_phone_box_point_distance_zero_when_overlapping_and_scaled_by_eye_dist():
+    assert box_point_distance((10, 10, 30, 30), (20, 20), eye_dist=10.0) == approx(0.0)
+    assert box_point_distance((10, 10, 30, 30), (33, 34), eye_dist=10.0) == approx(0.5)
+    assert box_point_distance((10, 10, 30, 30), (20, 20), eye_dist=0.0) is None
+    assert box_point_distance(None, (20, 20), eye_dist=10.0) is None
+
+
+def test_drinking_object_distances_picks_bottle_near_mouth_over_desk_bottle():
+    face = blank_face()
+    face[EYE_OUTER[0]], face[EYE_OUTER[1]] = (0, 0), (10, 0)  # eye_dist = 10
+    face[MOUTH_INNER[0]], face[MOUTH_INNER[1]] = (5, 8), (5, 12)  # mouth = (5, 10)
+    face[EAR_SIDES[0]], face[EAR_SIDES[1]] = (-2, 0), (12, 0)
+    detections = [
+        ("cup", 0.90, (50, 50, 70, 80)),  # far desk bottle (d > 5.0)
+        ("cup", 0.45, (2, 8, 8, 18)),  # bottle touching mouth (d = 0.0)
+        ("phone", 0.70, (14, -2, 20, 6)),  # phone 2 px from right ear (12, 0) -> d = 0.2
+    ]
+    out = object_distances(face, [np.array([[14.0, 8.0], [20.0, 12.0]])], detections)
+    assert out["cup"] == approx((0.45, 0.0, 0.6))
+    assert out["phone"] == approx((0.70, 0.2, 0.2))
+    assert "food" not in out
+
+
+def test_classify_extract_blendshapes_returns_gaze_jaw_and_pucker():
+    from types import SimpleNamespace
+
+    cats = [
+        SimpleNamespace(category_name="eyeLookDownLeft", score=0.6),
+        SimpleNamespace(category_name="eyeLookDownRight", score=0.8),
+        SimpleNamespace(category_name="eyeLookOutLeft", score=0.5),
+        SimpleNamespace(category_name="eyeLookInRight", score=0.7),
+        SimpleNamespace(category_name="eyeLookInLeft", score=0.1),
+        SimpleNamespace(category_name="eyeLookOutRight", score=0.2),
+        SimpleNamespace(category_name="jawOpen", score=0.42),
+        SimpleNamespace(category_name="mouthPucker", score=0.31),
+        SimpleNamespace(category_name="mouthFunnel", score=0.55),
+    ]
+    assert extract_blendshapes(cats) == approx((0.7, 0.6, 0.42, 0.55))
+    assert extract_blendshapes(None) == (None, None, None, None)
+    assert extract_blendshapes([]) == (None, None, None, None)
