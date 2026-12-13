@@ -86,6 +86,7 @@ def feed(
     t0=0,
     closed=0.0,
     unknown_at=(),
+    detail=None,
 ):
     t = t0
     for i in range(int(seconds * 10)):
@@ -107,6 +108,7 @@ def feed(
             measurements=(ear, yaw, pitch),
             blink_rate=None if st == "Unknown" else (24.0 if closed > 0.5 else 12.0),
             hud_bounds=HUD_BOUNDS,
+            detail=detail,
         )
         r.alert_state = alert if (alert and alert_from is not None and t >= alert_from) else None
         r.alert_ms = (t - alert_from) if r.alert_state else None
@@ -214,6 +216,20 @@ def main() -> None:
             closed=1.0,
         )
         shoot(app, w, out / f"live-critical-{size}.png")
+        for name, level in (("Sleeping", "CRITICAL"), ("Yawning", "WARNING")):
+            t = feed(
+                w,
+                1.2,
+                "Drowsy",
+                d,
+                alert="Drowsy",
+                level=level,
+                alert_from=t - 3200,
+                t0=t + 100,
+                closed=1.0 if name == "Sleeping" else 0.2,
+                detail=name,
+            )
+            shoot(app, w, out / f"live-{name.lower()}-{size}.png")
         t = feed(w, 3, "Unknown", None, t0=t + 100)
         shoot(app, w, out / f"live-unknown-{size}.png")
         w.help.toggle()

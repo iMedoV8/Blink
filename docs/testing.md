@@ -30,12 +30,25 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-DISTRACTION-1 | DISTRACTION | Head angles come back from known rotations | `python_app/tests/test_measures.py` | exists |
 | TEST-DISTRACTION-2 | DISTRACTION | `yaw_z` and `pitch_z` are right for known personal values | `python_app/tests/test_window_features.py` | exists |
 | TEST-PHONE-1 | PHONE | Hand-to-ear distance on hand-made points | `python_app/tests/test_measures.py` | exists |
-| TEST-PHONE-2 | PHONE | `phone_score` is the highest phone score in the window; 0 if none | `python_app/tests/test_window_features.py` | exists |
-| TEST-EATING-1 | EATING | Hand-to-mouth distance and `food_score` on hand-made input | `python_app/tests/test_window_features.py` | exists |
-| TEST-DRINKING-1 | DRINKING | `cup_score` covers cup and bottle | `python_app/tests/test_window_features.py` | exists |
+| TEST-PHONE-2 | PHONE | `phone_near` uses the best distance-weighted score. `hand_ear_near` uses the closest hand or the fill value | `python_app/tests/test_window_features.py` | exists |
+| TEST-EATING-1 | EATING | `hand_mouth_near` without a hand, `food_near`, `mouth_open` and `mouth_motion` | `python_app/tests/test_window_features.py` | exists |
+| TEST-DRINKING-1 | DRINKING | `cup_near` covers cup and bottle | `python_app/tests/test_window_features.py` | exists |
 | TEST-CLASSIFY-1 | CLASSIFY | Softmax gives probabilities that add up to 1 and match a hand computation | `python_app/tests/test_probabilities.py` | exists |
 | TEST-CLASSIFY-2 | CLASSIFY | Too few visible frames gives `Unknown`, never `Normal` | `python_app/tests/test_window_features.py` | exists |
 | TEST-CLASSIFY-3 | CLASSIFY | A probability wobbling around one cut-off does not create extra events (two cut-offs) | `python_app/tests/test_events.py` | exists |
+| TEST-CLASSIFY-4 | CLASSIFY | Clear actions open the right events. Desk objects, talking, sitting still and normal blinks open none | `python_app/tests/test_clip_model.py` | exists |
+| TEST-PHONE-3 | PHONE | Texting low in the hand opens Using Phone | `python_app/tests/test_clip_model.py` | exists |
+| TEST-DROWSINESS-3 | DROWSINESS | Sleeping gives CRITICAL and one sound. Yawning never gives CRITICAL. Both keep their reason under Drowsy | `python_app/tests/test_clip_model.py` | exists |
+| TEST-STAT-MODELS-4 | STAT-MODELS | Python rejects a bad class map. R combines exported classes into six replay states | `python_app/tests/test_clip_model.py` and `r/blinkstats/tests/testthat/test-model.R` | exists |
+| TEST-DROWSINESS-4 | DROWSINESS | Completed blinks match Python. Simulated v0 detects closed eyes with population and personal values | `r/blinkstats/tests/testthat/test-model.R` | exists |
+| TEST-SIMULATOR-3 | SIMULATOR | Webcam cues, the winning object and missing measurements agree | `r/blinkstats/tests/testthat/test-simulate.R` | exists |
+| TEST-CALIBRATION-8 | CALIBRATION | A still set-up keeps personal means and uses the minimum spreads | `r/blinkstats/tests/testthat/test-setup.R` | exists |
+| TEST-EXPERIMENT-2 | EXPERIMENT | All clips from a source video stay in the same fold | `r/blinkstats/tests/testthat/test-clips.R` | exists |
+| TEST-DISTRACTION-3 | DISTRACTION | A clear head turn changes Normal to Distracted. Unclear turns are dropped | `test-clips.R` | exists |
+| TEST-CALIBRATION-9 | CALIBRATION | Clip set-up needs open eyes and scales the eye cut-off | `test-clips.R` | exists |
+| TEST-DROWSINESS-5 | DROWSINESS | Closed-eye copies preserve measurements other than EAR and pitch | `test-clips.R` | exists |
+| TEST-ACCURACY-6 | ACCURACY | A caught action and a false event each count once | `test-clips.R` | exists |
+| TEST-CLASSIFY-5 | CLASSIFY | Adding Yawning to Drowsy preserves the total probability | `test-clips.R` | exists |
 | TEST-SCREEN-WARNING-1 | SCREEN-WARNING | INFO → WARNING → CRITICAL at the right times; cooldown; acknowledge | `python_app/tests/test_alerts.py` | exists |
 | TEST-SCREEN-WARNING-2 | SCREEN-WARNING | An INFO result displays the first banner with the state and, when provided, the configured escalation time | `python_app/tests/test_window.py` | exists |
 | TEST-SCREEN-WARNING-3 | SCREEN-WARNING | The warning names the highest-level open event and reports its age, including when the face is lost or the primary state returns to Normal. Ties follow the existing priority. | `python_app/tests/test_detector.py` | exists |
@@ -53,7 +66,7 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-ACCURACY-1 | ACCURACY | Accuracy, precision, recall and F1 on a hand-made confusion matrix | `test-accuracy.R` | exists |
 | TEST-ACCURACY-2 | ACCURACY | Leave-one-person-out never trains on the person it tests | `test-accuracy.R` | exists |
 | TEST-ACCURACY-3 | ACCURACY | The cluster bootstrap interval covers the truth about 95% of the time in simulation | `test-accuracy.R` (slow; before milestones) | exists |
-| TEST-ACCURACY-4 | ACCURACY | Refit leave-one-person-out: the tested person never reaches the population values, the fill values or the model, and nested tuning never lets them help choose the event settings ([D-020](decisions.md)) | `test-folds.R` | exists |
+| TEST-ACCURACY-4 | ACCURACY | Refit leave-one-person-out: the tested person never reaches the population values or the model, and nested tuning never lets them help choose the event settings ([D-020](decisions.md)) | `test-folds.R` | exists |
 | TEST-ACCURACY-5 | ACCURACY | Outside rows are mapped to our labels (unmapped classes dropped) and only ever appear in training sets, never in a test fold ([D-019](decisions.md)) | `test-outside.R` | exists |
 | TEST-DASHBOARD-1 | DASHBOARD | The Live tab reads new rows (Shiny `testServer`) | `r/shiny/tests/testthat/test-live.R` | exists |
 | TEST-DASHBOARD-2 | DASHBOARD | A missing database shows empty states, not errors; the PDF button says why when Quarto is missing ([D-026](decisions.md)) | `r/shiny/tests/testthat/test-polish.R` | exists |
@@ -66,7 +79,7 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-SAFETY-2 | SAFETY | A scripted pipeline session runs with socket creation and connections disabled. | `python_app/tests/test_detector.py` | exists |
 | TEST-STAT-MODELS-1 | STAT-MODELS | Probabilities from the exported numbers equal `predict(type = "probs")` within 1e-9 | `test-model.R` | exists |
 | TEST-STAT-MODELS-2 | STAT-MODELS | A missing, too large, broken or incomplete params file gives `UNCALIBRATED` | `python_app/tests/test_params.py` | exists |
-| TEST-STAT-MODELS-3 | STAT-MODELS | R and Python compute the same eleven features on the same fixture | `test_window_features.py` and `test-model.R` | exists |
+| TEST-STAT-MODELS-3 | STAT-MODELS | R and Python compute the same 13 features, including cues older than the short window on the same fixture | `test_window_features.py` and `test-model.R` | exists |
 | TEST-CONFIDENCE-1 | CONFIDENCE | Perfectly calibrated simulated scores give a reliability chart on the diagonal and the expected Brier score | `test-confidence.R` | exists |
 | TEST-FATIGUE-STUDY-1 | FATIGUE-STUDY | Sleepiness ratings outside 1–9 are refused; ratings are saved at the right minutes | `python_app/tests/test_study.py` | exists |
 | TEST-FATIGUE-STUDY-2 | FATIGUE-STUDY | `h2_fatigue()` finds a known within-person correlation in simulated data | `r/blinkstats/tests/testthat/test-study-results.R` | exists |

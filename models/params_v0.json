@@ -1,6 +1,6 @@
 {
   "params_version": "v0",
-  "created_utc": "2026-12-13T01:46:11Z",
+  "created_utc": "2026-12-13T01:58:32Z",
   "trained_on": "simulated study, 10 people",
   "calibrated": false,
   "states": ["Normal", "Drowsy", "Distracted", "Using Phone", "Eating", "Drinking"],
@@ -63,7 +63,7 @@
   },
   "setup": {
     "min_sd": {
-      "ear_open_sd": 0.015,
+      "ear_open_sd": 0.05,
       "yaw_sd": 4,
       "pitch_sd": 4
     }

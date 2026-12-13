@@ -15,7 +15,7 @@ Every statistic in Blink, what it is for, and how it is computed in R. This docu
 | `load_blink(path)` | The core SQLite tables as data frames | ANALYSIS |
 | `simulate_session()`, `simulate_study()` | Simulated sessions with known true states | SIMULATOR |
 | `fit_setup(setup_obs)` | One person's eye-openness cut-off and head-pose mean and SD, plus quality | CALIBRATION |
-| `window_features(obs, me, fill, timing)` | Eleven features per window, computed as in Python | STAT-MODELS |
+| `window_features(obs, me, fill, timing)` | 13 features per window, computed as in Python | STAT-MODELS |
 | `train_model(windows, states, feature_names)` | The multinomial logistic model | STAT-MODELS |
 | `export_params(...)` | Writes `models/params_vN.json` | STAT-MODELS |
 | `lopo_refit(people, build, states, feature_names)`, `trial_predictions(...)` | Refits inside each held-out fold and produces one prediction per trial | ACCURACY, EXPERIMENT |
@@ -34,26 +34,46 @@ From the 23-second set-up ([D-023](decisions.md): look forward 10 s, blink norma
 
 - **Eye-openness cut-off.** Eye openness (EAR) has two groups of values: open and closed. A **two-component Gaussian mixture** (`mclust::Mclust(ear, G = 2, modelNames = "V")`) finds each group's mean, spread and size. The cut-off is where the two weighted curves cross (found with `uniroot`). We also keep the open-eye mean and SD for the `ear_z` feature.
 - **Normal head position.** The mean and SD of yaw and pitch during "look forward".
+- **Minimum spreads.** `fit_setup()` keeps the personal means and applies `setup.min_sd` from `settings.yml` to open-eye EAR, yaw and pitch SDs.
 - **Quality.** *Accepted* if there are at least 100 valid frames, at least 10 of them in the closed group, and the two means are clearly apart (the gap is more than twice the larger SD), and "look forward" gives a usable head position (yaw and pitch mean and SD, with SDs above 0). Otherwise *insufficient*, and the population values are used.
 - **Population values:** the same fit on everyone's pooled set-up data. They are the fallback, and the "fixed" comparison for H1.
 
 ## 4. The six-state model (STAT-MODELS)
 
-- **Training data:** one-second windows (every half second) from the acted trials, labelled with the trial's instructed behaviour, plus Normal windows from the Normal blocks and the rest periods between trials. Trials the operator flagged are excluded. **Plus the outside training data** ([D-019](decisions.md)): DMD's clean classes (safe driving → Normal, texting or phone call → Using Phone, drinking → Drinking, its drowsiness labels → Drowsy), from the RGB face-camera clips, measured by the same Python code at `timing.observation_hz` and cut into the same windows in R. Outside people did no set-up, so their features always use the population values. Only if DMD access is refused, the 40 UTA-RLDD training people take DMD's place (§11).
-- **Features:** the eleven features in [design.md §5](design.md#5-detection-step-by-step), computed in R by `window_features()` with the **same formulas** as Python. Missing hand distances get a fill value (the 95th percentile of observed distances), which is exported so Python uses the same one. The eleventh feature, `blink_rate`, counts completed open–closed–open eye blinks (EAR crossing below the personal eye-closed cut-off and returning to at or above it), in time order. Use the population cut-off when personal set-up is unavailable. Count across visible frames with non-missing EAR, then multiply the count by `60000 / timing.window_ms` for blinks per minute ([D-029](decisions.md)).
-- **Model:** a multinomial logistic regression, `nnet::multinom(state ~ ., data, decay = 0.01)`, with features standardised first (centre and scale exported). Normal is the reference class.
-- **Exported** to the params file: feature names, centre, scale, fill values, intercepts and coefficients.
+- **Planned v1 training data:** one-second windows (every half second) from the acted trials, labelled with the trial's instructed behaviour, plus Normal windows from the Normal blocks and the rest periods between trials. Trials the operator flagged are excluded. **Plus the outside training data** ([D-019](decisions.md)): DMD's clean classes (safe driving → Normal, texting or phone call → Using Phone, drinking → Drinking, its drowsiness labels → Drowsy), from the RGB face-camera clips, measured by the same Python code at `timing.observation_hz` and cut into the same windows in R. Outside people did no set-up, so their features always use the population values. Only if DMD access is refused, the 40 UTA-RLDD training people take DMD's place (§11).
+- **Features.** R and Python use the same [13 formulas](design.md#5-detection-step-by-step). Over 3 s (`timing.memory_ms`), count complete blinks per minute and measure chewing, hand-to-mouth nearness and object cues. Other features use the short window. Nearness is `exp(-distance)`. Missing hands give zero nearness (`NO_HAND`).
+- **Model.** R fits multinomial logistic regression with standardised features and Normal as the reference. The clip model learns 7 classes. Add the Yawning probability to Drowsy to keep the brief's six states.
+- **Export.** R writes feature names, centres, scales, fills, intercepts and weights. Optional `model.classes` and `model.class_state` link classes to states.
 - **Check:** probabilities computed from the exported numbers equal `predict(model, type = "probs")` within 1e-9 (this proves Python's softmax will match).
-- **Event settings:** `enter_prob`, `exit_prob` and `min_event_ms` are picked from a small grid (for example enter 0.5 / 0.6 / 0.7) as the combination with the best event-level F1, with at most one false event per hour of Normal time. They are picked by **nested** leave-one-person-out ([D-020](decisions.md)): inside each outer fold, an inner leave-one-person-out over the remaining volunteers chooses them, so the person being tested never helps choose the settings used on them. The deployed `params_v1` uses the settings chosen on all volunteers. If no setting meets the cap, the one with the fewest false events per Normal hour is used.
+- **Planned v1 event settings:** `enter_prob`, `exit_prob` and `min_event_ms` are picked from a small grid (for example enter 0.5 / 0.6 / 0.7) as the combination with the best event-level F1, with at most one false event per hour of Normal time. They are picked by **nested** leave-one-person-out ([D-020](decisions.md)): inside each outer fold, an inner leave-one-person-out over the remaining volunteers chooses them, so the person being tested never helps choose the settings used on them. The deployed `params_v1` uses the settings chosen on all volunteers. If no setting meets the cap, the one with the fewest false events per Normal hour is used.
 - **No two behaviours at once:** the six probabilities add up to 1, so two states can never both be above `enter_prob` (0.5 or more). A second event can open only while the first is fading out (still above `exit_prob`), so Blink does not claim "distracted *and* on the phone" ([D-020](decisions.md)).
 
-**Before real data:** the same steps on simulated sessions produce `params_v0.json` with `"calibrated": false`, so the live app can be built and tested ([D-011](decisions.md)).
+### Development model
+
+The simulator gave a resting mouth opening of 0.15 against 0.006 on a webcam. Hands appeared in 100% of frames against 13%. The old model gave Drinking 13% for a clear sip and Using Phone 0% for texting.
+
+For [D-031](decisions.md), Blink measured Kinetics-600 validation clips with `tools/outside_clips.py`. We marked each second by eye before fitting `models/params_v0_2.json` (`calibrated: false`). We measured HMDB51 but left it out because the clips had 240 lines and some labels were wrong. Clips and rows stay in `~/blink-outside`, outside Git. A head turn over 28 degrees counted as Distracted.
+
+The Drowsy rows are real Normal clips in which `close_eyes()` (`r/blinkstats/R/clips.R`) replaces the eye openness with closed-eye values and lowers the head by 0 to 12 degrees. Every other measurement stays real. They are constructed examples, not sleepy people.
+
+We grouped cross-validation by source video. We chose cut-offs that caught the highest mean share with at most 4 false events per 5 minutes on these hard clips.
+
+| Behaviour | Cross-validated share caught | Set aside | Old model on the same set |
+|---|---|---|---|
+| Drowsy | 0.72 | 19/26 | — |
+| Distracted | 0.65 | 5/8 | 5/8 |
+| Using Phone | 0.72 | 2/5 | 0/5 |
+| Eating | 0.64 | 4/9 | 1/9 |
+| Drinking | 0.56 | No action lasting 2 s or more | — |
+| False events per 5 minutes | 3.6 | 6.3 | 16.8 |
+
+We drew 117 source videos to set aside and looked at them three times in total while choosing settings. That rules out a clean test. **The clips missed the plan's goals of 70% caught and 1 false event per 5 minutes.** These development results come from web videos. Study accuracy on a driver's webcam remains unmeasured.
 
 ## 5. Fair accuracy: leave-one-person-out (ACCURACY, EXPERIMENT)
 
 For each volunteer in turn: train the model on everyone else, predict this person's trials. Every trial is therefore predicted by a model that never saw that person.
 
-**Inside every fold, everything learned from people is refit without the left-out person** ([D-020](decisions.md)): the population values (the pooled set-up fit), the feature centre, scale and fill values, the model, and the event settings (§4). The outside training rows (§4) are in the training set of every fold and are never tested here; only our volunteers are tested.
+**Inside every fold, everything learned from people is refit without the left-out person** ([D-020](decisions.md)): the population values (the pooled set-up fit), the feature centre and scale, the model, and the event settings (§4). The outside training rows (§4) are in the training set of every fold and are never tested here; only our volunteers are tested.
 
 - **Trial prediction:** the state with the highest average probability over the trial window, ignoring its first half second. `Unknown` if less than half the window has a visible face.
 - **Metrics** (per trial, `Unknown` is its own column):

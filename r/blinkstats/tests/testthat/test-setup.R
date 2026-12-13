@@ -60,3 +60,18 @@ test_that("CALIBRATION: calibrate.R exits 0, 2 and 1 as promised", {
   expect_equal(run("POOR"), 2L)
   expect_equal(run("MISSING"), 1L)
 })
+
+test_that("CALIBRATION: a very still set-up keeps the smallest allowed spreads", {
+  set.seed(8)
+  still <- data.frame(
+    setup_step = rep(c("forward", "blink", "closed"), c(100, 100, 30)),
+    ear_avg = c(rnorm(200, 0.28, 0.008), rnorm(30, 0.08, 0.008)),
+    yaw_deg = rnorm(230, 2, 0.5), pitch_deg = rnorm(230, -6, 0.5))
+  fit <- fit_setup(still)
+  floors <- setup_min_sd()
+  expect_equal(fit$quality, "accepted")
+  expect_equal(fit$yaw_sd, floors$yaw_sd)
+  expect_equal(fit$pitch_sd, floors$pitch_sd)
+  expect_equal(fit$ear_open_sd, floors$ear_open_sd)
+  expect_equal(fit$yaw_mu, 2, tolerance = 0.2)          # the person's own centre is kept
+})

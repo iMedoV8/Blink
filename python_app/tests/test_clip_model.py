@@ -14,7 +14,7 @@ PARAMS, STATUS = load_params(PARAMS_FILE)
 ME = {  # one person's accepted set-up, so the scenes do not depend on the population values
     "ear_threshold": 0.20,
     "ear_open_mu": 0.29,
-    "ear_open_sd": 0.02,
+    "ear_open_sd": 0.05,
     "yaw_mu": 0.0,
     "yaw_sd": 4.0,
     "pitch_mu": -6.0,
@@ -131,6 +131,12 @@ def test_drowsiness_a_yawn_is_not_eating_and_never_critical():
     assert {s for r in results for s in r.opened} == {"Drowsy"}
     assert "CRITICAL" not in {r.alert_level for r in results}
     assert pipe.open["Drowsy"]["reason"] == "Yawning"
+
+
+def test_drowsiness_a_long_yawn_with_squeezed_eyes_is_not_sleeping():
+    _, results = play(lambda i: {"mar": 0.8, "jaw_open": 0.7, "ear_avg": 0.12}, seconds=6)
+    assert "Sleeping" not in {r.detail for r in results}
+    assert "CRITICAL" not in {r.alert_level for r in results}
 
 
 def test_stat_models_params_with_a_wrong_class_map_are_rejected(tmp_path):

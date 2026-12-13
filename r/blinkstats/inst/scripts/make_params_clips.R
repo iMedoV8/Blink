@@ -5,10 +5,10 @@
 # These are development results on film and web clips, NOT the study's accuracy.
 pkgload::load_all("r/blinkstats", quiet = TRUE)
 args <- script_args(list(root = "~/blink-outside", `params-out` = "models/params_v0_2.json",
-                         `out-dir` = "data", final = "false"))
+                         `out-dir` = "data", final = "false", `max-false` = "4"))
 settings <- yaml::read_yaml("r/blinkstats/inst/config/settings.yml")
 timing <- settings$timing
-MAX_FALSE_PER_5_MIN <- 1      # the team's choice: a false alarm is worse than a miss
+MAX_FALSE_PER_5_MIN <- as.numeric(args$`max-false`)      # the team's choice
 
 rows <- read_clips(args$root)
 forward <- rows[rows$state %in% "Normal" & abs(rows$yaw_deg) < 18 & !is.na(rows$yaw_deg), ]
@@ -45,8 +45,8 @@ cat("Development windows per class:\n"); print(table(factor(w$state, MODEL_CLASS
 cat("Source videos per class:\n")
 print(tapply(w$source, factor(w$state, MODEL_CLASSES), function(s) length(unique(s))))
 fold <- source_folds(w$source)
-grid <- expand.grid(enter_prob = c(0.5, 0.6, 0.7), exit_prob = c(0.3, 0.4),
-                    min_event_ms = c(500, 1000, 1500))
+grid <- expand.grid(enter_prob = c(0.5, 0.55, 0.6, 0.65, 0.7), exit_prob = c(0.3, 0.4),
+                    min_event_ms = c(1000, 1500))
 choices <- expand.grid(decay = c(1, 10), normal = c(1, 2, 4))
 tried <- do.call(rbind, parallel::mclapply(seq_len(nrow(choices)), mc.cores = 6, FUN = function(i) {
     decay <- choices$decay[i]; normal <- choices$normal[i]
@@ -62,6 +62,11 @@ tried <- do.call(rbind, parallel::mclapply(seq_len(nrow(choices)), mc.cores = 6,
                  t(r$recall), check.names = FALSE)
     }))
 }))
+cat("\nThe trade-off: best mean share caught for each limit on false events per 5 minutes\n")
+print(do.call(rbind, lapply(1:8, function(cap) {
+  ok <- tried[tried$false <= cap, ]
+  if (nrow(ok) == 0) NULL else cbind(limit = cap, ok[which.max(ok$mean_recall), ])
+})), digits = 2, row.names = FALSE)
 allowed <- tried[tried$false <= MAX_FALSE_PER_5_MIN, ]
 if (nrow(allowed) == 0) allowed <- tried[which.min(tried$false), ]
 best <- allowed[which.max(allowed$mean_recall), ]
@@ -99,7 +104,7 @@ numbers <- model_numbers(model)
 params <- c(list(
   params_version = "v0.2",
   created_utc = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
-  trained_on = sprintf("public action clips (Kinetics-600, HMDB51), %d source videos",
+  trained_on = sprintf("public action clips (Kinetics-600), %d source videos",
                        length(unique(all$w$source))),
   calibrated = FALSE, states = BLINK_STATES, population = all$pop,
   features = list(names = FEATURE_NAMES, center = unname(model$center),

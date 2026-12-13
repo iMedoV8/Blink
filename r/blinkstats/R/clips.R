@@ -55,7 +55,7 @@ clip_population <- function(forward, min_sd) {
   for (k in c("yaw", "pitch")) {
     pop[[paste0(k, "_sd")]] <- max(within(forward[[paste0(k, "_deg")]]), min_sd[[paste0(k, "_sd")]])
   }
-  pop$ear_open_sd <- max(within(forward$ear_avg[TRUE]), min_sd$ear_open_sd)
+  pop$ear_open_sd <- max(within(forward$ear_avg), min_sd$ear_open_sd)
   pop
 }
 

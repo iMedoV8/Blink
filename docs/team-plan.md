@@ -10,7 +10,7 @@ Four technical roles ([D-015](decisions.md)). Nobody trains a model in Python: M
 |---|---|---|---|
 | **Vision lead** | Ammar | Camera, face and hand points, objects, measurements, speed; then the study screens (personal set-up, trial prompts, sleepiness ratings) (`camera.py`, `measures.py`, `vision.py`, `bench.py`, `study.py`) | [vision-lead.md](guide/vision-lead.md) |
 | **App lead** | Yasmine | The live app: database, detector (applies R's model), events, warnings, window, worker thread, Challenge Mode, replay (`storage/db.py`, `detector.py`, `ui/`, `main.py`, `replay.py`) | [app-lead.md](guide/app-lead.md) |
-| **Model lead** | Ahmed | R: the eleven features, personal set-up fit, the six-state model, `params_vN.json`, the simulated database, fair accuracy (leave-one-person-out), confidence check, H1; **the outside data** (DMD request, a Python batch measurement, the R mapping, the UTA-RLDD test; [D-019](decisions.md)) | [model-lead.md](guide/model-lead.md) |
+| **Model lead** | Ahmed | R: the 13 features, personal set-up fit, the six-state model, `params_vN.json`, the simulated database, fair accuracy (leave-one-person-out), confidence check, H1; **the outside data** (DMD request, a Python batch measurement, the R mapping, the UTA-RLDD test; [D-019](decisions.md)) | [model-lead.md](guide/model-lead.md) |
 | **Analysis lead** | Omar | R: the brief's analyses, fatigue (H2), conditions, Challenge statistics; the Shiny dashboard, the session report and the paper's results | [analysis-lead.md](guide/analysis-lead.md) |
 
 **Shared jobs.** The non-coding work is everyone's; one person coordinates each so it does not fall through the cracks.
@@ -114,7 +114,7 @@ check_session(): observations ______ trials ___ ratings ___
 | What | How it is versioned |
 |---|---|
 | Code | Git; `main` always passes the checks; tags at milestones |
-| Params file | `models/params_v0.json`, `params_v1.json`…; a released file is never changed; a new version gets a new number |
+| Params file | `models/params_v0.json` (simulation), `models/params_v0_2.json` (public clips, D-031), `params_v1.json`…; a released file is never changed; a new version gets a new number |
 | The study | The app and params used for sessions are tagged (`v0.9-study`); only agreed bug fixes during the study |
 | The analysis plan | Tag `prereg-v1.0` before the first volunteer |
 | Python packages | `python_app/requirements.txt` |
@@ -146,7 +146,7 @@ check_session(): observations ______ trials ___ ratings ___
 Use the selected Mac ([D-025](decisions.md)).
 
 - One laptop for the study and the demo ([OQ-12](00-open-questions.md)). Install from scratch with the [build guide](guide/start-here.md) once, and fix the guide if anything is wrong.
-- Before the demo, with Wi-Fi **off**: the MediaPipe models, `yolo11n.pt`, every Python and R package and the latest params file are already on the laptop; the full demo runs.
+- Before the demo, with Wi-Fi **off**: the MediaPipe models, `python_app/models/yolo26n.pt`, every Python and R package and the latest params file are already on the laptop; the full demo runs.
 - Record the measured speed (`make perf`) in [testing.md §4](testing.md#4-speed-checks).
 
 ## 8. The demo (10 minutes)

@@ -512,10 +512,10 @@ class Pipeline:
         if state == "Drowsy":
             closed_ms = 0 if self.closed_since is None else f.t_ms - self.closed_since
             by_class = dict(zip(classes, values.tolist(), strict=True))
-            if closed_ms >= self.p["alerts"]["sleeping_after_ms"]:
+            if by_class.get("Yawning", 0.0) > by_class["Drowsy"]:
+                detail = "Yawning"  # checked first: people squeeze their eyes shut in a yawn
+            elif closed_ms >= self.p["alerts"]["sleeping_after_ms"]:
                 detail = "Sleeping"
-            elif by_class.get("Yawning", 0.0) > by_class["Drowsy"]:
-                detail = "Yawning"
         sound_ids, opened = [], []
         for s, tracker in self.trackers.items():
             change = tracker.update(f.t_ms, None if probs is None else probs[s])

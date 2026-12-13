@@ -18,7 +18,8 @@ timing:
   kss_every_ms: 300000
 setup:
   # a driver who sits very still in the set-up must not make every small movement look extreme
-  min_sd: {ear_open_sd: 0.015, yaw_sd: 4.0, pitch_sd: 4.0}
+  # (the eye value is the typical spread inside one clip of the training data)
+  min_sd: {ear_open_sd: 0.05, yaw_sd: 4.0, pitch_sd: 4.0}
 head_pose_z: 2.58
 trials:
   reps: 2
