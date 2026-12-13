@@ -19,6 +19,12 @@ events_from_probs <- function(t_ms, prob, enter, exit, min_ms) {
   data.frame(start_t_ms = as.numeric(starts), end_t_ms = as.numeric(ends))
 }
 
+#' The opening cut-off of one state: its own when R chose one, otherwise the shared one
+enter_for <- function(events, state) {
+  own <- events$enter_by_state[[state]]
+  if (is.null(own)) events$enter_prob else own
+}
+
 #' Label windows from the trials: the instructed behaviour inside a trial (after skip_ms),
 #' Normal in the rest between two trials, otherwise dropped. Excluded trials are dropped.
 label_windows <- function(windows, trials, skip_ms = 500) {

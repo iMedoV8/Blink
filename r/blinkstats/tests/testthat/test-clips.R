@@ -30,12 +30,16 @@ test_that("CALIBRATION: a clip whose eyes never measure as open is not used", {
   expect_equal(me$ear_threshold, 0.2 * 0.27 / 0.3)
 })
 
-test_that("DROWSINESS: closed-eye examples change only the eyes and the head droop", {
+test_that("DROWSINESS: closed-eye examples copy eyes and gaze together from real closed eyes", {
   rows <- clip(n = 60)
-  shut <- close_eyes(rows, pop, 0.08, 0.02)
-  same <- setdiff(names(rows), c("ear_avg", "pitch_deg", "state", "clip", "session_id"))
+  shut_rows <- transform(clip(ear = 0.03, n = 40), gaze_down = 0.7, clip = "c2", session_id = "c2")
+  shut <- close_eyes(rbind(rows, shut_rows), pop)
+  shut <- shut[shut$clip == "c1~closed", ]
+  same <- setdiff(names(rows), c("ear_avg", "gaze_down", "pitch_deg", "state", "clip", "session_id"))
   expect_equal(shut[same], rows[same], ignore_attr = TRUE)
-  expect_true(mean(shut$ear_avg < 0.2) > 0.4)
+  closed <- shut$ear_avg < 0.2
+  expect_gt(mean(closed), 0.4)
+  expect_equal(unique(shut$gaze_down[closed]), 0.7)      # not the open-eye gaze of the copied clip
   expect_true(all(shut$state == "Drowsy"))
 })
 
@@ -55,4 +59,16 @@ test_that("CLASSIFY: Yawning counts as Drowsy and the probabilities still add up
   expect_setequal(colnames(s), BLINK_STATES)
   expect_equal(unname(s[, "Drowsy"]), c(2, 2) / 7)
   expect_equal(rowSums(s), c(1, 1))
+})
+
+test_that("STAT-MODELS: each state gets the cut-off that catches most within the false-alarm limit", {
+  by_state <- data.frame(state = rep(c("Eating", "Drinking"), each = 2), enter = c(0.5, 0.6, 0.5, 0.6),
+                         caught = c(0.9, 0.6, 0.5, 0.5), false = c(2, 1, 3, 1))
+  loose <- choose_enter(by_state, max_false = 3)
+  expect_equal(loose$enter, c(Eating = 0.5, Drinking = 0.6))   # equal share caught: fewer false events
+  expect_equal(loose$false, 3)
+  strict <- choose_enter(by_state, max_false = 2)
+  expect_equal(strict$enter, c(Eating = 0.6, Drinking = 0.6))
+  expect_equal(enter_for(list(enter_prob = 0.65, enter_by_state = list(Eating = 0.5)), "Eating"), 0.5)
+  expect_equal(enter_for(list(enter_prob = 0.65), "Eating"), 0.65)
 })

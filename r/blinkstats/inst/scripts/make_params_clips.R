@@ -5,10 +5,11 @@
 # These are development results on film and web clips, NOT the study's accuracy.
 pkgload::load_all("r/blinkstats", quiet = TRUE)
 args <- script_args(list(root = "~/blink-outside", `params-out` = "models/params_v0_2.json",
-                         `out-dir` = "data", final = "false", `max-false` = "4"))
+                         `out-dir` = "data", final = "false", `max-false` = "5"))
 settings <- yaml::read_yaml("r/blinkstats/inst/config/settings.yml")
 timing <- settings$timing
 MAX_FALSE_PER_5_MIN <- as.numeric(args$`max-false`)      # the team's choice
+EXIT_PROB <- 0.3                                         # an event closes below this
 
 rows <- read_clips(args$root)
 forward <- rows[rows$state %in% "Normal" & abs(rows$yaw_deg) < 18 & !is.na(rows$yaw_deg), ]
@@ -21,9 +22,8 @@ held_out <- sample(sources, round(0.2 * length(sources)))
 windows_for <- function(fit_sources) {
   fwd <- forward[forward$source %in% fit_sources, ]
   pop <- clip_population(fwd, settings$setup$min_sd)
-  eyes <- fit_ear_mixture(fwd$ear_avg)
   w <- rbind(clip_windows(rows, pop, NO_HAND, timing),
-             clip_windows(close_eyes(rows, pop, eyes$closed_mu, eyes$closed_sd), pop, NO_HAND, timing))
+             clip_windows(close_eyes(rows, pop), pop, NO_HAND, timing))
   rownames(w) <- NULL
   list(w = w, pop = pop)
 }
@@ -45,39 +45,46 @@ cat("Development windows per class:\n"); print(table(factor(w$state, MODEL_CLASS
 cat("Source videos per class:\n")
 print(tapply(w$source, factor(w$state, MODEL_CLASSES), function(s) length(unique(s))))
 fold <- source_folds(w$source)
-grid <- expand.grid(enter_prob = c(0.5, 0.55, 0.6, 0.65, 0.7), exit_prob = c(0.3, 0.4),
-                    min_event_ms = c(1000, 1500))
-choices <- expand.grid(decay = c(1, 10), normal = c(1, 2, 4))
-tried <- do.call(rbind, parallel::mclapply(seq_len(nrow(choices)), mc.cores = 6, FUN = function(i) {
-    decay <- choices$decay[i]; normal <- choices$normal[i]
-    probs <- matrix(0, nrow(w), length(MODEL_CLASSES), dimnames = list(NULL, MODEL_CLASSES))
-    for (k in unique(fold)) {
-      m <- fit_on(w[fold != k, ], list(decay = decay, normal = normal))
-      probs[fold == k, ] <- predict_probs(m, w[fold == k, ])
-    }
-    s <- state_probs(probs)
-    do.call(rbind, lapply(seq_len(nrow(grid)), function(g) {
-      r <- summarise(clip_events(w, s, grid$enter_prob[g], grid$exit_prob[g], grid$min_event_ms[g]))
-      data.frame(decay, normal, grid[g, ], false = r$false, mean_recall = mean(r$recall, na.rm = TRUE),
-                 t(r$recall), check.names = FALSE)
+# At least 0.5, so two states can never open together (D-020); at most 0.65, because a state with
+# few clips would otherwise get an extreme cut-off from one or two of them.
+cuts <- seq(0.5, 0.65, by = 0.05)
+risky <- setdiff(BLINK_STATES, "Normal")
+choices <- expand.grid(decay = c(1, 10), normal = c(1, 2, 4), min_event_ms = c(1000, 1500))
+tried <- parallel::mclapply(seq_len(nrow(choices)), mc.cores = 6, FUN = function(i) {
+  set <- choices[i, ]
+  probs <- matrix(0, nrow(w), length(MODEL_CLASSES), dimnames = list(NULL, MODEL_CLASSES))
+  for (k in unique(fold)) {
+    m <- fit_on(w[fold != k, ], set)
+    probs[fold == k, ] <- predict_probs(m, w[fold == k, ])
+  }
+  s <- state_probs(probs)
+  by_state <- do.call(rbind, lapply(risky, function(state) {
+    alone <- s
+    alone[, setdiff(risky, state)] <- 0                        # only this state's events
+    do.call(rbind, lapply(cuts, function(cut) {
+      r <- summarise(clip_events(w, alone, cut, EXIT_PROB, set$min_event_ms))
+      data.frame(state, enter = cut, caught = r$recall[[state]], false = r$false)
     }))
-}))
-cat("\nThe trade-off: best mean share caught for each limit on false events per 5 minutes\n")
-print(do.call(rbind, lapply(1:8, function(cap) {
-  ok <- tried[tried$false <= cap, ]
-  if (nrow(ok) == 0) NULL else cbind(limit = cap, ok[which.max(ok$mean_recall), ])
-})), digits = 2, row.names = FALSE)
-allowed <- tried[tried$false <= MAX_FALSE_PER_5_MIN, ]
-if (nrow(allowed) == 0) allowed <- tried[which.min(tried$false), ]
-best <- allowed[which.max(allowed$mean_recall), ]
-cat("\nBest settings under the false-alarm limit (cross-validated):\n"); print(best, digits = 2)
+  }))
+  c(as.list(set), choose_enter(by_state, MAX_FALSE_PER_5_MIN))
+})
+cat("\nEvery setting tried, each with its best cut-offs:\n")
+print(do.call(rbind, lapply(tried, function(x) data.frame(decay = x$decay, normal = x$normal,
+  ms = x$min_event_ms, caught = x$caught, false = x$false, t(x$by_state), check.names = FALSE))), digits = 2)
+value <- function(name) vapply(tried, function(x) as.numeric(x[[name]]), 0)
+within <- value("false") <= MAX_FALSE_PER_5_MIN + 1e-9
+best <- tried[[if (any(within)) which(within)[which.max(value("caught")[within])] else which.min(value("false"))]]
+cat("\nBest settings under the false-alarm limit (cross-validated):\n")
+cat(sprintf("  decay %g, Normal weight %g, at least %g ms; mean share caught %.2f, false events per 5 min %.1f\n",
+            best$decay, best$normal, best$min_event_ms, best$caught, best$false))
+print(rbind(`opens at` = best$enter, caught = round(best$by_state, 2)))
 
 # 2. One look at the source videos that were set aside: only with --final=true.
 if (args$final == "true") {
 model <- fit_on(w, best)
 test <- dev$w[dev$w$source %in% held_out, ]
 probs <- state_probs(predict_probs(model, test))
-events <- clip_events(test, probs, best$enter_prob, best$exit_prob, best$min_event_ms)
+events <- clip_events(test, probs, best$enter, EXIT_PROB, best$min_event_ms)
 final <- summarise(events)
 truth <- factor(unname(CLASS_STATE[test$state]), BLINK_STATES)
 pred <- factor(colnames(probs)[max.col(probs, "first")], BLINK_STATES)
@@ -110,7 +117,8 @@ params <- c(list(
   features = list(names = FEATURE_NAMES, center = unname(model$center),
                   scale = unname(model$scale), fill = NO_HAND),
   model = c(list(classes = MODEL_CLASSES, class_state = unname(CLASS_STATE[MODEL_CLASSES])), numbers),
-  events = as.list(best[c("enter_prob", "exit_prob", "min_event_ms")])),
+  events = list(enter_prob = max(best$enter), exit_prob = EXIT_PROB,
+                min_event_ms = best$min_event_ms, enter_by_state = as.list(best$enter))),
   settings[c("alerts", "timing", "head_pose_z")])
 export_params(params, args$`params-out`)
 cat("wrote", args$`params-out`, "\n")

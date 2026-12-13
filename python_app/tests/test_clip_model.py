@@ -12,7 +12,7 @@ from python_app.vision import FrameFeatures
 
 PARAMS, STATUS = load_params(PARAMS_FILE)
 ME = {  # one person's accepted set-up, so the scenes do not depend on the population values
-    "ear_threshold": 0.20,
+    "ear_threshold": 0.16,
     "ear_open_mu": 0.29,
     "ear_open_sd": 0.05,
     "yaw_mu": 0.0,
@@ -113,7 +113,9 @@ def test_classify_look_alikes_stay_normal(name):
 
 
 def test_drowsiness_three_seconds_of_closed_eyes_is_sleeping_and_critical():
-    pipe, results = play(lambda i: {"ear_avg": 0.07}, seconds=5)
+    pipe, results = play(
+        lambda i: {"ear_avg": 0.05, "gaze_down": 0.7}, seconds=5
+    )  # closed eyes read as down
     asleep = [r for r in results if r.detail == "Sleeping"]
     after = PARAMS["alerts"]["sleeping_after_ms"]
     assert asleep and asleep[0].t_ms - 4000 >= after
@@ -133,10 +135,62 @@ def test_drowsiness_a_yawn_is_not_eating_and_never_critical():
     assert pipe.open["Drowsy"]["reason"] == "Yawning"
 
 
+def test_drowsiness_a_yawn_that_ends_with_closed_eyes_does_not_count_as_drowsy_time():
+    def scene(i):  # four seconds of yawning, then one second with the eyes still shut
+        if i < 40:
+            return {"mar": 0.8, "ear_avg": 0.12, "gaze_down": 0.5}
+        return {"ear_avg": 0.06, "gaze_down": 0.7} if i < 50 else {}
+
+    assert "CRITICAL" not in {r.alert_level for r in play(scene, seconds=8)[1]}
+
+
 def test_drowsiness_a_long_yawn_with_squeezed_eyes_is_not_sleeping():
     _, results = play(lambda i: {"mar": 0.8, "jaw_open": 0.7, "ear_avg": 0.12}, seconds=6)
     assert "Sleeping" not in {r.detail for r in results}
     assert "CRITICAL" not in {r.alert_level for r in results}
+
+
+def snack(i, food_score=None):
+    """The live test of 2026-12-13: hand at the mouth, eyes lowered to the food, chewing."""
+    values = {
+        "hand_mouth_d": 0.02,
+        "hand_ear_d": 0.9,
+        "ear_avg": 0.18,
+        "gaze_down": 0.45,
+        "pitch_deg": -2.0,
+        "mar": 0.16 if i % 6 < 3 else 0.03,
+    }
+    if food_score is not None:
+        values.update(food_score=food_score, food_mouth_d=0.05)
+    return values
+
+
+def test_eating_with_lowered_eyes_is_not_drowsy():
+    assert "Drowsy" not in opened(snack)
+
+
+def test_eating_food_seen_only_faintly_opens_eating():
+    assert opened(lambda i: snack(i, food_score=0.3)) == {"Eating"}
+
+
+def test_distraction_looking_down_is_not_sleeping():
+    looking_down = play(lambda i: {"ear_avg": 0.19, "gaze_down": 0.45, "pitch_deg": -12.0})[1]
+    assert "Sleeping" not in {r.detail for r in looking_down}
+
+
+def test_stat_models_a_state_can_have_its_own_opening_cut_off(tmp_path):
+    import json
+
+    params = copy.deepcopy(PARAMS)
+    params["events"]["enter_by_state"] = {"Eating": 0.55}
+    pipe = Pipeline(params, "S1", datetime(2026, 12, 13, tzinfo=UTC))
+    assert pipe.trackers["Eating"].enter_prob == 0.55
+    assert pipe.trackers["Drowsy"].enter_prob == params["events"]["enter_prob"]
+    path = tmp_path / "params.json"
+    for bad in ({"Eating": 0.1}, {"Reading": 0.6}):  # below the closing cut-off; unknown state
+        params["events"]["enter_by_state"] = bad
+        path.write_text(json.dumps(params))
+        assert load_params(path)[0] is None
 
 
 def test_stat_models_params_with_a_wrong_class_map_are_rejected(tmp_path):

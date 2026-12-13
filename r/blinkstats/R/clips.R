@@ -37,12 +37,12 @@ read_clips <- function(root) {
 #' read from the clip itself (the upper half of the openness values, which a blink never reaches);
 #' the cut-off keeps the population's ratio to it. The head uses the population values. NULL when
 #' the eyes never measure as open (a face too small to read): a set-up the app would not accept.
-clip_setup <- function(clip, pop) {
+clip_setup <- function(clip, pop, cut_ratio = pop$ear_threshold / pop$ear_open_mu) {
   ear <- clip$ear_avg[!is.na(clip$ear_avg)]
   if (length(ear) < 10) return(NULL)
   open <- stats::median(ear[ear >= stats::median(ear)])
   if (open < 1.15 * pop$ear_threshold) return(NULL)
-  pop$ear_threshold <- pop$ear_threshold * open / pop$ear_open_mu
+  pop$ear_threshold <- cut_ratio * open
   pop$ear_open_mu <- open
   pop
 }
@@ -62,13 +62,14 @@ clip_population <- function(forward, min_sd) {
 #' Windows of every clip, labelled when the whole last second carries one label. Distracted is
 #' the brief's own definition, the head turned away: more than `away_deg` from the camera in a
 #' Normal clip. Between `forward_deg` and `away_deg` the label is unclear, so the window is dropped.
-clip_windows <- function(rows, pop, fill, timing, forward_deg = 18, away_deg = 28) {
+clip_windows <- function(rows, pop, fill, timing, forward_deg = 18, away_deg = 28,
+                         cut_ratio = pop$ear_threshold / pop$ear_open_mu) {
   do.call(rbind, lapply(split(rows, rows$clip), function(clip) {
     if (all(is.na(clip$state))) return(NULL)
-    me <- if (is.null(clip$open_mu)) clip_setup(clip, pop)
+    me <- if (is.null(clip$open_mu)) clip_setup(clip, pop, cut_ratio)
     if (!is.null(clip$open_mu)) {                          # a closed-eye copy: the original's level
       me <- pop
-      me$ear_threshold <- pop$ear_threshold * clip$open_mu[1] / pop$ear_open_mu
+      me$ear_threshold <- cut_ratio * clip$open_mu[1]
       me$ear_open_mu <- clip$open_mu[1]
     }
     if (is.null(me)) return(NULL)
@@ -88,11 +89,16 @@ clip_windows <- function(rows, pop, fill, timing, forward_deg = 18, away_deg = 2
   }))
 }
 
-#' Eye-closure examples: real Normal clips in which ONLY the eye openness is replaced, by long
-#' closures and slow blinks drawn from the fitted closed-eye curve. Everything else stays real, so
-#' the model cannot tell these rows from the others by anything except the eyes.
-close_eyes <- function(rows, pop, closed_mu, closed_sd, seed = 31) {
+#' Eye-closure examples: real Normal clips in which only the eyes are replaced, by long closures
+#' and slow blinks. Openness and gaze are copied together from real frames with closed eyes
+#' (a closed eye also reads as looking down), scaled to the person's own open-eye level. The head
+#' may droop. Everything else stays real, so the model cannot spot these rows by anything else.
+close_eyes <- function(rows, pop, seed = 31) {
   set.seed(seed)
+  # clearly closed: well below the cut-off, so frames of eyes that only look down stay out
+  real <- rows[!is.na(rows$ear_avg) & !is.na(rows$gaze_down) &
+                 rows$ear_avg < 0.5 * pop$ear_threshold & abs(rows$yaw_deg) < 18, ]
+  if (nrow(real) == 0) stop("no real closed-eye frames to copy", call. = FALSE)
   normal <- rows[rows$state %in% "Normal" & abs(rows$yaw_deg) < 18 & !is.na(rows$yaw_deg), ]
   do.call(rbind, lapply(split(normal, normal$clip), function(clip) {
     me <- clip_setup(clip, pop)
@@ -102,8 +108,9 @@ close_eyes <- function(rows, pop, closed_mu, closed_sd, seed = 31) {
       (clip$t_ms %% cycle) < cycle * stats::runif(1, 0.45, 0.7)
     }
     clip$open_mu <- me$ear_open_mu
-    level <- closed_mu * clip$open_mu[1] / pop$ear_open_mu       # this person's closed eyes
-    clip$ear_avg[shut] <- pmax(0.01, stats::rnorm(sum(shut), level, closed_sd / 2))
+    from <- real[sample(nrow(real), sum(shut), replace = TRUE), ]
+    clip$ear_avg[shut] <- from$ear_avg * clip$open_mu[1] / pop$ear_open_mu
+    clip$gaze_down[shut] <- from$gaze_down
     clip$pitch_deg <- clip$pitch_deg - stats::runif(1, 0, 12)     # the head may droop
     clip$state <- "Drowsy"
     clip$clip <- clip$session_id <- paste0(clip$clip, "~closed")
@@ -129,7 +136,7 @@ class_weights <- function(state, normal_weight = 3) {
 }
 
 #' One row per true action (a run of one label inside a clip) and whether an event caught it,
-#' plus the false events that start during Normal time
+#' plus the false events that start during Normal time. `enter` is one cut-off, or one per state.
 clip_events <- function(windows, probs, enter, exit, min_ms, step_ms = 500) {
   states <- setdiff(colnames(probs), "Normal")
   out <- lapply(split(seq_len(nrow(windows)), windows$session_id), function(i) {
@@ -137,7 +144,7 @@ clip_events <- function(windows, probs, enter, exit, min_ms, step_ms = 500) {
     t <- windows$t_end_ms[i]
     truth <- unname(CLASS_STATE[windows$state[i]])
     ev <- do.call(rbind, lapply(states, function(s) {
-      e <- events_from_probs(t, probs[i, s], enter, exit, min_ms)
+      e <- events_from_probs(t, probs[i, s], if (length(enter) > 1) enter[[s]] else enter, exit, min_ms)
       if (nrow(e) > 0) cbind(e, state = s) else NULL
     }))
     r <- rle(truth)
@@ -157,4 +164,28 @@ clip_events <- function(windows, probs, enter, exit, min_ms, step_ms = 500) {
     actions
   })
   do.call(rbind, unname(out))
+}
+
+#' One opening cut-off per state: the largest mean share caught whose false events, added up over
+#' the states, stay within the limit. The states' events are independent (one tracker each), so
+#' every combination can be scored by adding up the single-state results.
+#' `by_state` has one row per state and cut-off: state, enter, caught, false.
+choose_enter <- function(by_state, max_false) {
+  states <- unique(by_state$state)
+  cuts <- sort(unique(by_state$enter))
+  at <- function(column) sapply(states, function(s) {
+    d <- by_state[by_state$state == s, ]
+    d[[column]][match(cuts, d$enter)]
+  })
+  caught <- at("caught"); false <- at("false")
+  combos <- as.matrix(expand.grid(rep(list(seq_along(cuts)), length(states))))
+  total <- function(m) rowSums(sapply(seq_along(states), function(j) m[combos[, j], j]))
+  sum_false <- total(false); score <- total(caught) / length(states)
+  ok <- which(sum_false <= max_false)
+  if (length(ok) == 0) ok <- which.min(sum_false)
+  top <- ok[score[ok] >= max(score[ok]) - 1e-9]
+  pick <- top[which.min(sum_false[top])]                 # equally good: the fewest false events
+  list(enter = stats::setNames(cuts[combos[pick, ]], states), caught = score[pick],
+       false = sum_false[pick],
+       by_state = stats::setNames(caught[cbind(combos[pick, ], seq_along(states))], states))
 }

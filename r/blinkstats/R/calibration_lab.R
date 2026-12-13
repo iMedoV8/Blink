@@ -264,7 +264,7 @@ replay_events_for_values <- function(mon, me, params) {
   probs <- predict_probs_from_params(w, params)
   for (k in risky) {
     ev <- events_from_probs(w$t_end_ms, probs[, k],
-                            params$events$enter_prob, params$events$exit_prob,
+                            enter_for(params$events, "Drowsy"), params$events$exit_prob,
                             params$events$min_event_ms)
     counts[[k]] <- nrow(ev)
   }

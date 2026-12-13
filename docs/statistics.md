@@ -32,7 +32,7 @@ Every statistic in Blink, what it is for, and how it is computed in R. This docu
 
 From the 23-second set-up ([D-023](decisions.md): look forward 10 s, blink normally 10 s, close eyes 3 s):
 
-- **Eye-openness cut-off.** Eye openness (EAR) has two groups of values: open and closed. A **two-component Gaussian mixture** (`mclust::Mclust(ear, G = 2, modelNames = "V")`) finds each group's mean, spread and size. The cut-off is where the two weighted curves cross (found with `uniroot`). We also keep the open-eye mean and SD for the `ear_z` feature.
+- **Eye-openness cut-off.** Eye openness (EAR) has two groups of values: open and closed. A **two-component Gaussian mixture** (`mclust::Mclust(ear, G = 2, modelNames = "E")`) finds each group's mean and size, with one shared spread. (Separate spreads fitted one real set-up better by BIC, but the few frames caught while the lids move stretched the closed curve, and the cut-off rose to 0.226, where the eyes only look down. With a shared spread the two real set-ups give 0.156 and 0.161; [D-031](decisions.md).) The cut-off is where the two weighted curves cross (found with `uniroot`). We also keep the open-eye mean and SD for the `ear_z` feature.
 - **Normal head position.** The mean and SD of yaw and pitch during "look forward".
 - **Minimum spreads.** `fit_setup()` keeps the personal means and applies `setup.min_sd` from `settings.yml` to open-eye EAR, yaw and pitch SDs.
 - **Quality.** *Accepted* if there are at least 100 valid frames, at least 10 of them in the closed group, and the two means are clearly apart (the gap is more than twice the larger SD), and "look forward" gives a usable head position (yaw and pitch mean and SD, with SDs above 0). Otherwise *insufficient*, and the population values are used.
@@ -54,20 +54,22 @@ The simulator gave a resting mouth opening of 0.15 against 0.006 on a webcam. Ha
 
 For [D-031](decisions.md), Blink measured Kinetics-600 validation clips with `tools/outside_clips.py`. We marked each second by eye before fitting `models/params_v0_2.json` (`calibrated: false`). We measured HMDB51 but left it out because the clips had 240 lines and some labels were wrong. Clips and rows stay in `~/blink-outside`, outside Git. A head turn over 28 degrees counted as Distracted.
 
-The Drowsy rows are real Normal clips in which `close_eyes()` (`r/blinkstats/R/clips.R`) replaces the eye openness with closed-eye values and lowers the head by 0 to 12 degrees. Every other measurement stays real. They are constructed examples, not sleepy people.
+The Drowsy rows are real Normal clips in which `close_eyes()` (`r/blinkstats/R/clips.R`) replaces the eye openness and the gaze together, copied from real closed-eye frames, and lowers the head by 0 to 12 degrees. Every other measurement stays real. They are constructed examples, not sleepy people.
 
-We grouped cross-validation by source video. We chose cut-offs that caught the highest mean share with at most 4 false events per 5 minutes on these hard clips.
+We grouped cross-validation by source video. Each state has its own opening cut-off (`events.enter_by_state`), from 0.50 to 0.65 so that two states can never open together ([D-020](decisions.md)). `choose_enter()` picks the set that catches the highest mean share with at most 5 false events per 5 minutes, added up over the states, on these hard clips.
 
-| Behaviour | Cross-validated share caught | Set aside | Old model on the same set |
+| Behaviour | Opens at | Cross-validated share caught | Set aside |
 |---|---|---|---|
-| Drowsy | 0.72 | 19/26 | — |
-| Distracted | 0.65 | 5/8 | 5/8 |
-| Using Phone | 0.72 | 2/5 | 0/5 |
-| Eating | 0.64 | 4/9 | 1/9 |
-| Drinking | 0.56 | No action lasting 2 s or more | — |
-| False events per 5 minutes | 3.6 | 6.3 | 16.8 |
+| Drowsy | 0.65 | 0.66 | 20/25 |
+| Distracted | 0.50 | 0.77 | 5/6 |
+| Using Phone | 0.50 | 0.87 | 5/5 |
+| Eating | 0.50 | 0.82 | 5/7 |
+| Drinking | 0.60 | 0.50 | No action lasting 2 s or more |
+| False events per 5 minutes | | 5.0 | 11.6 |
 
-We drew 117 source videos to set aside and looked at them three times in total while choosing settings. That rules out a clean test. **The clips missed the plan's goals of 70% caught and 1 false event per 5 minutes.** These development results come from web videos. Study accuracy on a driver's webcam remains unmeasured.
+On the first version's set-aside actions, the old simulated model caught 0/5 Using Phone, 1/9 Eating and 5/8 Distracted, with 16.8 false events per 5 minutes.
+
+We drew 117 source videos to set aside and looked at them four times in total while choosing settings, and one live session by the Model lead guided the last changes (the eye cut-off, the closed-eye examples, the cut-off per state). That rules out a clean test. **The false-event goal (1 per 5 minutes) is not met on these clips.** These development results come from web videos. Study accuracy on a driver's webcam remains unmeasured.
 
 ## 5. Fair accuracy: leave-one-person-out (ACCURACY, EXPERIMENT)
 

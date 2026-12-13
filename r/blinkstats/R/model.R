@@ -90,9 +90,11 @@ majority_state <- function(obs, t_end, window_ms) {
 fit_ear_mixture <- function(ear) {
   ear <- ear[!is.na(ear)]
   mclustBIC <- mclust::mclustBIC   # mclust looks this up by name; without it: "could not find function"
-  m <- mclust::Mclust(ear, G = 2, modelNames = "V", verbose = FALSE)   # two curves, own widths
+  # Two curves with one shared width ("E"). With separate widths, the few frames caught while the
+  # lids move stretch the closed curve, and the cut-off climbs to where eyes only look down (D-031).
+  m <- mclust::Mclust(ear, G = 2, modelNames = "E", verbose = FALSE)
   mu <- unname(m$parameters$mean)
-  sd <- unname(sqrt(m$parameters$variance$sigmasq))
+  sd <- rep(unname(sqrt(m$parameters$variance$sigmasq)), length.out = 2L)
   w <- unname(m$parameters$pro)
   if (length(unique(mu)) != 2L || length(sd) != 2L ||
       any(!is.finite(c(mu, sd, w))) || any(sd <= 0)) {

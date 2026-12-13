@@ -84,8 +84,8 @@ test_that("DROWSINESS: blink rate counts completed open-closed-open blinks as Py
 })
 
 test_that("CALIBRATION: population fit explains when the eye curves do not cross", {
-  set.seed(55)
-  ear <- c(rnorm(500, .25, .025), rnorm(20, .35, .024))
+  set.seed(1)
+  ear <- c(rnorm(500, .25, .025), rnorm(20, .30, .024))      # no separate closed group
   expect_error(population_values(ear, data.frame(yaw_deg = 1:3, pitch_deg = 1:3)),
                "population.*do not cross")
 })

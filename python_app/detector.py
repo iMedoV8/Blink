@@ -151,9 +151,13 @@ def _params_problem(params: dict) -> str | None:
         or not numbers(timing["setup_ms"], ("forward", "blink", "closed"), 0, strict=True)
     ):
         return "invalid timing"
+    by_state = events.get("enter_by_state", {})  # R may give a state its own opening cut-off
     if (
-        set(events) != {"enter_prob", "exit_prob", "min_event_ms"}
-        or not numbers(events, events, 0)
+        set(events) - {"enter_by_state"} != {"enter_prob", "exit_prob", "min_event_ms"}
+        or not numbers(events, ("enter_prob", "exit_prob", "min_event_ms"), 0)
+        or not set(by_state) <= set(states)
+        or not numbers(by_state, by_state)
+        or any(not events["exit_prob"] < value <= 1 for value in by_state.values())
         or not 0 <= events["exit_prob"] < events["enter_prob"] <= 1
         or not numbers(alerts, ("warning_after_ms", "critical_after_ms", "cooldown_ms"), 0)
         or not numbers(alerts, ("sleeping_after_ms",), 0, strict=True)
@@ -234,10 +238,12 @@ class AlertPolicy:
         now_ms: int,
         acknowledged: bool = False,
         detail: str | None = None,
+        yawned_ms: int | None = None,
     ) -> str:
         """Return the alert level for an open event at now_ms.
 
-        Sleeping is critical at once, even in the cooldown. A yawn is never critical.
+        Sleeping is critical at once, even in the cooldown. A yawn is never critical, and the
+        time up to its end (yawned_ms) does not count toward critical.
         """
         if detail == "Sleeping" and not acknowledged:
             return "CRITICAL"
@@ -247,7 +253,7 @@ class AlertPolicy:
         age = now_ms - opened_ms
         if (
             state in self.a["critical_states"]
-            and age >= self.a["critical_after_ms"]
+            and now_ms - max(opened_ms, yawned_ms or 0) >= self.a["critical_after_ms"]
             and not acknowledged
             and detail != "Yawning"
         ):
@@ -429,7 +435,12 @@ class Pipeline:
         self.defer_sound_record = defer_sound_record
         self.window = WindowFeatures(params, personal)
         risky = [s for s in params["states"] if s != "Normal"]
-        self.trackers = {s: EventTracker(**params["events"]) for s in risky}
+        ev = params["events"]
+        enter = ev.get("enter_by_state", {})
+        self.trackers = {
+            s: EventTracker(enter.get(s, ev["enter_prob"]), ev["exit_prob"], ev["min_event_ms"])
+            for s in risky
+        }
         self.policy = AlertPolicy(params["alerts"])
         self.open, self.live = {}, {}  # per open event: its row, and its live values
         self.n_events, self.valid_ms, self.sound_on = 0, 0, True
@@ -513,6 +524,7 @@ class Pipeline:
             closed_ms = 0 if self.closed_since is None else f.t_ms - self.closed_since
             by_class = dict(zip(classes, values.tolist(), strict=True))
             if by_class.get("Yawning", 0.0) > by_class["Drowsy"]:
+                self.closed_since = f.t_ms  # eyes squeezed in a yawn are not sleep: start again
                 detail = "Yawning"  # checked first: people squeeze their eyes shut in a yawn
             elif closed_ms >= self.p["alerts"]["sleeping_after_ms"]:
                 detail = "Sleeping"
@@ -565,7 +577,13 @@ class Pipeline:
             "sound_played": 0,
             "params_version": self.p["params_version"],
         }
-        self.live[state] = {"yaw_z": 0.0, "pitch_z": 0.0, "level": level, "sound_requested": False}
+        self.live[state] = {
+            "yaw_z": 0.0,
+            "pitch_z": 0.0,
+            "level": level,
+            "sound_requested": False,
+            "yawned_ms": None,
+        }
         if self.record:
             self.rows["events"].append(dict(self.open[state]))  # end_t_ms still NULL
 
@@ -581,9 +599,11 @@ class Pipeline:
         if feats is not None:  # for the brief's Head_Pose column
             live["yaw_z"] = max(live["yaw_z"], feats["yaw_z"])
             live["pitch_z"] = min(live["pitch_z"], feats["pitch_z"])
+        if detail == "Yawning":
+            live["yawned_ms"] = f.t_ms
         before = live["level"]
         live["level"] = self.policy.level(
-            state, e["start_t_ms"], f.t_ms, bool(e["alert_acknowledged"]), detail
+            state, e["start_t_ms"], f.t_ms, bool(e["alert_acknowledged"]), detail, live["yawned_ms"]
         )
         e["alert_level"] = max(e["alert_level"], live["level"], key=LEVELS.index)  # highest
         if (
