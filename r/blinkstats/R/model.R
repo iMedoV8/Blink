@@ -1,39 +1,56 @@
-# The eleven window features, the personal/population set-up values, and the six-state model.
+# The window features, the personal/population set-up values, and the state model.
 
 BLINK_STATES <- c("Normal", "Drowsy", "Distracted", "Using Phone", "Eating", "Drinking")
-FEATURE_NAMES <- c("ear_z", "closed_frac", "yaw_z", "pitch_z", "mar_max", "hand_mouth_min",
-                   "hand_ear_min", "phone_score", "cup_score", "food_score", "blink_rate")
-# Same table as OBJECT_GROUPS in python_app/vision.py: YOLO class name -> group
-OBJECT_GROUPS <- c("cell phone" = "phone", cup = "cup", bottle = "cup", banana = "food",
-                   apple = "food", sandwich = "food", orange = "food", "hot dog" = "food",
-                   pizza = "food", donut = "food", cake = "food")
+# The model also learns Yawning, so that a yawn is not called Eating. Its probability is added
+# to Drowsy, so every result still has the brief's six states (D-031).
+MODEL_CLASSES <- c(BLINK_STATES, "Yawning")
+CLASS_STATE <- c(stats::setNames(BLINK_STATES, BLINK_STATES), Yawning = "Drowsy")
+FEATURE_NAMES <- c("ear_z", "closed_frac", "blink_rate", "yaw_z", "pitch_z", "gaze_down",
+                   "mouth_open", "mouth_motion", "hand_mouth_near", "hand_ear_near",
+                   "phone_near", "cup_near", "food_near")
+# What a "near" feature is when no hand is seen: nothing is near
+NO_HAND <- list(hand_mouth_near = 0, hand_ear_near = 0)
 
-#' The eleven features of one window (design.md section 5); NULL when too little face is visible
-features_of_window <- function(w, me, fill, visibility_floor, window_ms) {
-  visible <- w[!is.na(w$visibility) & w$visibility > 0, ]
+#' The features of one window that ends at t_end (design.md section 5); NULL when too little face
+#' is visible. `w` holds the last memory_ms of rows; most features use only the last window_ms.
+#' "near" = exp(-distance in eye-distances): 1 when touching, about 0 across the desk.
+features_of_window <- function(w, me, fill, visibility_floor, window_ms, memory_ms = window_ms,
+                               t_end = max(w$t_ms)) {
+  long <- w[w$t_ms > t_end - memory_ms & w$t_ms <= t_end, , drop = FALSE]
+  long <- long[order(long$t_ms), , drop = FALSE]
+  w <- long[long$t_ms > t_end - window_ms, , drop = FALSE]
+  seen <- function(d) d[!is.na(d$visibility) & d$visibility > 0, , drop = FALSE]
+  visible <- seen(w)
   if (nrow(w) == 0 || nrow(visible) / nrow(w) < visibility_floor) return(NULL)
-  ear <- visible$ear_avg[order(visible$t_ms)]
-  ear <- ear[!is.na(ear)]
-  runs <- rle(ear < me$ear_threshold)$values
+  ear <- visible$ear_avg[!is.na(visible$ear_avg)]
+  long_ear <- seen(long)$ear_avg
+  runs <- rle(long_ear[!is.na(long_ear)] < me$ear_threshold)$values
   blinks <- if (length(runs) >= 3L) sum(runs[-c(1L, length(runs))]) else 0L
-  group <- unname(OBJECT_GROUPS[as.character(w$obj_class)])     # NA for anything not ours
-  best <- function(g) {                                        # highest score in the group, or 0
-    s <- w$obj_score[!is.na(group) & group == g]
-    if (length(s) > 0) max(s) else 0
-  }
-  nearest <- function(d, if_none) {                            # closest hand, or the fill value
+  mar <- seen(long)$mar
+  mar <- mar[!is.na(mar)]
+  nearest <- function(d, if_none) {                            # closest hand, or no hand at all
     d <- d[!is.na(d)]
-    if (length(d) > 0) min(d) else if_none
+    if (length(d) > 0) exp(-min(d)) else if_none
   }
-  f <- c(ear_z = (mean(visible$ear_avg, na.rm = TRUE) - me$ear_open_mu) / me$ear_open_sd,
-         closed_frac = mean(visible$ear_avg < me$ear_threshold, na.rm = TRUE),
+  held <- function(rows, score, ...) {                         # best score x nearness, or 0
+    near <- exp(-do.call(pmin, c(list(...), na.rm = TRUE)))
+    v <- rows[[score]] * near
+    v <- v[!is.na(v)]
+    if (length(v) > 0) max(v) else 0
+  }
+  f <- c(ear_z = (mean(ear) - me$ear_open_mu) / me$ear_open_sd,
+         closed_frac = mean(ear < me$ear_threshold),
+         blink_rate = blinks * 60000 / memory_ms,
          yaw_z = mean(abs(visible$yaw_deg - me$yaw_mu) / me$yaw_sd, na.rm = TRUE),
          pitch_z = (mean(visible$pitch_deg, na.rm = TRUE) - me$pitch_mu) / me$pitch_sd,
-         mar_max = suppressWarnings(max(visible$mar, na.rm = TRUE)),
-         hand_mouth_min = nearest(w$hand_mouth_d, fill$hand_mouth_min),
-         hand_ear_min = nearest(w$hand_ear_d, fill$hand_ear_min),
-         phone_score = best("phone"), cup_score = best("cup"), food_score = best("food"),
-         blink_rate = blinks * 60000 / window_ms)
+         gaze_down = mean(visible$gaze_down, na.rm = TRUE),
+         mouth_open = mean(visible$mar, na.rm = TRUE),
+         mouth_motion = if (length(mar) >= 2L) mean(abs(diff(mar))) else 0,
+         hand_mouth_near = nearest(long$hand_mouth_d, fill$hand_mouth_near),
+         hand_ear_near = nearest(w$hand_ear_d, fill$hand_ear_near),
+         phone_near = held(long, "phone_score", long$phone_face_d, long$phone_hand_d),
+         cup_near = held(long, "cup_score", long$cup_mouth_d),
+         food_near = held(long, "food_score", long$food_mouth_d))
   if (all(is.finite(f))) f else NULL
 }
 
@@ -42,14 +59,24 @@ window_features <- function(obs, me, fill, timing) {
   if (nrow(obs) == 0L || max(obs$t_ms) < timing$window_ms) return(NULL)
   obs <- obs[order(obs$t_ms), , drop = FALSE]
   ends <- seq(timing$window_ms, max(obs$t_ms), by = timing$step_ms)
-  left <- findInterval(ends - timing$window_ms, obs$t_ms)
+  left <- findInterval(ends - timing$memory_ms, obs$t_ms)
   right <- findInterval(ends, obs$t_ms)
   rows <- lapply(which(right > left), function(i) {
     w <- obs[seq.int(left[i] + 1L, right[i]), ]
-    f <- features_of_window(w, me, fill, timing$visibility_floor, timing$window_ms)
+    f <- features_of_window(w, me, fill, timing$visibility_floor, timing$window_ms,
+                            timing$memory_ms, ends[i])
     if (is.null(f)) NULL else data.frame(session_id = obs$session_id[1], t_end_ms = ends[i], t(f))
   })
   do.call(rbind, rows)
+}
+
+#' Add up the class probabilities that belong to one state (Yawning counts as Drowsy)
+state_probs <- function(class_probs, class_state = CLASS_STATE) {
+  states <- unique(unname(class_state[colnames(class_probs)]))
+  out <- vapply(states, function(s) {
+    rowSums(class_probs[, class_state[colnames(class_probs)] == s, drop = FALSE])
+  }, numeric(nrow(class_probs)))
+  matrix(out, ncol = length(states), dimnames = list(NULL, states))
 }
 
 #' The most common true state in a window (simulated data only: real data use the trials)
@@ -63,9 +90,11 @@ majority_state <- function(obs, t_end, window_ms) {
 fit_ear_mixture <- function(ear) {
   ear <- ear[!is.na(ear)]
   mclustBIC <- mclust::mclustBIC   # mclust looks this up by name; without it: "could not find function"
-  m <- mclust::Mclust(ear, G = 2, modelNames = "V", verbose = FALSE)   # two curves, own widths
+  # Two curves with one shared width ("E"). With separate widths, the few frames caught while the
+  # lids move stretch the closed curve, and the cut-off climbs to where eyes only look down (D-031).
+  m <- mclust::Mclust(ear, G = 2, modelNames = "E", verbose = FALSE)
   mu <- unname(m$parameters$mean)
-  sd <- unname(sqrt(m$parameters$variance$sigmasq))
+  sd <- rep(unname(sqrt(m$parameters$variance$sigmasq)), length.out = 2L)
   w <- unname(m$parameters$pro)
   if (length(unique(mu)) != 2L || length(sd) != 2L ||
       any(!is.finite(c(mu, sd, w))) || any(sd <= 0)) {
@@ -78,7 +107,8 @@ fit_ear_mixture <- function(ear) {
     stop("the fitted eye-openness curves do not cross between their means", call. = FALSE)
   }
   list(ear_threshold = stats::uniroot(crossing, limits)$root,
-       ear_open_mu = mu[o], ear_open_sd = sd[o], closed_mu = mu[c_], closed_sd = sd[c_])
+       ear_open_mu = mu[o], ear_open_sd = sd[o], closed_mu = mu[c_], closed_sd = sd[c_],
+       open_weight = w[o], closed_weight = w[c_])
 }
 
 #' Population set-up values: the fallback, and the "fixed" comparison for H1
@@ -93,7 +123,7 @@ population_values <- function(ear, forward) {
 }
 
 #' Standardise the features, then fit the multinomial logistic model (Normal = reference)
-train_model <- function(windows, states, feature_names) {
+train_model <- function(windows, states, feature_names, decay = 0.01, weights = NULL) {
   x <- windows[feature_names]
   center <- colMeans(x)
   scale <- apply(x, 2, stats::sd)
@@ -103,7 +133,9 @@ train_model <- function(windows, states, feature_names) {
   empty <- states[table(z$state) == 0]
   if (length(empty) > 0) stop("no training windows for: ", paste(empty, collapse = ", "),
                               call. = FALSE)
-  fit <- nnet::multinom(state ~ ., data = z, decay = 0.01, maxit = 500, trace = FALSE)
+  z$.weight <- if (is.null(weights)) 1 else weights
+  fit <- nnet::multinom(stats::reformulate(feature_names, "state"), data = z, weights = .weight,
+                        decay = decay, maxit = 1000, trace = FALSE)
   list(fit = fit, center = center, scale = scale)
 }
 

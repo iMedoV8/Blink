@@ -74,9 +74,17 @@ When macOS offers an iPhone as a webcam, append `--camera-device "MacBook Air Ca
 make demo-data
 BLINK_DB="$PWD/data/demo/study.sqlite" BLINK_RESULTS="$PWD/data/demo/results.rds" \
   Rscript -e 'shiny::runApp("r/shiny", host = "127.0.0.1", port = 3838)'
-quarto render r/quarto/paper.qmd -P db:../../data/demo/study.sqlite \
-  -P outside_train:../../data/demo/dmd.csv -P outside_test:../../data/demo/uta.csv
 quarto render r/quarto/session_report.qmd -P db:../../data/demo/study.sqlite -P session_id:S-P01
 ```
 
 The generated model, study, and outside records are simulated. For a fresh run, choose another ignored output path, for example `make demo-data DEMO_DIR=data/demo2`.
+
+## Build the final report
+
+Put the clip results (`data/clips_results.rds`) and a copy of the demo database (`demo.sqlite`) in `data/report/`, then:
+
+```bash
+make report
+```
+
+It simulates the study if `data/report/sim/` is empty, refits every model, and writes `Blink-Final-Report.pdf` in the project folder.

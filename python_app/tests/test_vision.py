@@ -190,3 +190,80 @@ def test_monitoring_live_face_overlay_uses_normalized_facemesh_contours():
     vision.face = FakeLandmarker(NO_FACE)
     vision.process(Frame(IMAGE, t_ms=200))
     assert vision.last_face_points is None
+
+
+class FakeYoloWithBoxes:
+    """Test double mimicking Ultralytics YOLO with xyxy boxes and conf kwarg."""
+
+    names = {0: "person", 39: "bottle", 40: "wine glass", 45: "bowl", 67: "cell phone"}
+
+    def __init__(self, classes, scores, xyxy):
+        self.calls = 0
+        self.last_conf = None
+        boxes = SimpleNamespace(
+            cls=np.array(classes),
+            conf=np.array(scores),
+            xyxy=np.array(xyxy, dtype=float),
+        )
+        self.result = SimpleNamespace(boxes=boxes, names=self.names)
+
+    def predict(self, image, verbose=False, conf=None):
+        self.calls += 1
+        self.last_conf = conf
+        return [self.result]
+
+
+def test_phone_multi_group_yolo_does_not_let_desk_bottle_erase_phone():
+    from python_app.landmarks import EAR_SIDES, EYE_OUTER, MOUTH_INNER
+    from python_app.vision import OBJECT_GROUPS
+
+    assert OBJECT_GROUPS["wine glass"] == "cup"
+    assert OBJECT_GROUPS["bowl"] == "food"
+    assert OBJECT_GROUPS["fork"] == "food"
+    assert OBJECT_GROUPS["spoon"] == "food"
+
+    pts = blank_face()
+    pts[EYE_OUTER[0]], pts[EYE_OUTER[1]] = (100, 100), (200, 100)  # eye_dist = 100
+    pts[MOUTH_INNER[0]], pts[MOUTH_INNER[1]] = (150, 175), (150, 185)  # mouth = (150, 180)
+    pts[EAR_SIDES[0]], pts[EAR_SIDES[1]] = (80, 100), (220, 100)
+
+    yolo = FakeYoloWithBoxes(
+        classes=[39, 67, 45],
+        scores=[0.92, 0.45, 0.60],
+        xyxy=[
+            [500, 350, 560, 460],  # far desk bottle
+            [215, 80, 260, 140],  # phone touching right ear (d = 0)
+            [140, 190, 160, 210],  # bowl 10 px below mouth (d = 0.1)
+        ],
+    )
+    detector = ObjectDetector(yolo, every_n=1, conf=0.15)
+    f = Vision(FakeLandmarker(face_result(pts)), objects=detector).process(Frame(IMAGE, t_ms=100))
+    assert yolo.last_conf == approx(0.15)
+    assert f.phone_score == approx(0.45)
+    assert f.phone_face_d == approx(0.0)
+    assert f.cup_score == approx(0.92)
+    assert f.cup_mouth_d is not None and f.cup_mouth_d > 3.0
+    assert f.food_score == approx(0.60)
+    assert f.food_mouth_d == approx(0.1)
+
+
+def test_monitoring_vision_extracts_blendshapes_and_object_distances():
+    res = face_result(blank_face())
+    res.face_blendshapes = [
+        [
+            SimpleNamespace(category_name="eyeLookDownLeft", score=0.4),
+            SimpleNamespace(category_name="eyeLookDownRight", score=0.6),
+            SimpleNamespace(category_name="eyeLookOutLeft", score=0.2),
+            SimpleNamespace(category_name="eyeLookInRight", score=0.4),
+            SimpleNamespace(category_name="eyeLookInLeft", score=0.05),
+            SimpleNamespace(category_name="eyeLookOutRight", score=0.15),
+            SimpleNamespace(category_name="jawOpen", score=0.72),
+            SimpleNamespace(category_name="mouthPucker", score=0.61),
+            SimpleNamespace(category_name="mouthFunnel", score=0.20),
+        ]
+    ]
+    f = Vision(FakeLandmarker(res)).process(Frame(IMAGE, t_ms=200))
+    assert f.gaze_down == approx(0.5)
+    assert f.gaze_side == approx(0.3)
+    assert f.jaw_open == approx(0.72)
+    assert f.mouth_pucker == approx(0.61)

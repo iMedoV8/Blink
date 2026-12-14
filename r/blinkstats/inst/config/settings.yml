@@ -2,16 +2,24 @@
 alerts:
   warning_after_ms: 1500
   critical_after_ms: 4000
+  sleeping_after_ms: 3000   # eyes closed this long = Sleeping (Euro NCAP SD 202: sleep = 3 s)
   critical_states: [Drowsy, Distracted]
   cooldown_ms: 10000
 timing:
   window_ms: 1000
+  memory_ms: 3000           # chewing, and the hand or object that was at the mouth a moment ago
   step_ms: 500
   observation_hz: 10
-  yolo_every_n_frames: 6
+  yolo_every_n_frames: 3
+  yolo_conf: 0.15           # keep weak boxes too: the score itself is a feature of the model
+  hand_conf: 0.35
   visibility_floor: 0.5
   setup_ms: {forward: 10000, blink: 10000, closed: 3000}
   kss_every_ms: 300000
+setup:
+  # a driver who sits very still in the set-up must not make every small movement look extreme
+  # (the eye value is the typical spread inside one clip of the training data)
+  min_sd: {ear_open_sd: 0.05, yaw_sd: 4.0, pitch_sd: 4.0}
 head_pose_z: 2.58
 trials:
   reps: 2

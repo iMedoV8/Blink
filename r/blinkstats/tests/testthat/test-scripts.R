@@ -83,7 +83,7 @@ test_that("STAT-MODELS, CALIBRATION, ACCURACY and CONFIDENCE: both study scripts
   expect_false(params$calibrated)
   expect_identical(params$params_version, "v1-simulated")
   expect_identical(params$states, BLINK_STATES)
-  expect_identical(dim(params$model$coefficients), c(6L, 11L))
+  expect_identical(dim(params$model$coefficients), c(6L, 13L)) # 6 states, 13 features (D-031)
   expect_true(all(c("enter_prob", "exit_prob", "min_event_ms") %in% names(params$events)))
   for (version in c("personal", "population")) {
     folds <- readRDS(file.path(out_dir, sprintf("lopo_%s.rds", version)))

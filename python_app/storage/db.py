@@ -24,6 +24,19 @@ EVENT_FIELDS = {
     "sound_played",
     "incomplete",
 }
+OBSERVATION_MIGRATION_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("gaze_down", "REAL"),
+    ("gaze_side", "REAL"),
+    ("jaw_open", "REAL"),
+    ("mouth_pucker", "REAL"),
+    ("phone_score", "REAL"),
+    ("phone_face_d", "REAL"),
+    ("phone_hand_d", "REAL"),
+    ("cup_score", "REAL"),
+    ("cup_mouth_d", "REAL"),
+    ("food_score", "REAL"),
+    ("food_mouth_d", "REAL"),
+)
 
 
 def utc_now() -> str:
@@ -38,9 +51,19 @@ def connect(path: Path = DEFAULT_DB) -> sqlite3.Connection:
     return conn
 
 
+def _migrate_observations(conn: sqlite3.Connection) -> None:
+    """Add nullable columns introduced in D-031 to pre-existing local databases."""
+    existing = {row[1] for row in conn.execute("PRAGMA table_info(observations)")}
+    for name, col_type in OBSERVATION_MIGRATION_COLUMNS:
+        if name not in existing:
+            conn.execute(f"ALTER TABLE observations ADD COLUMN {name} {col_type}")
+
+
 def init_db(path: Path = DEFAULT_DB) -> Path:
     with connect(path) as conn:
         conn.executescript(SCHEMA.read_text())
+        _migrate_observations(conn)
+        conn.commit()
     return path
 
 

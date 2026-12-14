@@ -94,3 +94,31 @@ def test_sound_alert_unmuting_an_existing_critical_event_does_not_play_it():
     assert critical.alert_level == "CRITICAL" and not critical.play_sound
     pipeline.sound_on = True
     assert not pipeline.step(frame(4500, ear=0.1)).play_sound
+
+
+def test_calibration_hud_bounds_come_from_params_and_flip_to_personal():
+    pipeline = make_pipeline()
+    bounds = pipeline.hud_bounds()
+    assert bounds["source"] == "population"
+    assert bounds["ear_threshold"] == PARAMS["population"]["ear_threshold"]
+    assert bounds["head_pose_z"] == PARAMS["head_pose_z"]
+
+    # Feed a completed open -> closed -> open blink inside the 3 s memory
+    ears = [0.30, 0.30, 0.10, 0.10, 0.30, 0.30]
+    for i, ear in enumerate(ears):
+        res = pipeline.step(frame(i * 100, ear=ear))
+    assert res.hud_bounds == bounds
+    assert res.blink_rate == pytest.approx(20.0)
+
+    personal = {
+        **PARAMS["population"],
+        "ear_threshold": 0.145,
+        "yaw_mu": 2.5,
+        "yaw_sd": 4.0,
+    }
+    pipeline.window.me = personal
+    updated = pipeline.step(frame(600, ear=0.30))
+    assert updated.hud_bounds["source"] == "personal"
+    assert updated.hud_bounds["ear_threshold"] == pytest.approx(0.145)
+    assert updated.hud_bounds["yaw_mu"] == pytest.approx(2.5)
+    assert updated.hud_bounds["head_pose_z"] == PARAMS["head_pose_z"]

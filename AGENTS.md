@@ -18,17 +18,17 @@ The rules that gate every change are in [RULES.md](RULES.md).
 
 | Part | Choice | Decision |
 |---|---|---|
-| Live app | Python 3.11; OpenCV (`opencv-contrib-python`), MediaPipe, Ultralytics YOLO11n, PySide6 (one window, one worker thread) | D-001, D-012 |
+| Live app | Python 3.11; OpenCV (`opencv-contrib-python`), MediaPipe, Ultralytics YOLO26n (`python_app/models/yolo26n.pt`), PySide6 (one window, one worker thread) | D-001, D-012, D-031 |
 | Statistics | R 4.4+, the package `r/blinkstats` (mclust, nnet, rmcorr, ggplot2) | D-001, D-002 |
 | Python–R handoff | `models/params_vN.json` (R writes, Python reads); SQLite for logs | D-002, D-005 |
 | Storage | SQLite, `python_app/storage/schema.sql`, WAL mode | D-005 |
-| Detection | Personal set-up (Gaussian mixture) + one multinomial logistic model + events with two cut-offs | D-011 |
+| Detection | Personal set-up (Gaussian mixture) + one multinomial logistic model with 13 features (`models/params_v0_2.json` before the study) + events with two cut-offs | D-011, D-031 |
 | Dashboard and reports | R Shiny (3 tabs); Quarto (paper, session report) | D-009 |
 | Tests and pipeline | ruff, pytest, testthat; GitHub Actions `checks.yml` | D-006 |
 
 ## Build order
 
-The phases and the week-by-week plan are in `docs/PROJECT_PLAN.md` §11 and `docs/team-plan.md` §2; each person's steps are in `docs/guide/`. Phase 0 is partly done: the schema, the `brief_export` view and the R simulator exist. Python work and R work run in parallel, because the simulator gives R realistic data before real sessions exist. Do not start a step whose dependencies are not done.
+The phases and the week-by-week plan are in `docs/PROJECT_PLAN.md` §11 and `docs/team-plan.md` §2; each person's steps are in `docs/guide/`. Phase 0 is partly done: the schema, the `brief_export` view and the R simulator exist. Python work and R work run in parallel, because the simulator gives R test data before real sessions exist. Do not start a step whose dependencies are not done.
 
 ## How a task is built
 

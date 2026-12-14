@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtMultimedia import QSoundEffect
 from PySide6.QtWidgets import QMainWindow, QPushButton, QStackedLayout, QVBoxLayout, QWidget
@@ -179,6 +179,7 @@ class BlinkWindow(QMainWindow):
         extra = (
             ("S", self._start_stop),
             ("Space", lambda: self._key_action("acknowledge")),
+            ("H", self.toggle_hud),
             ("V", lambda: self._key_action("switch_camera")),
             ("?", self.help.toggle),
             ("Shift+/", self.help.toggle),
@@ -212,6 +213,12 @@ class BlinkWindow(QMainWindow):
         self._sound_locked_by_operator = True
         self.banner.set_sound(self.sound_on)
         self.action.emit("mute")
+
+    def toggle_hud(self) -> None:
+        """Show or hide the live Instrument HUD on the camera canvas (H key)."""
+        enabled = not self.video.hud_enabled
+        self.video.set_hud_enabled(enabled)
+        self.toast.show_text("HUD on" if enabled else "HUD off")
 
     # ---- sizing -----------------------------------------------------------------------------
     def showEvent(self, event) -> None:
@@ -310,6 +317,21 @@ class BlinkWindow(QMainWindow):
                 self.evidence.show_events(False)
                 need = self._height_for(self.evidence, right_w)
             self.evidence.setGeometry(W - m - right_w, m, right_w, min(need, room))
+
+        # Top center corridor: live Instrument HUD, guaranteed clear of every panel.
+        hud_rect = None
+        if self.mode != "no_params":
+            left_actual_w = max(left_w, left_panel.geometry().width())
+            left_edge = m + left_actual_w + m
+            right_edge = (W - m - right_w - m) if show_evidence else (W - m)
+            avail_w = right_edge - left_edge
+            hud_h = max(58, round(78 * s))
+            max_bottom = (bottom - strip_h - m) if show_strip else bottom
+            if avail_w >= round(220 * s) and m + hud_h <= max_bottom:
+                hud_w = min(avail_w, round(380 * s))
+                hud_x = left_edge + (avail_w - hud_w) / 2
+                hud_rect = QRectF(hud_x, m, hud_w, hud_h)
+        self.video.set_hud_rect(hud_rect)
 
         self.overlay.toast_bottom = (bottom - strip_h - m // 2) if show_strip else bottom
         self.toast.place()
@@ -495,11 +517,23 @@ class BlinkWindow(QMainWindow):
             self.frame_consumed.emit()
             return
         if self.mode == "ready":
+            self.video.set_hud_data(
+                getattr(r, "measurements", None),
+                getattr(r, "blink_rate", None),
+                getattr(r, "hud_bounds", None),
+                r.state,
+            )
             if r.image is not None:
                 self.video.set_frame(r.image, getattr(r, "face_points", None))
             self.status_strip.set_field("Camera", f"{r.fps:.0f} fps")
             self.frame_consumed.emit()
             return
+        self.video.set_hud_data(
+            getattr(r, "measurements", None),
+            getattr(r, "blink_rate", None),
+            getattr(r, "hud_bounds", None),
+            r.state,
+        )
         self.recording.append(r)
         self._show_state(r)
         for s, bar in self.bars.items():
@@ -527,7 +561,8 @@ class BlinkWindow(QMainWindow):
     def _show_state(self, r) -> None:
         if self._state_since is None or self._state_since[0] != r.state:
             self._state_since = (r.state, r.t_ms)
-        self.state_block.set_state(r.state)
+        detail = getattr(r, "detail", None)  # Sleeping or Yawning: a kind of Drowsy
+        self.state_block.set_state(r.state, detail)
         probability = r.probs.get(r.state) if r.probs else None
         ear = (getattr(r, "measurements", None) or (None,))[0]
         self.state_block.probability.set(t.fmt(probability))
@@ -540,9 +575,12 @@ class BlinkWindow(QMainWindow):
             else f"{so_far:.1f} s"
         )
         self.state_block.ear.set(t.fmt(ear))
+        if self.state_block.minimumSizeHint().width() > self.state_block.width():
+            self.place_panels()
 
     def _show_lost(self, message: str) -> None:
         self.state_block.set_state("Unknown", "Camera lost")
+        self.video.clear_hud_live()
         for m in (self.state_block.probability, self.state_block.so_far, self.state_block.ear):
             m.set("—")
         for bar in self.bars.values():
@@ -556,19 +594,21 @@ class BlinkWindow(QMainWindow):
         state = getattr(r, "alert_state", None) or r.state
         alert_ms = getattr(r, "alert_ms", None)
         took = f" for {alert_ms / 1000:.1f} s" if alert_ms is not None else ""
+        kind = getattr(r, "detail", None) if state == "Drowsy" else None
+        name = kind or state
         if level == "INFO":
             detail = "Info"
             if self.warning_after_ms is not None:
                 detail += f" · becomes a warning after {self.warning_after_ms / 1000:g} s"
-            self.banner.set_alert("INFO", f"{state}{took}", detail, state)
+            self.banner.set_alert("INFO", f"{name}{took}", detail, state)
         elif level == "WARNING":
             detail = "Warning"
-            if self.critical_after_ms is not None:
+            if self.critical_after_ms is not None and kind != "Yawning":
                 detail += f" · critical after {self.critical_after_ms / 1000:g} s"
-            self.banner.set_alert("WARNING", f"{state}{took}", detail, state)
+            self.banner.set_alert("WARNING", f"{name}{took}", detail, state)
         elif level == "CRITICAL":
             detail = "Critical · " + ("sound on" if self.sound_on else "muted")
-            self.banner.set_alert("CRITICAL", f"{state}{took}", detail, state)
+            self.banner.set_alert("CRITICAL", f"{name}{took}", detail, state)
         else:
             self.banner.set_alert("OFF", "", "", r.state)
             self._quiet_line()

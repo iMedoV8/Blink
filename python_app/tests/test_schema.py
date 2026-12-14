@@ -131,3 +131,71 @@ def test_init_db_is_idempotent(tmp_path):
     db.init_db(path)
     db.init_db(path)
     assert db.connect(path).execute("SELECT count(*) FROM sessions").fetchone() == (0,)
+
+
+NEW_OBS_COLUMNS = (
+    "gaze_down",
+    "gaze_side",
+    "jaw_open",
+    "mouth_pucker",
+    "phone_score",
+    "phone_face_d",
+    "cup_score",
+    "cup_mouth_d",
+    "food_score",
+    "food_mouth_d",
+)
+
+
+def test_monitoring_init_db_migrates_legacy_observations_table_without_data_loss(tmp_path):
+    path = tmp_path / "legacy.sqlite"
+    with sqlite3.connect(path) as conn:
+        conn.executescript(
+            """
+            CREATE TABLE sessions (
+              session_id TEXT PRIMARY KEY,
+              participant_code TEXT,
+              session_type TEXT NOT NULL,
+              lighting TEXT,
+              camera_angle TEXT,
+              started_utc TEXT NOT NULL,
+              ended_utc TEXT,
+              valid_seconds REAL,
+              params_version TEXT,
+              app_version TEXT
+            );
+            CREATE TABLE observations (
+              observation_id INTEGER PRIMARY KEY AUTOINCREMENT,
+              session_id TEXT NOT NULL REFERENCES sessions(session_id),
+              t_ms INTEGER NOT NULL,
+              setup_step TEXT,
+              ear_l REAL, ear_r REAL, ear_avg REAL,
+              mar REAL,
+              yaw_deg REAL, pitch_deg REAL, roll_deg REAL,
+              hand_mouth_d REAL, hand_ear_d REAL,
+              obj_class TEXT, obj_score REAL,
+              p_normal REAL, p_drowsy REAL, p_distracted REAL,
+              p_phone REAL, p_eating REAL, p_drinking REAL,
+              primary_state TEXT,
+              visibility REAL,
+              alert_level TEXT
+            );
+            INSERT INTO sessions (session_id, session_type, started_utc)
+            VALUES ('S01', 'demo', '2026-11-23T08:15:00Z');
+            INSERT INTO observations (session_id, t_ms, ear_avg, obj_class, visibility)
+            VALUES ('S01', 100, 0.29, 'bottle', 1.0);
+            """
+        )
+
+    db.init_db(path)
+    db.init_db(path)
+
+    with db.connect(path) as conn:
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(observations)")}
+        for name in NEW_OBS_COLUMNS:
+            assert name in cols
+        row = conn.execute(
+            "SELECT ear_avg, obj_class, gaze_down, phone_face_d, cup_mouth_d"
+            " FROM observations WHERE session_id = 'S01'"
+        ).fetchone()
+        assert row == (0.29, "bottle", None, None, None)

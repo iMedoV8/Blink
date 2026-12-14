@@ -52,7 +52,7 @@ write_sim_replay <- function(con, obs, started, model, me = model$population,
   active <- if (is.null(obs$setup_step)) rep(TRUE, nrow(obs)) else is.na(obs$setup_step)
   timing <- model$timing
   times <- seq(0, max(obs$t_ms), by = timing$step_ms)
-  features <- window_features(obs[active, , drop = FALSE], me, model$features$fill, timing)
+  features <- window_features(obs[active, , drop = FALSE], me, NO_HAND, timing)
   prob <- matrix(NA_real_, length(times), length(model$states),
                  dimnames = list(NULL, model$states))
   if (!is.null(features)) {
@@ -60,9 +60,7 @@ write_sim_replay <- function(con, obs, started, model, me = model$population,
     sampled <- obs$visibility[findInterval(features$t_end_ms, obs$t_ms)]
     good <- which(!is.na(sampled) & sampled > 0)
     if (length(good)) {
-      prob[idx[good], ] <- t(apply(as.matrix(features[good, model$features$names]), 1, function(x)
-        softmax_probs(x, model$features$center, model$features$scale,
-                      model$model$intercept, model$model$coefficients)))
+      prob[idx[good], ] <- predict_probs_from_params(features[good, , drop = FALSE], model)
     }
   }
 

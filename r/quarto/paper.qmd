@@ -1,196 +1,781 @@
 ---
-title: "Blink"
-subtitle: "A statistical evaluation of a webcam-based driver monitoring prototype"
+title: "A webcam driver monitor where every decision is a statistical decision"
+subtitle: "Detecting drowsiness, distraction, phone use, eating and drinking"
+course: "Advanced Statistics"
+report-date: "December 2026"
+cover-note: "Student prototype, not a safety device. Never use it while driving."
+team:
+  - {name: "Ahmed Mohamed Hasan", role: "Team lead and Model lead"}
+  - {name: "Ammar Yasser", role: "Vision lead"}
+  - {name: "Yasmine Osama", role: "App lead"}
+  - {name: "Omar Amr", role: "Analysis lead"}
+bibliography: paper/references.bib
+bibliographystyle: apa
 format:
   typst:
-    toc: true
+    toc: false
     number-sections: true
+    section-numbering: "1.1"
+    fig-format: svg
+    fig-align: left
+    tbl-cap-location: top
+    template-partials:
+      - paper/typst-template.typ
+      - paper/typst-show.typ
+      - paper/page.typ
 params:
   db: "../../data/blink.sqlite"
   outside_train: "~/blink-outside/dmd_rows.csv"
   outside_test: "~/blink-outside/uta_rows.csv"
   outside_source: "DMD"
+  clips: "../../data/clips_results.rds"
+  demo_db: "../../data/blink.sqlite"
   root: "../.."
+  results_dir: ""        # a folder where make_params_v1.R and make_results.R already ran on `db`
 execute:
   echo: false
   warning: false
+  message: false
 ---
 
 ```{r}
+#| label: setup
+#| include: false
 root <- normalizePath(params$root, mustWork = TRUE)
 db <- normalizePath(path.expand(params$db), mustWork = TRUE)
-outside_train <- normalizePath(path.expand(params$outside_train), mustWork = TRUE)
-outside_test <- normalizePath(path.expand(params$outside_test), mustWork = FALSE)
-output <- tempfile("blink-paper-")
-dir.create(output)
-model <- file.path(output, "params.json")
-
-# Refit from the database at render time, using the same scripts as Blink Lab.
-run <- function(script, args) {
-  withr::with_dir(root, {
-    command <- c(file.path("r/blinkstats/inst/scripts", script),
-                 paste0("--db=", db), paste0("--out-dir=", output), args)
-    log <- system2(file.path(R.home("bin"), "Rscript"), shQuote(command), stdout = TRUE, stderr = TRUE)
-    if (!is.null(attr(log, "status"))) stop(paste(log, collapse = "\n"))
-  })
-}
-run("make_params_v1.R", c(paste0("--outside=", outside_train),
-                         paste0("--outside-source=", params$outside_source),
-                         paste0("--params-out=", model)))
-run("make_results.R", c(paste0("--params=", model), paste0("--uta=", outside_test)))
-res <- readRDS(file.path(output, "results.rds"))
-unlink(output, recursive = TRUE)
 pkgload::load_all(file.path(root, "r/blinkstats"), quiet = TRUE)
+library(ggplot2)
+
+if (nzchar(params$results_dir)) {
+  output <- normalizePath(path.expand(params$results_dir), mustWork = TRUE)
+} else {
+  # Refit from the database at render time, using the same scripts as Blink Lab.
+  outside_train <- normalizePath(path.expand(params$outside_train), mustWork = TRUE)
+  outside_test <- normalizePath(path.expand(params$outside_test), mustWork = FALSE)
+  output <- tempfile("blink-paper-")
+  dir.create(output)
+  model <- file.path(output, "params.json")
+  run <- function(script, args) {
+    withr::with_dir(root, {
+      command <- c(file.path("r/blinkstats/inst/scripts", script),
+                   paste0("--db=", db), paste0("--out-dir=", output), args)
+      log <- system2(file.path(R.home("bin"), "Rscript"), shQuote(command), stdout = TRUE, stderr = TRUE)
+      if (!is.null(attr(log, "status"))) stop(paste(log, collapse = "\n"))
+    })
+  }
+  run("make_params_v1.R", c(paste0("--outside=", outside_train),
+                           paste0("--outside-source=", params$outside_source),
+                           paste0("--params-out=", model)))
+  run("make_results.R", c(paste0("--params=", model), paste0("--uta=", outside_test)))
+}
+# Typst only reads files below this folder, so the screenshots are copied here first (git-ignored).
+dir.create("paper/screens", showWarnings = FALSE)
+file.copy(file.path(root, "docs/screens", c("live/live-sleeping-1920x1080.png", "blink-lab-calibration.png")),
+          "paper/screens", overwrite = TRUE)
+invisible(NULL)
+res <- readRDS(file.path(output, "results.rds"))
+clips <- readRDS(normalizePath(path.expand(params$clips), mustWork = TRUE))
+live <- jsonlite::fromJSON(file.path(root, "models/params_v0_2.json"))       # the model in the app
 d <- load_blink(db)
-pct <- function(x) sprintf("%.1f%%", 100 * x)
-ci <- function(x, fmt = pct) paste(fmt(x), collapse = " to ")
-num <- function(x) format(round(x, 3), trim = TRUE)
-study <- d$sessions[d$sessions$session_type == "study", , drop = FALSE]
-ids <- study$session_id
-obs <- d$observations[d$observations$session_id %in% ids, , drop = FALSE]
-ev <- d$events[d$events$session_id %in% ids & !is.na(d$events$end_t_ms), , drop = FALSE]
-brief <- brief_time_summary(obs, ev, study)
+demo <- load_blink(normalizePath(path.expand(params$demo_db), mustWork = TRUE))
+
+# The app's model and the demo sessions scored with it
+demo$sessions <- demo$sessions[demo$sessions$params_version %in% live$params_version &
+                                 demo$sessions$session_type == "demo", ]
+ids <- demo$sessions$session_id
+demo$observations <- demo$observations[demo$observations$session_id %in% ids, ]
+demo$events <- demo$events[demo$events$session_id %in% ids & !is.na(demo$events$end_t_ms), ]
+demo_name <- setNames(paste0("Demo\u00a0", seq_along(ids)), ids)
+# Time and events after the personal set-up: one definition for the summary and the chapter.
+spans <- observation_spans(demo$observations)
+seen <- spans[!spans$is_setup & !is.na(spans$visibility) & spans$visibility > 0, ]
+seen_min <- sum(seen$span_ms) / 60000
+ev <- analysis_events(demo$events, demo$sessions, spans)
+
+pct <- function(x, k = 1) sprintf(paste0("%.", k, "f%%"), 100 * x)
+num <- function(x, k = 2) formatC(x, k, format = "f")
+ci <- function(x, fmt = pct) paste(fmt(x[[1]]), "to", fmt(x[[2]]))
+pval <- function(p) if (p < 0.001) "p < 0.001" else paste("p =", num(p, 3))
+bracket <- function(e, lo, hi, fmt = num) ifelse(is.na(e), "–", sprintf("%s [%s, %s]", fmt(e), fmt(lo), fmt(hi)))
+tab <- function(x, ...) knitr::kable(x, row.names = FALSE, ...)
+fig_theme <- theme_blink(10)
+acc <- res$accuracy
+clip_table <- clip_action_table(clips$events)
+clip_false <- clip_false_rate(clips$events)
+caught <- function(s) with(clip_table[clip_table$behaviour == s, ], sprintf("%d of %d", caught, actions))
+secs <- function(ms) num(ms / 1000, if (ms %% 1000 == 0) 0 else 1)
+status <- study_status_note(res$simulated, res$n_people, res$n_trials)
+count_tests <- function(dir, pattern, files) sum(vapply(
+  list.files(file.path(root, dir), files, full.names = TRUE, recursive = TRUE),
+  function(f) sum(grepl(pattern, readLines(f, warn = FALSE))), 0))
+py_tests <- count_tests("python_app/tests", "^ *def test_", "^test_.*\\.py$")
+r_tests <- count_tests("r", "^ *test_that\\(", "^test-.*\\.R$")
 ```
 
-`r if (isTRUE(res$simulated)) "**Simulated data.** This report illustrates the analysis before participant data are available." else ""`
+# Summary {.unnumbered}
+
+Blink watches a seated person through an ordinary laptop webcam and decides, twice a second, which of six states they are in: **Normal, Drowsy, Distracted, Using Phone, Eating** or **Drinking**. When a risky state lasts long enough it warns on the screen, and with a sound if the state is serious. It saves every event in a database, and that database is analysed in R.
+
+Most webcam monitors use cut-offs that somebody typed into the code. In Blink, **the app measures and R decides**: the eye-openness cut-off, the weights of the detection model and the probability at which a warning opens are all estimated from data in R and handed to the app in one file. Each person gets their own cut-off from a 23-second set-up, and the system is tested only on people, or videos, that the model has not seen.
+
+`r status`
+
+| Evidence | Main result | What it supports |
+|:------------|:----------------------|:-----------------|
+| Study method, `r res$n_people` people, `r res$n_trials` trials, each person tested by a model fitted without them | Accuracy `r pct(acc$accuracy)` (95% interval `r ci(res$accuracy_ci)`); Brier score `r num(res$brier)` against `r num(res$brier_no_skill)` for guessing | The analysis works and finds what was put in |
+| Real people in public web videos set aside from training | Caught: phone `r caught("Using Phone")`, distracted `r caught("Distracted")`, eating `r caught("Eating")`, drowsy `r caught("Drowsy")`; `r num(clip_false$per_5_min, 1)` false events per 5 minutes | The model recognises real actions, but raises too many false alarms |
+| `r length(ids)` real webcam sessions of our own (`r num(seen_min, 1)` minutes after set-up) | `r nrow(ev)` logged events in the brief's seven-column format | The full chain runs live, from camera to statistics |
+
+: The evidence in this report, at a glance. {#tbl-glance tbl-colwidths="[30,42,28]"}
+
+**What we conclude.** The software meets the brief's functional objectives, and its statistical method is complete and tested. How accurate Blink is on real drivers is *not known yet*. The false-alarm rate on real video is above our own target and is the first thing to improve.
+
+```{=typst}
+#pagebreak()
+#contents()
+```
+
+# Introduction
+
+## The problem
+
+A driver who is sleepy, looking away, or busy with a phone, food or a drink reacts late or not at all. All of these leave visible signs: eyes that stay closed, a head turned from the road, a hand at the ear or the mouth. The university brief asks for a system that reads those signs from a camera connected to a normal computer, warns the driver, and stores what it saw so that it can be analysed statistically.
+
+Seeing the signs is the easier half. The harder half is deciding. How closed is "closed" for this particular person? How long must a head turn last before it counts? If the system says 0.8, is it right eight times out of ten? These are statistical questions, and they are the subject of this project.
+
+## Objectives
+
+The brief sets nine objectives: a real-time application on a desktop or laptop; detection of drowsiness, distraction, phone use, and eating and drinking; a classification into suitable states; warnings on screen with optional sound; a record of every event; and a statistical analysis of the collected data. @sec-requirements lists each one with its status.
+
+## What is different about Blink
+
+- **No decision number is typed into the app.** R estimates the cut-offs and weights and writes them to a *params file*. If the file is missing or broken, the app refuses to guess and shows `UNCALIBRATED`.
+- **Each person gets their own cut-off,** because eyes differ in shape. A 23-second set-up is enough to fit it.
+- **The test is fair.** A person is never tested by a model that learned from them, and intervals treat the *person*, not the video frame, as the unit.
+- **The confidence is checked.** We compare the probability the system states with how often it is right.
+- **Every warning can be explained.** The dashboard shows the measurements around any event.
+
+## The team
+
+| Name | Role | Responsible for |
+|:-----|:-----|:----------------|
+| Ahmed Mohamed Hasan | Team lead and Model lead | Personal set-up, detection model, params file, simulator, fair testing, outside data |
+| Ammar Yasser | Vision lead | Camera, face and hand points, objects, measurements, study screens |
+| Yasmine Osama | App lead | Live window, event rules, warnings, sound, database, replay |
+| Omar Amr | Analysis lead | The brief's analyses, sleepiness analysis, dashboard, reports |
+
+: Roles in the team. {#tbl-team tbl-colwidths="[25,26,49]"}
+
+```{=typst}
+#pagebreak(weak: true)
+```
+
+# Background
+
+## Measuring eyes, head and hands
+
+**Eye aspect ratio (EAR).** @soukupova2016 place six points around each eye and divide the eye's height by its width:
+
+$$
+\mathrm{EAR} = \frac{\lVert p_2 - p_6\rVert + \lVert p_3 - p_5\rVert}{2\,\lVert p_1 - p_4\rVert}
+$$ {#eq-ear}
+
+The ratio does not depend on how far away the person sits. It is about 0.3 for an open eye and falls towards 0 when the eye closes.
+
+**PERCLOS** is the share of time the eyes are mostly closed. It is an established measure of alertness [@dinges1998], and it is the idea behind our measure of eye closure over a window.
+
+**The Karolinska Sleepiness Scale (KSS)** is a self-rating from 1 (extremely alert) to 9 (fighting sleep) [@akerstedt1990]. Our study uses it as the reference for real tiredness.
+
+## Ready-made vision models
+
+We trained no vision model. MediaPipe finds 478 points on the face [@kartynnik2019] and 21 on each hand. YOLO finds objects: the version we use, YOLO26n, was trained by its authors [@ultralytics] on the COCO image collection [@lin2014], which includes mobile phones, cups, bottles and several foods. The only model Blink trains is a statistical one, in R.
+
+## Data from other sources
+
+| Source | Content | Use in Blink |
+|:-------|:--------|:-------------|
+| Kinetics-600 [@carreira2018] | Short web videos of people doing named actions | Trains the model used in the app today, and tests it on videos set aside |
+| DMD [@ortega2020] | Drivers filmed in a car, with labelled distraction and drowsiness | Planned extra training data for the study model; access not confirmed yet |
+| UTA-RLDD [@ghoddoosian2019] | People who filmed themselves alert and drowsy | Planned outside test of Drowsy |
+
+: Outside data. Videos, and the rows measured from them, stay outside our repository. {#tbl-data tbl-colwidths="[25,37,38]"}
+
+# Requirements {#sec-requirements}
+
+Each line of the brief has a short name in our documents, which our specifications and automatic tests cite. @tbl-req gives the status of each. "Built" means that it works and has tests. It does not mean that its accuracy on real drivers is known.
+
+```{=typst}
+#[
+#show figure: set block(breakable: true)
+```
+
+| What the brief asks | Where in Blink | Status |
+|:-------------|:-------------------------|:-------------|
+| Real-time monitoring with a webcam | Blink Live (@sec-live) | Built; speed not measured |
+| Drowsiness from eye closure and blinking | EAR, closed-eye share, blink rate, Sleeping and Yawning | Built |
+| Distraction from head orientation | Yaw and pitch against the person's own forward position | Built |
+| Phone use | Phone near the face or hand; hand at the ear | Built |
+| Eating and drinking | Food or cup near the mouth; chewing; hand at the mouth | Built; drinking is the weakest state |
+| Classification into states | One model with six probabilities, plus `Unknown` | Built |
+| On-screen warning, optional sound | Three levels, sound on the highest, mute key | Built |
+| Event record with time, behaviour, confidence, session | SQLite database and CSV export in the brief's format | Built |
+| Frequency, duration, time pattern, confidence, comparison of sessions | R package and dashboard (@sec-demo) | Done on our own sessions |
+| Accuracy, precision, recall, confusion matrix | R package (@sec-study) | Method done; real study not run |
+| Optional live dashboard | Blink Lab, "Live" page | Built |
+| Different light, camera positions, movement | Study design compares dim and bright light | Method done; camera position and movement not tested |
+| Educational prototype, not a safety system | Disclaimer at start-up; seated use only | Done |
+
+: The brief's requirements and their status. {#tbl-req tbl-colwidths="[36,39,25]"}
+
+```{=typst}
+]
+```
+
+# Design {#sec-design}
+
+## Two programs and two files
+
+```{r}
+#| label: fig-architecture
+#| fig-cap: "How Blink is built. Python and R never call each other while the camera runs: they meet in two files."
+#| fig-width: 6.3
+#| fig-height: 2.75
+box <- function(x, y, w, h, title, text, fill = "#FFFFFF", ink = "#111927") list(
+  annotate("rect", xmin = x, xmax = x + w, ymin = y, ymax = y + h, fill = fill, colour = "#111927", linewidth = .45),
+  annotate("text", x = x + w / 2, y = y + h - .30, label = title, fontface = "bold", size = 3.05, colour = ink),
+  annotate("text", x = x + w / 2, y = y + (h - .42) / 2, label = text, size = 2.6, colour = ink, lineheight = .98))
+link <- function(x, y, xend, yend) annotate("segment", x = x, y = y, xend = xend, yend = yend,
+  colour = "#111927", linewidth = .5, arrow = arrow(length = unit(5, "pt"), type = "closed"))
+ggplot() +
+  annotate("text", x = 0, y = 4.62, label = "Python: measures, applies the rules, warns", hjust = 0, size = 3, colour = "#4A5869") +
+  annotate("text", x = 0, y = -.22, label = "R: estimates every rule, analyses every result", hjust = 0, size = 3, colour = "#4A5869") +
+  box(0, 3, 1.55, 1.3, "Webcam", "pictures,\nnever saved") +
+  box(2.25, 3, 2.1, 1.3, "Measure", "eyes, mouth, head,\nhands, objects") +
+  box(5.05, 3, 2.1, 1.3, "Decide", "13 features,\n6 probabilities") +
+  box(7.85, 3, 2.15, 1.3, "Warn", "banner, sound,\nevent log") +
+  box(5.05, 1.62, 2.1, .95, "Params file", "cut-offs, weights", "#E9EDF3") +
+  box(7.85, 1.62, 2.15, .95, "Database", "SQLite", "#E9EDF3") +
+  box(2.25, .1, 2.1, 1.1, "Reports", "dashboard, PDF", "#111927", "#FFFFFF") +
+  box(5.05, .1, 4.95, 1.1, "blinkstats (R package)", "personal set-up, detection model, fair testing, analyses", "#111927", "#FFFFFF") +
+  link(1.55, 3.65, 2.22, 3.65) + link(4.35, 3.65, 5.02, 3.65) + link(7.15, 3.65, 7.82, 3.65) +
+  link(8.92, 3, 8.92, 2.6) + link(8.92, 1.62, 8.92, 1.23) + link(6.1, 1.2, 6.1, 1.59) +
+  link(6.1, 2.57, 6.1, 2.97) + link(5.05, .65, 4.38, .65) +
+  coord_cartesian(xlim = c(-.05, 10.05), ylim = c(-.35, 4.75), expand = FALSE) + theme_void()
+```
+
+Blink is split by one rule: **Python measures, R decides how to decide.** Python reads the camera and turns each picture into numbers. R estimates from data how those numbers should be used. @fig-architecture shows the two files in which they meet.
+
+- **The database** (SQLite) carries measurements and events from Python to R.
+- **The params file** carries R's estimates back to Python: the population eye and head values, the centre and scale of each feature, the model weights, and the event cut-offs. A few design choices, such as how long a warning waits before it escalates, are set by the team in one R settings file and travel the same way.
+
+The rule has a practical benefit. A better model is a new params file, not a new program, and every saved session records which version scored it.
+
+## The database
+
+| Table | One row is | Used for |
+|:------|:-----------|:---------|
+| `sessions` | one recording | comparing sessions, valid time |
+| `observations` | one moment, about ten per second | shares of time, set-up, explaining an event |
+| `events` | one episode, from start to end | **every count and duration** |
+| `trials` | one prompted, acted behaviour | accuracy |
+| `kss` | one sleepiness rating | eye closure and sleepiness |
+| `calibrations` | one personal set-up | personal cut-offs |
+| `challenge` | one live test by a visitor | the Challenge score |
+| `participants` | one person, by code only | grouping by person |
+
+: The database tables. {#tbl-db tbl-colwidths="[20,40,40]"}
+
+Two rules protect the statistics. An episode is counted **once**, from the `events` table: a three-second eye closure is one event, although the camera saw dozens of frames. And a missing measurement is stored as *missing*, never as zero, so a hidden face cannot look like closed eyes.
+
+## Privacy and safety
+
+No video is saved, only numbers. Participants have codes (P01, P02, ...), never names. The database stays on the laptop and is never uploaded, and the live app uses no network. Blink shows a disclaimer when it starts, all testing is done seated and stationary, and nothing in the project claims that it makes driving safer.
+
+# Implementation
+
+## From a picture to thirteen features
+
+For every frame Blink computes the EAR of @eq-ear, the same kind of ratio for the mouth, the angles of the head (yaw is left or right, pitch is up or down), the distances from the hands to the mouth and ears, and the objects in view. Distances are divided by the distance between the eyes, so they do not depend on where the person sits.
+
+Twice a second, the last `r secs(live$timing$window_ms)` second of measurements becomes one row of thirteen features (@tbl-features). Cues that take longer to appear, such as chewing, use the last `r secs(live$timing$memory_ms)` seconds.
+
+| Feature | Meaning | Mostly for |
+|:--------|:--------|:-----------|
+| `ear_z` | Eye openness, compared with this person's open eyes | Drowsy |
+| `closed_frac` | Share of frames with the eyes below the personal cut-off | Drowsy |
+| `blink_rate`\* | Complete blinks per minute | Drowsy |
+| `yaw_z`, `pitch_z` | Head turn and head tilt, compared with this person's forward position | Distracted |
+| `gaze_down` | How much the eyes look down | Using Phone |
+| `mouth_open` | Mouth opening | Yawning |
+| `mouth_motion`\* | Change in mouth opening from frame to frame | Eating |
+| `hand_mouth_near`\*, `hand_ear_near` | How near a hand is to the mouth or ear | Eating, Drinking, Phone |
+| `phone_near`\* | Phone score × nearness to the face or hand | Using Phone |
+| `cup_near`\*, `food_near`\* | Cup or food score × nearness to the mouth | Drinking, Eating |
+
+: The thirteen features. Those marked \* use the longer window. {#tbl-features tbl-colwidths="[30,49,21]"}
+
+Weighting an object by its nearness matters. A phone lying on the desk is *seen*, but it is far from the face and the hand, so it adds almost nothing. If fewer than half of the frames show a face, Blink computes no features and the state is `Unknown`, never `Normal`.
+
+![Blink Live during a CRITICAL warning. The camera picture is replaced by a drawn face, and the measurements are scripted to show every part of the window: state and evidence (left), the six probabilities and the last events (right), and the last minute of recording (bottom). The picture was drawn with the earlier version 0 params file.](paper/screens/live-sleeping-1920x1080.png){#fig-live width=100%}
+
+## From probabilities to warnings {#sec-live}
+
+R's model turns the features into six probabilities that add up to one. A risky state opens an **event** when its probability stays above its opening cut-off for `r secs(live$events$min_event_ms)` second, and the event closes when the probability falls below a lower cut-off. The warning then grows calmly:
+
+- **INFO** as soon as the event opens;
+- **WARNING** after `r secs(live$alerts$warning_after_ms)` seconds;
+- **CRITICAL**, with a sound, after `r secs(live$alerts$critical_after_ms)` seconds of Drowsy or Distracted.
+
+There are two special cases inside Drowsy. Eyes closed without a break for `r secs(live$alerts$sleeping_after_ms)` seconds are shown as **Sleeping** and go straight to CRITICAL. A wide open mouth is shown as **Yawning**, which on its own does not go beyond WARNING. Both are stored as Drowsy, so the brief's categories stay intact. @fig-live shows the window during such a warning.
+
+The window runs on one thread and the camera, the models and the database on another, so a slow step never freezes the screen. A session starts and stops with one key. Others run the personal set-up, the study's acted trials and the Challenge mode, in which a visitor acts out behaviours and Blink is scored on the spot.
+
+## Blink Lab, the dashboard
+
+Blink Lab is an R Shiny application on the same database. **Live** follows the running session. **Analysis** shows the brief's analyses, the evidence behind a single event ("Black Box") and the personal set-up. **Results** shows accuracy, confidence and the hypotheses. @fig-lab shows the set-up page. Every chart comes from the same R functions as this report, so the two cannot disagree on method.
+
+![The set-up page of Blink Lab, with an artificial participant. Left: the two curves fitted to eye openness, and the cut-off between them. Right: the normal head position.](paper/screens/blink-lab-calibration.png){#fig-lab width=88%}
+
+# Testing
+
+We wrote the tests before the code, and named each after the requirement it checks. The project has **`r py_tests` automatic tests in Python and `r r_tests` in R**. Both sets run on every change before it can be merged. Four ideas matter most.
+
+1. **Known answers.** A measurement is tested on hand-made points whose result we worked out on paper: an eye with six chosen points must give an EAR of exactly 0.3.
+2. **Known truth.** A statistical function is tested on simulated data in which the right answer was planted.
+3. **The two languages must agree.** Python and R compute the thirteen features separately. A shared test case checks that they match, and that R's exported weights reproduce R's own predictions to nine decimal places.
+4. **Failing safely.** Tests remove, cut short and corrupt the params file, and check that the app shows `UNCALIBRATED` and does not guess.
+
+```{r}
+#| label: coverage
+#| include: false
+coverage <- mean(accuracy_coverage())
+widths <- ci_width_by_n()
+```
+
+We also tested our *intervals*. A 95% interval should contain the truth 95 times in 100, so we simulated many small studies with a known accuracy and counted. With ten people, our interval contained the truth in `r pct(coverage)` of 200 simulated studies. It is therefore slightly too narrow for small studies, and the reader should treat every bootstrap interval in this report as a little optimistic.
+
+**Not tested yet:** the speed targets (at least 15 frames per second, and a warning within one second) have a benchmark program but no recorded measurement. We do not claim them.
+
+# Statistical analysis
+
+## Data and units
+
+Ten thousand frames of one person are not ten thousand independent facts. Our unit is the **trial** for accuracy, the **event** for counts and durations, and the **person** for uncertainty.
+
+The planned study has 10 to 12 volunteers, about 39 minutes each, seated. After the set-up, each person acts 24 short trials in random order: the six behaviours, twice in bright and twice in dim light. Each light also starts with a two-minute "just watch the road" block. Half of the volunteers start in dim light, so that light is not mixed up with practice or tiredness. A calm 15-minute driving video follows, with a sleepiness rating every five minutes.
+
+We chose the number of people by simulating studies of different sizes (@tbl-width). Going from 10 to 14 people narrows the interval very little, so recruiting more would not change our conclusions much.
+
+```{r}
+#| label: tbl-width
+#| tbl-cap: "Expected width of the 95% interval for accuracy, from 200 simulated studies of each size. We assumed a mean accuracy of 0.80 and a standard deviation of 0.08 between people."
+tab(data.frame(People = widths$n_people, Trials = widths$n_people * 24,
+               "Interval width (percentage points)" = num(100 * widths$mean_ci_width, 1), check.names = FALSE),
+    align = "ccc")
+```
 
 ## Methods
 
-Blink monitors six behaviours by applying a multinomial logistic model to webcam measurements. Personal set-up uses a Gaussian mixture for eye openness. R estimates the model and event rules, and the Live app applies them. When a face is missing, Blink records an Unknown state with missing face measurements.
+### The personal cut-off: a Gaussian mixture {#sec-mixture}
 
-Evaluation uses one prediction per acted trial. Every study participant is held out from the fit and from the inner loop that selects event settings. Bootstrap intervals resample people. Events, which may span many observations, are counted once.
+*When do this person's eyes count as closed?* During the set-up the person looks ahead, blinks normally, and closes the eyes for three seconds. Their EAR values then form two heaps, open and closed. We fit a mixture of two normal curves with one shared spread, using the R package `mclust` [@scrucca2016]:
 
-## Recorded behaviour
+$$
+f(x) = \pi\,\mathcal{N}(x \mid \mu_{\text{closed}}, \sigma^2) + (1-\pi)\,\mathcal{N}(x \mid \mu_{\text{open}}, \sigma^2)
+$$ {#eq-mixture}
+
+The personal cut-off is the value $c$ between the two means at which the weighted curves cross. There an eye is equally likely to be open or closed:
+
+$$
+\pi\,\mathcal{N}(c \mid \mu_{\text{closed}}, \sigma^2) = (1-\pi)\,\mathcal{N}(c \mid \mu_{\text{open}}, \sigma^2)
+$$ {#eq-cut}
+
+We first allowed each curve its own spread. In a real set-up the few frames caught while the lids were moving stretched the "closed" curve and pushed the cut-off up to where the eyes were only looking down. The shared spread solved this. The set-up is accepted only if enough closed frames were seen and the two heaps are clearly apart; otherwise the population values are used.
 
 ```{r}
-if (!is.null(brief$shares)) {
-  knitr::kable(transform(brief$shares, share = pct(share), left = pct(left), right = pct(right)),
-               col.names = c("Behaviour", "Share", "95% lower", "95% upper", "Sessions", "People"),
-               caption = "Mean share of visible time per session and percentile cluster-bootstrap interval.")
-}
+#| label: fig-mixture
+#| fig-cap: "A real personal set-up by a team member. The solid line is the personal cut-off, where the two curves cross. The dashed line is the population cut-off."
+#| fig-width: 5.6
+#| fig-height: 2.5
+accepted <- demo$calibrations[demo$calibrations$quality == "accepted" & demo$calibrations$session_id %in% ids, ]
+one <- accepted[nrow(accepted), ]
+cal <- calibration_summary(demo$observations[demo$observations$session_id == one$session_id, ], one, live)
+mix <- fit_ear_mixture(cal$ear_values)            # draw the curves as fitted, before the minimum spread
+cal[c("ear_open_mu", "ear_open_sd", "closed_mu", "closed_sd")] <-
+  mix[c("ear_open_mu", "ear_open_sd", "closed_mu", "closed_sd")]
+plot_calibration_ear(cal) + theme(text = element_text(size = 9))
+```
+
+Real values are not perfectly normal: in @fig-mixture the open-eye heap is narrow with a tail towards lower values. The cut-off still falls in the gap between the heaps, which is what it needs to do. It is `r num(cal$ear_threshold, 3)`, against a population value of `r num(live$population$ear_threshold, 3)`. The head is treated in the same spirit: the mean and standard deviation of yaw and pitch while looking ahead define this person's "forward".
+
+### The detection model: multinomial logistic regression
+
+*Given the thirteen features, how likely is each state?* Each feature $x_j$ is first standardised to $z_j$. For each class $k$ the model adds up the weighted features, and the softmax turns the sums into probabilities:
+
+$$
+P(k \mid z) = \frac{\exp(\beta_{k0} + \sum_{j} \beta_{kj} z_j)}{\sum_{m}\exp(\beta_{m0} + \sum_{j} \beta_{mj} z_j)}
+$$ {#eq-softmax}
+
+Normal is the reference class, with all its weights at zero. We fit the weights in R with `nnet::multinom` [@venables2002] and a ridge penalty that keeps them from growing when features are correlated. We preferred this to a neural network or a random forest because its weights can be read, exported as a small table, and checked by hand (@fig-weights). The app's model also learns Yawning as a seventh class and adds its probability to Drowsy.
+
+```{r}
+#| label: fig-weights
+#| fig-cap: "The weights of the model in the app. Dark blue raises the score of a state relative to Normal, and red lowers it."
+#| fig-width: 6.3
+#| fig-height: 2.75
+w <- live$model$coefficients
+dimnames(w) <- list(live$model$classes, live$features$names)
+long <- subset(as.data.frame(as.table(w)), Var1 != "Normal")
+long$Var1 <- factor(long$Var1, rev(setdiff(live$model$classes, "Normal")))
+ggplot(long, aes(Var2, Var1, fill = Freq)) +
+  geom_tile(colour = "white", linewidth = .6) +
+  geom_text(aes(label = sub("^-0.0$", "0.0", num(Freq, 1)), colour = abs(Freq) > 1.6), size = 2.5) +
+  scale_colour_manual(values = c("#121A26", "white"), guide = "none") +
+  scale_fill_gradient2(low = "#B5532B", mid = "#F7F8FA", high = "#24406B", guide = "none") +
+  labs(x = NULL, y = NULL) + theme_blink(9) +
+  theme(panel.grid = element_blank(), axis.text.x = element_text(angle = 35, hjust = 1))
+```
+
+The weights make sense. Closed eyes raise Drowsy, a turned head raises Distracted, a near phone and a hand at the ear raise Using Phone, food and a hand at the mouth raise Eating, and an open mouth raises Yawning. One weight is a warning: Drinking has its largest weight on the turned head, not on the cup. That comes from how people were filmed while drinking, and it can confuse Drinking with Distracted.
+
+### Events: two cut-offs
+
+*When does a probability become an event?* With a single cut-off, a probability that wobbles around it would open and close many events. We use two: a state opens at $p_{\text{enter}}$ and closes only below the lower $p_{\text{exit}}$. No state opens below 0.5, and the probabilities add up to one, so two states can never open at the same moment. Blink therefore does not claim to see two behaviours at once.
+
+### Fair testing: leave one person out {#sec-lopo}
+
+*How will it do on somebody new?* If the same person is in the training and the test data, the model can simply recognise the person. So for each person in turn we remove them, refit **everything** that is learned from people (population values, feature scales, model and event cut-offs), and predict their trials [@stone1974]. The event cut-offs are chosen by the same procedure, repeated inside each training set, so the tested person never influences them.
+
+Each trial gets one prediction: the state with the highest average probability. `Unknown` counts as wrong. We report accuracy and, for each state $k$,
+
+$$
+\text{precision}_k = \frac{\text{correct } k}{\text{all predicted } k}, \qquad
+\text{recall}_k = \frac{\text{correct } k}{\text{all true } k}, \qquad
+F_1 = \frac{2 \cdot \text{precision} \cdot \text{recall}}{\text{precision} + \text{recall}}
+$$ {#eq-metrics}
+
+### Uncertainty: resampling people
+
+Trials of one person resemble each other, so ordinary intervals would be too narrow. We draw whole *people* with replacement, keep all their trials together, recompute the result 2,000 times, and take the middle 95% of the values [@field2007]. This is the cluster bootstrap.
+
+### Is the confidence honest?
+
+We group the predictions by their stated probability and compare each group's average with the share that was right. On the diagonal, "80%" means 80%. One number summarises it, the Brier score [@brier1950]:
+
+$$
+B = \frac{1}{n}\sum_{i=1}^{n}\sum_{k=1}^{6}\left(p_{ik} - y_{ik}\right)^2
+$$ {#eq-brier}
+
+Here $y_{ik}$ is 1 for the true state and 0 otherwise. Zero is perfect, and we compare with a "no-skill" model that always predicts the overall share of each state.
+
+### Two hypotheses
+
+**H1: personal set-up values give fewer false alarms than population values.** We run the whole test twice, once with each kind of value, and take one difference per person: false alarms per hour of Normal time, personal minus population. The test is a one-sided Wilcoxon signed-rank test [@wilcoxon1945], which does not assume normal data and suits a small sample.
+
+**H2: within a person, eye closure rises with sleepiness.** For each KSS rating we take the share of frames with closed eyes in the five minutes before it. People differ in their usual level, so an ordinary correlation would mix differences *between* people with changes *within* them. The repeated-measures correlation [@bakdash2017] fits one common slope and a separate level for each person.
+
+### Rates and the Challenge
+
+Events per hour use the hours in which the face was visible, with an exact Poisson interval. In Challenge mode, $x$ correct answers in $n$ tries give the exact Clopper–Pearson interval [@clopper1934], and a Bayesian curve that starts flat and becomes $\mathrm{Beta}(1 + x,\, 1 + n - x)$. The flat start means that our own earlier results give Blink no advantage. No Challenge tries have been recorded yet.
+
+```{r}
+#| include: false
+challenge <- challenge_score(c(rep(TRUE, 7), FALSE))
+```
+
+As a worked example, 7 correct answers in 8 tries would give `r pct(challenge$accuracy, 0)` with an exact 95% interval of `r ci(challenge$exact_ci, function(x) pct(x, 0))`. A short live test says little, and the interval makes that visible.
+
+## Results: the study {#sec-study}
+
+`r status` The simulator gives each artificial driver their own eye shape, head position and noise, hides the face at times, and makes some cues overlap. Trials and Normal blocks are shorter than in the real plan. A few artificial outside drivers join the training sets but are never tested. The outside test of @tbl-data is also ready, but its simulated input of `r res$outside$n_videos` videos is too small to report.
+
+### Accuracy
+
+Blink named `r sum(diag(acc$confusion[, rownames(acc$confusion)]))` of `r res$n_trials` trials correctly: an accuracy of **`r pct(acc$accuracy)`** (95% interval `r ci(res$accuracy_ci)`). With six equally common states, guessing would give `r pct(1 / 6)`.
+
+```{r}
+#| label: tbl-confusion
+#| tbl-cap: "Confusion matrix of the held-out trials. Rows are the acted behaviour and columns are Blink's answer."
+m <- as.data.frame.matrix(acc$confusion)
+tab(cbind(Acted = rownames(m), m), align = "lccccccc")
 ```
 
 ```{r}
-rates <- rates_by_behaviour(ev, study, obs)
-if (!is.null(rates)) {
-  knitr::kable(rates, digits = 2, row.names = FALSE,
-               caption = "Events per valid hour with exact Poisson intervals.")
-} else {
-  cat("No valid study time is available for episode rate summaries.")
-}
+#| label: tbl-metrics
+#| tbl-cap: "Precision, recall and F1 for each behaviour, with 95% intervals that resample people."
+s <- acc$by_state
+tab(data.frame(Behaviour = s$state,
+               Precision = bracket(s$precision, s$precision_lower, s$precision_upper),
+               Recall = bracket(s$recall, s$recall_lower, s$recall_upper),
+               F1 = num(s$f1), Trials = as.integer(rowSums(acc$confusion))), align = "lcccc")
+```
+
+@tbl-metrics gives the detail for each behaviour, but the pattern in @tbl-confusion is the most useful part. The risky states are rarely confused with each other. The errors run in one direction: `r sum(acc$confusion[rownames(acc$confusion) != "Normal", "Normal"])` risky trials were called Normal, which is why Normal has the lowest precision (`r num(s$precision[s$state == "Normal"])`). Blink misses a behaviour more often than it invents one. An interval of [1.00, 1.00] does not mean certainty: if a state has no errors at all, resampling cannot produce any.
+
+### Confidence
+
+```{r}
+#| label: fig-reliability
+#| fig-cap: "Stated probability against the share that was right, on held-out trials, with 95% intervals that resample people. The dashed line is perfect honesty; the numbers count the trials."
+#| fig-width: 3.5
+#| fig-height: 2.9
+plot_reliability(res$reliability) + fig_theme +
+  geom_text(aes(y = lower, label = paste("n =", n)), vjust = 1.6, size = 2.6, colour = "#4A5869")
 ```
 
 ```{r}
-#| results: asis
-if (nrow(ev)) {
-  x <- episode_summary(ev[ev$behavior %in% c("Drowsy", "Distracted"), , drop = FALSE], study, obs)
-  if (!is.null(x)) print(knitr::kable(x, digits = 2, row.names = FALSE, caption = "Drowsiness and distraction by session (seconds)."))
-}
+#| include: false
+rel <- res$reliability
+on_line <- rel$lower <= rel$mean_prob & rel$mean_prob <= rel$upper
+top <- rel[which.max(rel$n), ]
+```
+
+The Brier score is **`r num(res$brier)`**; the no-skill model scores `r num(res$brier_no_skill)`. In @fig-reliability the interval reaches the diagonal in `r sum(on_line)` of `r nrow(rel)` groups. In the largest group (`r top$n` trials) Blink was on average `r pct(top$mean_prob)` sure and `r pct(top$share_right)` right (95% interval `r ci(c(top$lower, top$upper))`), so it was slightly `r if (top$mean_prob > top$share_right) "over" else "under"`-confident. Our rule is that the interval must reach the diagonal in every group with enough trials, and `r if (all(on_line)) "this run passes it" else "this run would fail it"`. We will call the confidence "calibrated" only when real people have passed the check. Until then the app shows `UNCALIBRATED`.
+
+### H1: do personal values reduce false alarms?
+
+```{r}
+#| include: false
+h1 <- res$h1
+normal_s <- with(d$trials[d$trials$instructed == "Normal", ], sum(end_t_ms - start_t_ms) / 1000) / h1$n_people
+extra <- round(h1$per_person$false_diff * normal_s / 3600)
+```
+
+**Not supported by this run.** For `r h1$n_zero` of `r h1$n_people` people the two versions raised the same number of false alarms. In total the personal version raised `r abs(sum(extra))` `r if (sum(extra) > 0) "more" else "fewer"` than the population version (`r if (is.null(h1$test)) "no test possible" else paste0("Wilcoxon ", pval(h1$test$p.value))`). The reason is mainly the design of the simulation: each person has only `r num(normal_s, 0)` seconds of Normal time, so false alarms can hardly occur. The secondary check on recall is also uncertain (95% interval for the mean difference `r ci(h1$recall_diff_ci, num)`). This is why the real study includes two-minute Normal blocks.
+
+### H2: does eye closure follow sleepiness?
+
+```{r}
+#| label: fig-fatigue
+#| fig-cap: "Sleepiness rating and eye closure in the five minutes before it. Each line is one person."
+#| fig-width: 4.2
+#| fig-height: 2.5
+plot_fatigue(res$h2) + fig_theme
 ```
 
 ```{r}
-#| fig-cap: "Risky seconds per minute of each session."
-if (!is.null(brief$risky_minutes)) plot_risky_minutes(brief$risky_minutes)
-```
-
-```{r}
-#| fig-cap: "Distribution of peak event probabilities by behaviour."
-if (nrow(brief$confidence)) plot_event_confidence(brief$confidence)
-```
-
-### Event rates in dim and bright light, within each person
-
-Each person's valid time and events are split by the lighting of their trial blocks, and their dim-light rate is compared with their own bright-light rate (D-028): a Poisson regression with a person effect and the log of valid hours as offset, quasi-Poisson when the counts vary more than Poisson allows.
-
-```{r}
-#| results: asis
-light <- suppressWarnings(compare_lighting(d$events, d$sessions, d$trials, d$observations))
-if (any(is.finite(light$rate_ratio))) {
-  print(knitr::kable(light[, c("behaviour", "rate_ratio", "lower", "upper", "n_people", "method", "note")],
-        digits = 2, col.names = c("Behaviour", "Rate ratio", "Lower", "Upper", "People", "Method", "Note"),
-        caption = "Dim ÷ bright event-rate ratio within person, with 95% intervals."))
-} else {
-  cat("Too few events in both lights to compare.")
-}
-```
-
-## Held-out classification
-
-Blink evaluated `r res$n_trials` acted trials from `r res$n_people` people. Overall accuracy was `r pct(res$accuracy$accuracy)` (95% interval `r ci(res$accuracy_ci)`), with `r res$n_unknown` Unknown predictions counted as misses.
-
-```{r}
-knitr::kable(unclass(res$accuracy$confusion), row.names = TRUE,
-             caption = "Confusion matrix. Rows are instructed labels and columns are predictions.")
-```
-
-```{r}
-a <- res$accuracy$by_state
-interval_text <- function(estimate, lo, hi) {
-  ifelse(is.na(estimate), "—", paste0(pct(estimate), " [", pct(lo), ", ", pct(hi), "]"))
-}
-knitr::kable(data.frame(Behaviour = a$state,
-                       "Precision [95% CI]" = interval_text(a$precision, a$precision_lower, a$precision_upper),
-                       "Recall [95% CI]" = interval_text(a$recall, a$recall_lower, a$recall_upper),
-                       F1 = num(a$f1), check.names = FALSE), row.names = FALSE)
-```
-
-```{r}
-#| fig-cap: "Reliability of held-out probabilities. Empty ranges have no usable trials."
-plot_reliability(res$reliability) + theme_blink()
-```
-
-Brier score `r num(res$brier)`, compared with the no-skill reference of `r num(res$brier_no_skill)`.
-
-## Personal set-up and sleepiness
-
-The personal-versus-population comparison included `r res$h1$n_people` people, with `r res$h1$n_zero` zero differences in false alarm rate. The mean personal-minus-population difference was `r num(res$h1$mean_false_diff)` false alarms per Normal hour (95% interval `r ci(res$h1$false_diff_ci, num)`). The recall difference interval was `r ci(res$h1$recall_diff_ci)`. `r h1_test_note(res$h1)`
-
-```{r}
+#| include: false
 h2 <- res$h2
-if (!is.null(h2) && is.finite(h2$r)) {
-  cat(sprintf("Within-person correlation was %.3f (95%% interval %.3f to %.3f; p = %.3g), based on %d ratings from %d people. %d ratings were omitted.",
-              h2$r, h2$ci[1], h2$ci[2], h2$p, h2$n_ratings, h2$n_people, h2$n_dropped))
-} else {
-  cat("There are insufficient drive ratings to estimate the within-person correlation.")
-}
+e <- h2$exploratory
 ```
 
-Sleepiness and eye closure may both change with time on task.
+In @fig-fatigue each line rises. The within-person correlation is **`r num(h2$r)`** (95% interval `r ci(h2$ci, num)`, `r pval(h2$p)`; `r h2$n_ratings` ratings from `r h2$n_people` people). We planted this relation in the simulator, so the result shows only that the analysis finds it.
+
+The follow-up is the more instructive part. Sleepiness and time on task rise together. When a mixed model contains both, time keeps its effect (`r pval(e["t_min", "p-value"])`) and sleepiness loses it (`r pval(e["score", "p-value"])`). A strong correlation alone would therefore not prove that *sleepiness* closes the eyes, and we will report this check with the real data whatever it shows.
+
+### Light, and comparing sessions
 
 ```{r}
-#| fig-cap: "Eye closure and sleepiness ratings during the stationary drive."
-if (!is.null(h2) && is.finite(h2$r)) plot_fatigue(h2)
+#| include: false
+light <- res$conditions$by_light
+light_acc <- function(l) with(light[light$lighting == l, ], sprintf("%s (95%% interval %s)", pct(accuracy), ci(c(lower, upper))))
+ratio <- suppressWarnings(compare_lighting(d$events, d$sessions, d$trials, d$observations))
+logged <- rates_by_behaviour(d$events, d$sessions, d$observations)
+```
+
+Accuracy was `r light_acc("bright")` in bright light and `r light_acc("dim")` in dim light, so the intervals overlap widely. For the number of events, each person's dim-light rate is compared with their *own* bright-light rate in a Poisson regression:
+
+$$
+\log E(\text{events}_{pl}) = \alpha_p + \gamma\,[l = \text{dim}] + \log(\text{hours}_{pl})
+$$ {#eq-poisson}
+
+Here $\alpha_p$ is the level of person $p$, and $e^{\gamma}$ is the rate in dim light divided by the rate in bright light.
+
+```{r}
+#| label: tbl-light
+#| tbl-cap: "Logged events per visible hour with exact Poisson intervals, and the dim ÷ bright rate ratio within people."
+tab(data.frame(Behaviour = logged$behavior, Events = logged$n,
+               "Per hour" = bracket(logged$rate, logged$lower, logged$upper, function(x) num(x, 1)),
+               "Dim ÷ bright" = bracket(ratio$rate_ratio, ratio$lower, ratio$upper), check.names = FALSE),
+    align = "lccc")
+```
+
+Every ratio interval in @tbl-light contains 1, so there is no evidence that light changes the rate. The table also exposed a fault of ours: **`r logged$n[logged$behavior == "Drowsy"]` Drowsy events** were logged, although Drowsy was acted in 24 trials. This event log was written by our first model (version 0), which learned only from simulated data. Two of its features, eye openness and the share of closed frames, say nearly the same thing, and the fit gave the second a *negative* weight for Drowsy. This is a textbook effect of correlated predictors. The held-out models behind @tbl-confusion were refitted and found `r acc$confusion["Drowsy", "Drowsy"]` of the 24. The model in the app has the correct, positive weight (@fig-weights).
+
+## Results: real people in web videos {#sec-clips}
+
+The first live tests showed that the simulator was too kind. Simulated mouths rested at an opening of 0.15, but real ones at 0.006. A hand was visible in every simulated frame, but in only about one webcam frame in eight. The first model almost ignored a clear sip and a person texting. We therefore measured public Kinetics-600 clips with the same Python code, labelled every second by eye *before* fitting, and trained the model now in the app on `r sub(".* ([0-9]+) source videos.*", "\\1", live$trained_on)` source videos. All clips of one video stay on the same side of every split.
+
+```{r}
+#| label: tbl-clips
+#| tbl-cap: !expr sprintf("Actions of two seconds or more in videos set aside from training, with exact 95%% intervals. The last columns show cross-validation on the training videos and the chosen opening cut-off.")
+b <- clips$best
+share <- function(x) ifelse(is.na(x), "–", pct(x, 0))
+tab(data.frame(Behaviour = clip_table$behaviour,
+               Caught = ifelse(clip_table$actions > 0, sprintf("%d of %d", clip_table$caught, clip_table$actions), "none to score"),
+               "Share caught" = bracket(clip_table$share, clip_table$lower, clip_table$upper, share),
+               "Cross-validated" = share(unname(b$by_state[clip_table$behaviour])),
+               "Opens at" = num(unname(b$enter[clip_table$behaviour])), check.names = FALSE), align = "lcccc")
+```
+
+The model raised **`r clip_false$events` false events in `r num(clip_false$minutes, 1)` minutes** of Normal video. That is `r num(clip_false$per_5_min, 1)` per 5 minutes, and our goal is 1. These results need four warnings:
+
+1. **They are development results, not a clean test.** We looked at the set-aside videos four times while choosing settings, so the numbers are probably optimistic.
+2. **The counts are small.** Five out of five still allows a true rate as low as `r share(clip_table$lower[clip_table$behaviour == "Using Phone"])`.
+3. **The Drowsy examples are constructed.** We had no clips of sleepy people, so we copied real closed-eye measurements into normal clips.
+4. **Drinking is unproven.** No set-aside sip lasted two seconds, and cross-validation caught only about half.
+
+Web videos are probably harder than a laptop on a desk: the camera moves, people laugh and talk, and faces are often small. They show that the model responds to real people. They do not tell us its accuracy for a driver.
+
+## Results: our own webcam sessions {#sec-demo}
+
+```{r}
+#| include: false
+obs <- demo$observations
+brief <- brief_time_summary(obs, demo$events, demo$sessions, session_type = "demo")
+states <- setdiff(BLINK_STATES, "Normal")
+time_s <- tapply(seen$span_ms / 1000, factor(seen$primary_state, c(BLINK_STATES, "Unknown")), sum)
+time_s[is.na(time_s)] <- 0
+n_ev <- table(factor(ev$behavior, c("Normal", states)))
+dur <- function(s, q) if (any(ev$behavior == s)) quantile(ev$duration_ms[ev$behavior == s] / 1000, q, names = FALSE) else NA
+```
+
+This section applies the brief's analyses to real data: `r length(ids)` sessions in which a team member acted behaviours in front of the laptop, scored live by the app's model. The first session used a slightly earlier build of that model. The sessions have no true labels, so they say nothing about accuracy. They come from our own team, so we give no intervals for a wider population. @tbl-log shows how the events are stored.
+
+### The event log
+
+```{r}
+#| label: tbl-log
+#| tbl-cap: "The start of one real session in the brief's seven columns. Normal rows fill the gaps between events."
+con <- DBI::dbConnect(RSQLite::SQLite(), normalizePath(path.expand(params$demo_db)), flags = RSQLite::SQLITE_RO)
+shown <- ids[2]
+log7 <- DBI::dbGetQuery(con, "SELECT * FROM brief_export WHERE Session_ID = ? LIMIT 8", params = list(shown))
+DBI::dbDisconnect(con)
+tab(data.frame(Session_ID = demo_name[log7$Session_ID], Timestamp = log7$Timestamp, Behavior = log7$Behavior,
+               EAR = num(log7$EAR), Head_Pose = log7$Head_Pose, Confidence = num(log7$Confidence),
+               Alert = log7$Alert), align = "lllclcl")
+```
+
+For a risky event, EAR is the lowest value during the event and Confidence the highest probability. For a Normal interval both are averages.
+
+### Frequency, share of time and duration
+
+```{r}
+#| label: tbl-frequency
+#| tbl-cap: "How often each behaviour was logged, its share of the visible time, and how long its events lasted."
+rows <- c("Normal", states)
+tab(data.frame(Behaviour = rows,
+               Events = ifelse(rows == "Normal", "–", n_ev[rows]),
+               "Share of events" = ifelse(rows == "Normal", "–", pct(as.numeric(n_ev[rows]) / nrow(ev), 0)),
+               "Share of time" = pct(as.numeric(time_s[rows]) / sum(time_s)),
+               "Median length (s)" = vapply(rows, function(s) if (is.na(dur(s, .5))) "–" else num(dur(s, .5), 1), ""),
+               "Middle half (s)" = vapply(rows, function(s) if (is.na(dur(s, .5))) "–" else paste(num(dur(s, .25), 1), "to", num(dur(s, .75), 1)), ""),
+               check.names = FALSE), align = "lccccc")
+```
+
+The app logged `r nrow(ev)` events in `r num(seen_min, 1)` visible minutes after set-up (@tbl-frequency). That is far more than in real driving, because the sessions were made to show behaviours. **No Eating event opened**, although Eating was at times the most likely state (`r pct(time_s[["Eating"]] / sum(time_s))` of the time): its probability reached at most `r num(max(obs$p_eating, na.rm = TRUE))`. In the first session it did stay above today's cut-off of `r num(live$events$enter_by_state$Eating)` for about two seconds, but that session ran on the earlier build, whose opening cut-off was higher.
+
+### Per session, over time, and confidence
+
+```{r}
+#| label: tbl-sessions
+#| tbl-cap: "Events per session, and the median length of Drowsy and Distracted events."
+per <- function(id, s) sum(ev$session_id == id & ev$behavior == s)
+med <- function(id, s) { x <- ev$duration_ms[ev$session_id == id & ev$behavior == s]; if (length(x)) num(median(x) / 1000, 1) else "–" }
+mins <- tapply(seen$span_ms, seen$session_id, sum) / 60000
+tab(data.frame(Session = demo_name[ids], "Visible minutes" = num(as.numeric(mins[ids]), 1),
+               Drowsy = vapply(ids, per, 0L, "Drowsy"), "Median (s)" = vapply(ids, med, "", "Drowsy"),
+               Distracted = vapply(ids, per, 0L, "Distracted"), "Median (s)" = vapply(ids, med, "", "Distracted"),
+               Phone = vapply(ids, per, 0L, "Using Phone"), Eating = vapply(ids, per, 0L, "Eating"),
+               Drinking = vapply(ids, per, 0L, "Drinking"), check.names = FALSE), align = "lcccccccc")
 ```
 
 ```{r}
-#| results: asis
-if (!is.null(h2$exploratory)) print(knitr::kable(h2$exploratory, digits = 3,
-  caption = "Exploratory model with time on task and a random intercept for each person."))
-```
-
-## Conditions and outside test
-
-```{r}
-#| results: asis
-if (!is.null(res$conditions$by_light)) {
-  print(knitr::kable(res$conditions$by_light, digits = 3,
-    caption = "Held-out accuracy by lighting, with intervals and trial and person counts."))
-  misses <- res$conditions$misses
-  if (nrow(misses)) print(knitr::kable(misses, caption = "Missed Eating and Drinking trials."))
-}
+#| label: fig-time
+#| fig-cap: "When risky behaviour happened: seconds in a risky state in each minute of each session, set-up excluded."
+#| fig-width: 5.6
+#| fig-height: 1.75
+plot_risky_minutes(transform(brief$risky_minutes, session_id = factor(demo_name[session_id], rev(demo_name)))) +
+  scale_x_continuous(breaks = 0:20) + labs(y = NULL) + theme_blink(9) +
+  theme(legend.position = "right", legend.key.height = unit(9, "pt"), panel.grid = element_blank())
 ```
 
 ```{r}
-o <- res$outside
-if (is.null(o)) {
-  cat("An outside result is unavailable.")
-} else {
-  cat(sprintf("%d videos from %d people produced an AUC of %.3f (95%% interval %.3f to %.3f). A Drowsy event occurred in %s of drowsy videos and %s of alert videos.",
-              o$n_videos, o$n_people, o$auc, o$auc_ci[1], o$auc_ci[2],
-              pct(o$recall_drowsy), pct(o$alert_event_share)))
-}
+#| label: fig-confidence
+#| fig-cap: "Highest probability reached by each event, by behaviour. Each point is one event."
+#| fig-width: 4.8
+#| fig-height: 2.3
+ggplot(ev, aes(factor(behavior, states), peak_prob, colour = behavior)) +
+  geom_boxplot(outlier.shape = NA, width = .5) +
+  geom_point(position = position_jitter(width = .1, height = 0, seed = 1), size = 1.1) +
+  scale_colour_manual(values = BEHAVIOUR_COLOURS) + coord_cartesian(ylim = c(.4, 1)) +
+  labs(x = NULL, y = "Peak probability") + theme_blink(9)
 ```
 
-## Limitations and intended use
+The sessions differ mostly in what we chose to act (@tbl-sessions), and so does the pattern over time (@fig-time): with three sessions, neither says when risky behaviour is typical. In a real study the same chart would show whether it grows towards the end of a drive. Distracted events have the lowest confidence in @fig-confidence. That matches the model: a turned head also raises Drinking and Eating, so the probability is shared between them.
 
-The study uses acted trials and a single webcam at a stationary desk. Visibility, camera angle, and movement can affect detection. Occlusion particularly affects eating and drinking. The sample size limits precision, and outside datasets have different camera conditions. Blink is an educational prototype for analysis of seated sessions.
+### Explaining one event
+
+```{r}
+#| label: fig-blackbox
+#| fig-cap: "The Black Box of one real Drowsy event that was shown as Sleeping. Time zero is the start of the event, and the shaded part is its length."
+#| fig-width: 6
+#| fig-height: 3.3
+sleeping <- ev[ev$behavior == "Drowsy" & ev$reason %in% "Sleeping" & ev$session_id == shown, ]
+black_box_plot(obs, sleeping[1, ], seconds = 8) + guides(colour = guide_legend(nrow = 1)) +
+  theme(text = element_text(size = 9), legend.text = element_text(size = 7.5),
+        legend.key.width = unit(10, "pt"), legend.justification = "left")
+```
+
+@fig-blackbox answers "why did it warn me?". Eye openness falls and stays down, the Drowsy probability rises and holds, and the event closes soon after the eyes open again. Any event in the database can be opened this way.
+
+# Discussion and conclusion
+
+## What we can and cannot claim
+
+| We can say | We cannot say |
+|:-----------|:--------------|
+| The whole chain works live, from webcam to statistics | How accurate Blink is on real drivers |
+| The method recovers known answers in simulated data | That personal cut-offs reduce false alarms (H1) |
+| The model recognises phone use, head turns and eating in real videos | That Drinking is detected reliably |
+| Each warning can be traced back to its measurements | That the stated confidence is calibrated for real people |
+
+: The limits of our evidence. {#tbl-claims tbl-colwidths="[50,50]"}
+
+## Limitations
+
+- **No volunteer study.** It depends on people and on access to the DMD data. The analysis plan is written but not yet frozen, and it must be frozen before the first volunteer.
+- **Too many false events** on real video. A monitor that warns too often is soon ignored, so for a driver this matters more than a few missed sips.
+- **Acted behaviour is not real behaviour.** Somebody told to look tired exaggerates. The study's drive video with sleepiness ratings is meant to cover real tiredness.
+- **Hidden hands and objects.** The brief warned that eating and drinking are hard to see, and our results agree: food is small, varied and often covered by the hand.
+- **Conditions.** We have not measured the effect of camera position, movement or glasses, or the processing speed.
+- **Small numbers** everywhere. The intervals are wide, and the bootstrap makes them slightly too narrow.
+
+## What we learned
+
+The most useful lesson came from being wrong. Our method scored well on simulated data, and then our first model ignored a real sip. The simulator had taught it a world in which hands are always visible. **A good score says only as much as the data behind it**, so this report keeps its three sources apart. The negative weight in our first model taught a second lesson: reading a model's coefficients can reveal a fault that its accuracy hides.
+
+## Future work
+
+1. Record Normal webcam time and use it to bring the false alarms down.
+2. Run two pilot sessions, freeze the analysis plan, and then run the study with 10 to 12 volunteers.
+3. Refit the model on volunteers and DMD, and test Drowsy on UTA-RLDD.
+4. Measure the speed on the demonstration laptop.
+
+## Conclusion
+
+Blink meets the brief's functional objectives: it monitors, classifies, warns, records and analyses, on an ordinary laptop. Its contribution to a statistics course is the way it decides. The cut-offs and weights come from a fitted model, each person has a personal set-up, each test keeps people apart, and each result carries its uncertainty. What remains is the part that no software can replace: measuring it on real people.
+
+# Running Blink {.unnumbered}
+
+Blink needs Python 3.11 and R 4.4 or newer. The README lists the packages. From the project folder:
+
+| To do this | Run this |
+|:-----------|:---------|
+| Start the live app | `python -m python_app.main --session-type demo` |
+| Open the dashboard | `Rscript -e 'shiny::runApp("r/shiny")'` |
+| Export the event log as CSV | `make export` |
+| Run every check | `make check` |
+| Rebuild this report | `make report` |
+
+: Commands. In the live app, S starts and stops, C runs the personal set-up, M mutes, and ? lists every key. {#tbl-run tbl-colwidths="[38,62]"}
+
+# Acknowledgements and tools {.unnumbered}
+
+We used R [@rcore] with `mclust`, `nnet`, `rmcorr`, `ggplot2` and `shiny`, and Python with OpenCV, MediaPipe, Ultralytics YOLO and PySide6. AI assistants helped us to write code, tests and drafts of the documentation, including this report. The team made the design decisions, checked the work, and is responsible for its content. The computed results in this report are produced by R when the document is built.
+
+```{=typst}
+#set bibliography(title: [References])
+#show bibliography: set text(size: 9.2pt)
+#show bibliography: set par(justify: false, leading: 0.55em, spacing: 0.8em)
+```

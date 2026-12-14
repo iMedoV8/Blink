@@ -2,12 +2,19 @@ schema <- "../../../../python_app/storage/schema.sql"
 
 test_that("SIMULATOR: a simulated study goes into a real database and back", {
   skip_if_not(file.exists(schema))
-  sim <- simulate_study(2, duration_s = 60, seed = 1)
+  # Plant weak cues explicitly. The new hand and object features can reveal both
+  # random bouts even when the original eye and pose cues are ambiguous.
+  params <- sim_params()
+  params$overlap <- 1
+  params$mimic_rate <- 0
+  sim <- simulate_study(2, duration_s = 60, params = params, seed = 1)
   path <- tempfile(fileext = ".sqlite")
   write_sim_db(sim, path, schema)
   d <- load_blink(path)
   expect_equal(nrow(d$sessions), 2)
   expect_equal(d$observations$ear_avg, sim$observations$ear_avg)
+  expect_equal(d$observations$gaze_down, sim$observations$gaze_down)
+  expect_equal(d$observations$phone_face_d, sim$observations$phone_face_d)
   expect_lt(nrow(d$events), nrow(sim$events))   # Weak scripted cues can be missed by the model.
   hidden <- d$observations$visibility == 0
   expect_true(any(hidden) && all(is.na(d$observations$ear_avg[hidden])))   # NA, never 0

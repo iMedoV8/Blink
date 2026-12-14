@@ -224,6 +224,31 @@ blackbox_tab <- div(class = "lab-page",
           uiOutput("bb_empty"),
           div(class = "strip", plotOutput("blackbox", height = "520px")),
           uiOutput("bb_reason")))))
+calibration_tab <- div(class = "lab-page",
+  div(class = "context-bar",
+    h1(class = "page-title", "Calibration"),
+    div(class = "ctx-slot", div(class = "ctx-field",
+      tags$label(`for` = "cal_session", class = "ctx-label", "Session"),
+      selectInput("cal_session", NULL, choices = NULL, selectize = FALSE, width = "275px"),
+      uiOutput("cal_ctx_session", inline = TRUE))),
+    uiOutput("cal_ctx_quality", class = "ctx-slot"),
+    uiOutput("cal_ctx_ear", class = "ctx-slot"),
+    div(class = "ctx-action", uiOutput("example_label_cal", inline = TRUE),
+        actionButton("reload_cal", "Reload data", class = "btn-lab"))),
+  div(class = "lab-content",
+    uiOutput("cal_empty"),
+    div(class = "cal-grid",
+      div(h2(class = "section-heading", "Your eyes vs. everyone else"),
+          div(class = "strip", plotOutput("cal_ear", height = "340px")),
+          p(class = "caption", paste("Histogram of the 23-second set-up with the two weighted Gaussian",
+                                     "curves (mclust). The solid line is where they cross (your personal",
+                                     "cut-off); the dashed line is the population fallback."))),
+      div(h2(class = "section-heading", "Your normal head target"),
+          div(class = "strip", plotOutput("cal_head", height = "340px")),
+          p(class = "caption", paste("10-second look-forward angles with your personal 95% confidence",
+                                     "oval and safe box (teal) compared with the population safe box (dashed).")))),
+    h2(class = "section-heading", "What if we used everyone's rule on this session?"),
+    uiOutput("cal_counterfactual")))
 results_tab <- div(class = "lab-page",                     # guide Phase 6 Step 2, in the DESIGN.md layout
   div(class = "context-bar", h1(class = "page-title", "Results"),
       uiOutput("results_ctx", class = "ctx-slots"),
@@ -251,6 +276,7 @@ ui <- page(theme = theme, title = "Blink Lab", lang = "en",
       tags$nav(nav_link("go_live", "Live", "activity", active = TRUE),
                nav_link("go_analysis", "Analysis", "chart-column"),
                actionLink("go_blackbox", "Black Box", class = "lab-nav-link lab-nav-sub"),
+               actionLink("go_calibration", "Calibration", class = "lab-nav-link lab-nav-sub"),
                nav_link("go_results", "Results", "target")),
       div(class = "lab-nav-foot", div(class = "mono", basename(db_path)), div("read only"))),
     tags$main(class = "lab-main",
@@ -258,6 +284,7 @@ ui <- page(theme = theme, title = "Blink Lab", lang = "en",
         nav_panel_hidden("live", live_tab),
         nav_panel_hidden("analysis", analysis_tab),
         nav_panel_hidden("blackbox", blackbox_tab),
+        nav_panel_hidden("calibration", calibration_tab),
         nav_panel_hidden("results", results_tab)))))
 
 server <- function(input, output, session) {
@@ -265,6 +292,7 @@ server <- function(input, output, session) {
   observeEvent(input$go_analysis, nav_select("page", "analysis"))
   observeEvent(input$go_results, nav_select("page", "results"))
   observeEvent(input$go_blackbox, nav_select("page", "blackbox"))
+  observeEvent(input$go_calibration, nav_select("page", "calibration"))
 
   # One cheap check a second. The Live tab redraws only when the database really changed.
   db_sig <- reactivePoll(1000, session,
@@ -502,7 +530,7 @@ server <- function(input, output, session) {
     plot_recording_strip(r, events())
   }, res = 110, bg = "#FFFFFF")
   # ---- Analysis and Black Box (guide Phase 2 Step 4) ----
-  data <- eventReactive(input$reload, {
+  data <- eventReactive(list(input$reload, input$reload_cal), {
     if (file.exists(db_path)) return(load_blink(db_path))
     tables <- c("participants", "sessions", "observations", "events", "trials", "kss",
                 "calibrations", "challenge")
@@ -534,6 +562,15 @@ server <- function(input, output, session) {
     updateSelectInput(session, "bb_session", choices = choices,
                       selected = if (!is.null(keep_bb) && keep_bb %in% choices) keep_bb
                                  else unname(c(with_events, choices)[1]))
+    setup_ids <- unique(c(
+      d$calibrations$session_id,
+      d$observations$session_id[!is.na(d$observations$setup_step) & nzchar(d$observations$setup_step)]
+    ))
+    with_setup <- choices[choices %in% setup_ids]
+    keep_cal <- isolate(input$cal_session)
+    updateSelectInput(session, "cal_session", choices = choices,
+                      selected = if (!is.null(keep_cal) && keep_cal %in% choices) keep_cal
+                                 else unname(c(with_setup, choices)[1]))
   })
   default_bb_session <- reactive({
     s <- data()$sessions
@@ -571,6 +608,7 @@ server <- function(input, output, session) {
   }
   output$example_label <- renderUI(example_label())
   output$example_label_bb <- renderUI(example_label())
+  output$example_label_cal <- renderUI(example_label())
   scope_line <- reactive({
     ss <- data()$sessions
     ss <- ss[ss$session_type %in% scope_types(), , drop = FALSE]
@@ -780,6 +818,157 @@ server <- function(input, output, session) {
       if (all(is.na(w$p_normal))) {
         p(class = "caption", "No probabilities saved around this event (simulated data).")
       })
+  })
+  # ---- Personal Calibration Lab (specs/030-calibration-lab-and-hud) ----
+  default_cal_session <- reactive({
+    d <- data()
+    s <- d$sessions
+    if (nrow(s) == 0) return(character(0))
+    s <- s[order(s$started_utc, s$session_id, decreasing = TRUE), ]
+    setup_ids <- unique(c(
+      d$calibrations$session_id,
+      d$observations$session_id[!is.na(d$observations$setup_step) & nzchar(d$observations$setup_step)]
+    ))
+    with_setup <- s$session_id[s$session_id %in% setup_ids]
+    unname(c(with_setup, s$session_id)[1])
+  })
+  cal_session_id <- reactive({
+    if (!is.null(input$cal_session) && nzchar(input$cal_session)) input$cal_session else default_cal_session()
+  })
+  cal_session_row <- reactive({
+    sid <- cal_session_id()
+    if (length(sid) == 0 || is.na(sid)) return(data()$sessions[0, ])
+    data()$sessions[data()$sessions$session_id %in% sid, ][1, ]
+  })
+  cal_params <- reactive({
+    s <- cal_session_row()
+    ver <- if (nrow(s) > 0) s$params_version[1] else NULL
+    load_blink_params(root, ver)
+  })
+  cal_data <- reactive({
+    sid <- cal_session_id()
+    if (length(sid) == 0 || is.na(sid)) return(NULL)
+    d <- data()
+    obs <- d$observations[d$observations$session_id %in% sid, , drop = FALSE]
+    cal_row <- d$calibrations[d$calibrations$session_id %in% sid, , drop = FALSE]
+    calibration_summary(obs, cal_row, cal_params())
+  })
+  output$cal_ctx_session <- renderUI({
+    s <- cal_session_row()
+    if (nrow(s) == 0) return(NULL)
+    div(class = "ctx-meta", sprintf("%s · %s · params %s", or_dash(s$session_type),
+                                    or_dash(s$participant_code), or_dash(s$params_version)))
+  })
+  output$cal_ctx_quality <- renderUI({
+    cal <- cal_data()
+    if (is.null(cal)) return(field("Set-up", "None", "no session selected"))
+    pill <- switch(cal$quality,
+      accepted = span(class = "pill pill-live", "Accepted"),
+      insufficient = span(class = "pill pill-warn", "Insufficient"),
+      span(class = "pill pill-ended", "Not run"))
+    meta <- if (cal$n_setup_frames > 0) {
+      sprintf("%d set-up frames · %d forward", cal$n_setup_frames, cal$n_forward)
+    } else {
+      "press C in Blink Live (23 s)"
+    }
+    field("Set-up quality", pill, meta)
+  })
+  output$cal_ctx_ear <- renderUI({
+    cal <- cal_data()
+    if (is.null(cal)) return(field("EAR cut-off", dash, "population vs personal"))
+    pop_cut <- cal$population$ear_threshold
+    if (!is.finite(cal$ear_threshold)) {
+      return(field("EAR cut-off", span(class = "mono", sprintf("%s vs %.3f pop", dash, pop_cut)),
+                   "using population fallback"))
+    }
+    shift <- sprintf("%+.3f EAR vs population", cal$ear_shift)
+    field("EAR cut-off", span(class = "mono", sprintf("%.3f vs %.3f pop", cal$ear_threshold, pop_cut)),
+          shift)
+  })
+  output$cal_empty <- renderUI({
+    cal <- cal_data()
+    if (is.null(cal)) {
+      return(div(class = "empty-note",
+        p(strong("No calibrated sessions yet."),
+          " Start Blink Live, press ", tags$code("S"), " then ", tags$code("C"),
+          " for the 23-second personal set-up, or run ", tags$code("make demo"), ".")))
+    }
+    if (cal$n_setup_frames == 0L) {
+      return(div(class = "empty-note",
+        p(strong("No set-up recorded in this session."),
+          " Pick a session with a 23-second personal set-up, or press ", tags$code("C"),
+          " during a live Blink Live session and click Reload data.")))
+    }
+    NULL
+  })
+  output$cal_ear <- renderPlot({
+    cal <- cal_data()
+    validate(need(!is.null(cal) && cal$n_ear > 0L,
+                  "No set-up eye-openness rows in this session yet."))
+    plot_calibration_ear(cal)
+  }, res = 110, bg = "#FFFFFF")
+  output$cal_head <- renderPlot({
+    cal <- cal_data()
+    validate(need(!is.null(cal) && cal$n_forward > 0L,
+                  "No look-forward head-pose rows in this session yet."))
+    plot_calibration_head(cal)
+  }, res = 110, bg = "#FFFFFF")
+  output$cal_counterfactual <- renderUI({
+    cal <- cal_data()
+    if (is.null(cal) || cal$quality != "accepted") {
+      return(div(class = "empty-note",
+        p(strong("Counterfactual replay needs an accepted personal set-up."),
+          " Complete the 23-second set-up (press ", tags$code("C"),
+          " in Blink Live) to compare events under your personal curves versus the population rule.")))
+    }
+    sid <- cal_session_id()
+    obs <- data()$observations[data()$observations$session_id %in% sid, , drop = FALSE]
+    personal <- list(
+      ear_threshold = cal$ear_threshold, ear_open_mu = cal$ear_open_mu, ear_open_sd = cal$ear_open_sd,
+      yaw_mu = cal$yaw_mu, yaw_sd = cal$yaw_sd, pitch_mu = cal$pitch_mu, pitch_sd = cal$pitch_sd
+    )
+    cf <- counterfactual_calibration_replay(obs, personal, cal_params())
+    if (!cf$has_monitoring) {
+      return(div(class = "empty-note",
+        p(strong("Record a few seconds after set-up to compare rules."),
+          " This session has set-up frames, but no monitoring window after set-up yet.")))
+    }
+    tbl <- cf$by_behaviour
+    delta_label <- if (cf$delta_total < 0) {
+      sprintf("%d fewer alerts with personal curves", abs(cf$delta_total))
+    } else if (cf$delta_total > 0) {
+      sprintf("+%d more alerts with personal curves", cf$delta_total)
+    } else {
+      "Same total alerts under both rules"
+    }
+    delta_cls <- if (cf$delta_total < 0) "cf-delta cf-good" else "cf-delta"
+    rows_ui <- lapply(seq_len(nrow(tbl)), function(i) {
+      d <- tbl$difference[i]
+      tags$tr(
+        tags$td(key_mark(tbl$behaviour[i]), tbl$behaviour[i]),
+        tags$td(class = "num mono", tbl$population[i]),
+        tags$td(class = "num mono", tbl$personal[i]),
+        tags$td(class = "num mono", if (d == 0) "0" else sprintf("%+d", d))
+      )
+    })
+    tagList(
+      div(class = "cf-strip",
+        div(class = "cf-box",
+            div(class = "ctx-label", "Population rule"),
+            div(class = "cf-num mono", cf$population_total),
+            div(class = "ctx-meta", sprintf("risky events · %.1f valid min", cf$valid_minutes))),
+        div(class = "cf-box cf-personal",
+            div(class = "ctx-label", "Personal curves"),
+            div(class = "cf-num mono", cf$personal_total),
+            div(class = delta_cls, delta_label))),
+      div(class = "table-scroll",
+          tags$table(class = "lab-table",
+            tags$thead(tags$tr(tags$th("Behaviour"), tags$th(class = "num", "Population rule"),
+                               tags$th(class = "num", "Personal curves"), tags$th(class = "num", "Change"))),
+            tags$tbody(rows_ui))),
+      p(class = "caption", paste("R replayed this session's exact monitoring observations twice through",
+                                 "the exported multinomial logistic model and event rule — once with",
+                                 "population values and once with this person's fitted set-up (H1).")))
   })
   # ---- Results (guide Phase 6 Step 2) ----
   result_file <- reactivePoll(2000, session,
