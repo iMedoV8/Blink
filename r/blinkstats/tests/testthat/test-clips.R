@@ -72,3 +72,18 @@ test_that("STAT-MODELS: each state gets the cut-off that catches most within the
   expect_equal(enter_for(list(enter_prob = 0.65, enter_by_state = list(Eating = 0.5)), "Eating"), 0.5)
   expect_equal(enter_for(list(enter_prob = 0.65), "Eating"), 0.65)
 })
+
+test_that("ACCURACY: the clip table counts long actions with the exact interval", {
+  e <- data.frame(source = c("a", "a", "b", "c", "d", "e"),
+                  truth = c("Eating", "Eating", "Eating", "Eating", "Normal", "Normal"),
+                  start = 0, end = c(5000, 5000, 5000, 1000, 120000, 180000),   # row 4 is too short
+                  caught = c(TRUE, TRUE, FALSE, TRUE, FALSE, FALSE),
+                  false_events = c(0, 0, 0, 0, 4, 6))
+  t <- clip_action_table(e, c("Eating", "Drinking"))
+  expect_equal(t$caught, c(2, 0))
+  expect_equal(t$actions, c(3, 0))
+  expect_equal(t$videos, c(2, 0))
+  expect_equal(c(t$lower[1], t$upper[1]), as.numeric(stats::binom.test(2, 3)$conf.int))
+  expect_true(is.na(t$lower[2]))                      # nothing to score is NA, never 0
+  expect_equal(clip_false_rate(e), list(events = 10, minutes = 5, per_5_min = 10))
+})

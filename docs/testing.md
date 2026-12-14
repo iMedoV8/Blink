@@ -68,6 +68,8 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-ACCURACY-3 | ACCURACY | The cluster bootstrap interval covers the truth about 95% of the time in simulation | `test-accuracy.R` (slow; before milestones) | exists |
 | TEST-ACCURACY-4 | ACCURACY | Refit leave-one-person-out: the tested person never reaches the population values or the model, and nested tuning never lets them help choose the event settings ([D-020](decisions.md)) | `test-folds.R` | exists |
 | TEST-ACCURACY-5 | ACCURACY | Outside rows are mapped to our labels (unmapped classes dropped) and only ever appear in training sets, never in a test fold ([D-019](decisions.md)) | `test-outside.R` | exists |
+| TEST-ACCURACY-7 | ACCURACY | The report's clip table counts actions of two seconds or more with the exact interval, and shows nothing to score as missing, never 0 | `test-clips.R` | exists |
+| TEST-ACCURACY-8 | ACCURACY | The report says in its summary and before its results that the study is simulated, and no percentage is typed by hand | `test-paper.R` | exists |
 | TEST-DASHBOARD-1 | DASHBOARD | The Live tab reads new rows (Shiny `testServer`) | `r/shiny/tests/testthat/test-live.R` | exists |
 | TEST-DASHBOARD-2 | DASHBOARD | A missing database shows empty states, not errors; the PDF button says why when Quarto is missing ([D-026](decisions.md)) | `r/shiny/tests/testthat/test-polish.R` | exists |
 | TEST-DASHBOARD-3 | DASHBOARD | The Personal Calibration Lab renders EAR mixture curves, head target and counterfactual H1 replay for calibrated sessions, and honest empty states otherwise | `r/shiny/tests/testthat/test-calibration.R` | exists |

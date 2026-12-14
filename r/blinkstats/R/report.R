@@ -59,3 +59,15 @@ render_session_report_async <- function(root, db, session_id) {
     poll()
   })
 }
+
+#' What the study results in the report are, said in one place so that no chapter can forget it.
+study_status_note <- function(simulated, n_people, n_trials) {
+  if (isTRUE(simulated)) {
+    sprintf(paste("The study with volunteers has not been run yet. The study results in this report",
+                  "come from a **simulated study** of %d artificial drivers (%d acted trials):",
+                  "they show that the method works from start to finish,",
+                  "not how accurate Blink is on real people."), n_people, n_trials)
+  } else {
+    sprintf("The study results come from %d volunteers and %d acted trials.", n_people, n_trials)
+  }
+}

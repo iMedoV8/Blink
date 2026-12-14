@@ -189,3 +189,24 @@ choose_enter <- function(by_state, max_false) {
        false = sum_false[pick],
        by_state = stats::setNames(caught[cbind(combos[pick, ], seq_along(states))], states))
 }
+
+#' The clip results per behaviour for the report: how many actions were caught, with the exact
+#' (Clopper-Pearson) interval. Actions shorter than `min_ms` cannot open an event and are left out.
+clip_action_table <- function(events, states = setdiff(BLINK_STATES, "Normal"), min_ms = 2000) {
+  long <- events[events$truth != "Normal" & events$end - events$start >= min_ms, , drop = FALSE]
+  do.call(rbind, lapply(states, function(s) {
+    d <- long[long$truth == s, , drop = FALSE]
+    n <- nrow(d)
+    ci <- if (n > 0) stats::binom.test(sum(d$caught), n)$conf.int else c(NA_real_, NA_real_)
+    data.frame(behaviour = s, caught = sum(d$caught), actions = n, videos = length(unique(d$source)),
+               share = if (n > 0) mean(d$caught) else NA_real_, lower = ci[1], upper = ci[2])
+  }))
+}
+
+#' False events during the Normal parts of the clips, with the Normal minutes behind the rate
+clip_false_rate <- function(events) {
+  normal <- events[events$truth == "Normal", , drop = FALSE]
+  minutes <- sum(normal$end - normal$start) / 60000
+  list(events = sum(normal$false_events), minutes = minutes,
+       per_5_min = 5 * sum(normal$false_events) / minutes)
+}
