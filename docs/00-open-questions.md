@@ -8,6 +8,7 @@ Questions only the team can answer. Each has a **recommended answer first**. Whe
 |---|---|---|---|
 | OQ-25 | **Can the volunteer see the warnings?** The volunteer may see the Live window, warnings included, during the 15-minute boring drive. A warning could wake them and bias H2. | Record for each session whether the screen faced the volunteer (a `sessions` column, App lead), and report H2 with and without those sessions as an exploratory check; or turn the screen away during the drive. Decide before `prereg-v1.0`. | Open |
 | OQ-28 | **The outside test's "Drowsy recall" ([statistics.md §11](statistics.md#11-the-outside-test-uta-rldd)).** The old wording ("the recall at the share our own study's cut-offs give") could be read two ways. | The share of drowsy UTA-RLDD videos in which the deployed event rule opens at least one Drowsy event, reported next to the same share on alert videos (already written into §11 and `outside_test()`). Confirm before `prereg-v1.0`. | Open |
+| OQ-31 | **Publish Blink as open source under the MIT licence?** The team lead asked for it on 2026-12-14. Every contributor owns their own part, so each one has to agree, and to their full name being public. | Yes, once Ammar, Yasmine and Omar have agreed. Publish a fresh copy without the old history, which holds student IDs, private e-mail addresses and the university brief ([spec 033](../specs/033-open-source/spec.md)). | Open: waits for the three teammates |
 
 ## Closed
 

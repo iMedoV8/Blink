@@ -23,7 +23,7 @@ Short documents and a build guide ([D-013](decisions.md)). Start with the plan.
 
 **The screens:** [DESIGN.md](../DESIGN.md) (colours, fonts, warnings) and [design/README.md](../design/README.md) (every screen as a still image, and how to build it).
 
-**Reference material:** [the university brief](reference/university-brief.pdf) and the original ChatGPT plan (`reference/sentinel-blueprint-v1.docx`).
+**Reference material:** the university brief belongs to the university, so it is not in this repository. [requirements.md](requirements.md) says in our own words what it asks for. Team members keep their copy at `docs/reference/university-brief.pdf`, which Git ignores.
 
 ## Sources of truth
 

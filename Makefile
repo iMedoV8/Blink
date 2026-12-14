@@ -56,6 +56,7 @@ REPORT_OUT ?= Blink-Final-Report.pdf
 report:
 	test -f "$(REPORT_DIR)/sim/study.sqlite" || $(MAKE) demo-data DEMO_DIR="$(REPORT_DIR)/sim"
 	quarto render r/quarto/paper.qmd --output "$(REPORT_OUT)" \
+		$(if $(wildcard $(REPORT_DIR)/team.yml),--metadata-file "$(CURDIR)/$(REPORT_DIR)/team.yml") \
 		-P db:"$(CURDIR)/$(REPORT_DIR)/sim/study.sqlite" \
 		-P outside_train:"$(CURDIR)/$(REPORT_DIR)/sim/dmd.csv" \
 		-P outside_test:"$(CURDIR)/$(REPORT_DIR)/sim/uta.csv" \

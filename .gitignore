@@ -22,6 +22,9 @@ r/renv/library/
 r/quarto/_site/
 r/quarto/*_files/
 
+# Course material we may not redistribute (the team keeps its own copy here)
+docs/reference/
+
 # OS
 .DS_Store
 

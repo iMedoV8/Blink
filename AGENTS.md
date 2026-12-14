@@ -3,7 +3,7 @@
 Blink is a university Advanced Statistics project: a driver-monitoring prototype that uses a laptop webcam to detect Normal, Drowsy, Distracted, Using Phone, Eating and Drinking, warns on screen, logs every event, and analyses the logs statistically in R. Its claim to stand out: **every decision is a statistical decision**: the rules the live app uses are estimated in R, each driver gets a personal set-up, the confidence is checked, and the system is tested fairly on people it never saw. The project was deliberately kept simple ([D-009](docs/decisions.md)): every feature in its simplest honest form.
 
 **Sources of truth, in order:**
-1. The university brief (`docs/reference/university-brief.pdf`).
+1. The university brief (`docs/reference/university-brief.pdf`, a local copy that is not in the repository; without it, start from the requirements).
 2. `docs/requirements.md`: the requirement names that specs and tests cite.
 3. `docs/decisions.md`: what the team has decided.
 4. `docs/PROJECT_PLAN.md`, then `docs/design.md` and `docs/statistics.md`.

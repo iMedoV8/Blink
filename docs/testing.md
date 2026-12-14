@@ -79,6 +79,7 @@ How we know Blink works. Three kinds of checks: **automatic tests** (run on ever
 | TEST-CONDITIONS-1 | CONDITIONS | Accuracy per lighting level runs on simulated data with a known difference | `r/blinkstats/tests/testthat/test-study-results.R` | exists |
 | TEST-SAFETY-1 | SAFETY | The start-up window shows the disclaimer. | `python_app/tests/test_pipeline.py` | exists |
 | TEST-SAFETY-2 | SAFETY | A scripted pipeline session runs with socket creation and connections disabled. | `python_app/tests/test_detector.py` | exists |
+| TEST-SAFETY-3 | SAFETY | The report source holds no student ID; they stay in a file Git ignores ([spec 033](../specs/033-open-source/spec.md)) | `test-paper.R` | exists |
 | TEST-STAT-MODELS-1 | STAT-MODELS | Probabilities from the exported numbers equal `predict(type = "probs")` within 1e-9 | `test-model.R` | exists |
 | TEST-STAT-MODELS-2 | STAT-MODELS | A missing, too large, broken or incomplete params file gives `UNCALIBRATED` | `python_app/tests/test_params.py` | exists |
 | TEST-STAT-MODELS-3 | STAT-MODELS | R and Python compute the same 13 features, including cues older than the short window on the same fixture | `test_window_features.py` and `test-model.R` | exists |
