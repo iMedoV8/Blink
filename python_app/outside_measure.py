@@ -88,7 +88,11 @@ def main() -> None:
         parser.error(f"{args.params}: {status}")
 
     timing = params["timing"]
-    vision = Vision.create(yolo_every_n=timing["yolo_every_n_frames"])
+    vision = Vision.create(
+        yolo_every_n=timing["yolo_every_n_frames"],
+        yolo_conf=timing["yolo_conf"],
+        hand_conf=timing["hand_conf"],
+    )
     rows = measure_video(args.video, args.participant, args.label, vision, timing["observation_hz"])
     write_rows(rows, args.out)
     print(f"Wrote {len(rows)} rows to {args.out}")

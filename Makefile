@@ -48,3 +48,16 @@ demo-data:
 	$(RSCRIPT) r/blinkstats/inst/scripts/make_demo_data.R --dir="$(DEMO_DIR)" --reuse=true
 	$(RSCRIPT) r/blinkstats/inst/scripts/make_params_v1.R --db="$(DEMO_DIR)/study.sqlite" --outside="$(DEMO_DIR)/dmd.csv" --out-dir="$(DEMO_DIR)" --params-out="$(DEMO_DIR)/params_v1_simulated.json"
 	$(RSCRIPT) r/blinkstats/inst/scripts/make_results.R --db="$(DEMO_DIR)/study.sqlite" --params="$(DEMO_DIR)/params_v1_simulated.json" --uta="$(DEMO_DIR)/uta.csv" --out-dir="$(DEMO_DIR)"
+
+# The final report as a PDF (needs Quarto and R). Uses the simulated study until the real one has run.
+REPORT_DIR ?= data/report
+REPORT_OUT ?= Blink-Final-Report.pdf
+.PHONY: report
+report:
+	test -f "$(REPORT_DIR)/sim/study.sqlite" || $(MAKE) demo-data DEMO_DIR="$(REPORT_DIR)/sim"
+	quarto render r/quarto/paper.qmd --output "$(REPORT_OUT)" \
+		-P db:"$(CURDIR)/$(REPORT_DIR)/sim/study.sqlite" \
+		-P outside_train:"$(CURDIR)/$(REPORT_DIR)/sim/dmd.csv" \
+		-P outside_test:"$(CURDIR)/$(REPORT_DIR)/sim/uta.csv" \
+		-P clips:"$(CURDIR)/$(REPORT_DIR)/clips_results.rds" \
+		-P demo_db:"$(CURDIR)/$(REPORT_DIR)/demo.sqlite"

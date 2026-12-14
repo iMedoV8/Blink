@@ -43,7 +43,7 @@ curl -L -O https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_
 ```
 
 ```bash
-curl -L -O https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt
+curl -L -O https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n.pt
 ```
 
 ```bash
@@ -81,7 +81,7 @@ face = vision.FaceLandmarker.create_from_options(vision.FaceLandmarkerOptions(
     base_options=mp_python.BaseOptions(model_asset_path="python_app/models/face_landmarker.task"),
     running_mode=vision.RunningMode.VIDEO, num_faces=1,
     output_facial_transformation_matrixes=True))      # gives the head rotation (Phase 1 Step 6)
-yolo = YOLO("python_app/models/yolo11n.pt")
+yolo = YOLO("python_app/models/yolo26n.pt")
 
 cap = cv2.VideoCapture(0)                             # 0 = the laptop's first camera
 n, start = 0, time.monotonic()
@@ -92,7 +92,7 @@ while time.monotonic() - start < 10:                  # measure for 10 seconds
     rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)      # OpenCV gives BGR; MediaPipe wants RGB
     t_ms = int((time.monotonic() - start) * 1000)     # timestamps must always increase
     face.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), t_ms)
-    if n % 6 == 0:                                    # YOLO on every 6th frame only
+    if n % 3 == 0:                                    # YOLO on every 3rd frame only
         yolo.predict(frame, verbose=False)
     n += 1
 cap.release()
@@ -832,9 +832,9 @@ distance; None when the face or hands are missing. Hand-computed tests with fake
 
 **Branch:** `task/vision-objects` · **Builds:** PHONE, EATING, DRINKING · **About:** 1 day
 
-> 💡 **New idea: YOLO.** A neural network that finds objects in a picture, with a class name ("cell phone", "cup") and a score from 0 to 1. `yolo11n` is the smallest, fastest version; it knows 80 everyday object classes.
+> 💡 **New idea: YOLO.** A neural network that finds objects in a picture, with a class name ("cell phone", "cup") and a score from 0 to 1. `yolo26n` is the smallest, fastest version; it knows 80 everyday object classes.
 
-YOLO is slow, so run it only on every Nth frame (`timing.yolo_every_n_frames` from the params file) and **reuse the last result** in between. Choose our classes **by name** (read `result.names`; never type class numbers). Return the best object's YOLO class name (for example `"bottle"`) and raw score, or `None`.
+YOLO is slow, so run it only on every Nth frame (`timing.yolo_every_n_frames` from the params file) and **reuse the last result** in between. Choose our classes **by name** (read `result.names`; never type class numbers). Keep the best phone, cup and food box separately. Use the Mac GPU when available. The example below covers only the overall winner. See [D-031](../decisions.md) and [the full record](../design.md#2-the-python-app) for the group scores and distances.
 
 The classes Blink cares about are the `OBJECT_GROUPS` table you wrote in Step 1.
 
@@ -894,7 +894,7 @@ Replace `Vision.create()` with the complete method below. `main.py` passes `timi
                 num_hands=2,
             )
         )
-        objects = ObjectDetector(YOLO(f"{model_dir}/yolo11n.pt"), yolo_every_n)
+        objects = ObjectDetector(YOLO(f"{model_dir}/yolo26n.pt"), yolo_every_n)
         return cls(face, hands, objects)
 ```
 
@@ -935,7 +935,7 @@ def test_phone_nothing_of_ours_gives_none():
     assert ObjectDetector(FakeYolo([0], [0.9]), every_n=1).detect(None) is None
 ```
 
-> ⚠️ **No score cut-off in Python.** Keep YOLO's own default and save the raw score; R's model learns which scores matter.
+> ⚠️ **No score cut-off in Python.** Use `timing.yolo_conf` from params and save the raw score; R's model learns which scores matter.
 
 > ☕ **In Java terms.** `self.last` is a one-slot cache, the same idea as a field you fill in a `@Scheduled` job and read in between. `@staticmethod` is a Java `static` method. `zip(a, b)` walks two lists side by side (like a loop over `i` reading `a.get(i)` and `b.get(i)`); `strict=True` fails if their lengths differ.
 
@@ -943,7 +943,7 @@ def test_phone_nothing_of_ours_gives_none():
 
 ```text
 Add ObjectDetector (using OBJECT_GROUPS from Step 1) to python_app/vision.py for PHONE, EATING and DRINKING as in
-Phase 1 Step 8 of docs/guide/vision-lead.md: YOLO11n on every Nth frame (N from params
+Phase 1 Step 8 of docs/guide/vision-lead.md: YOLO26n on every Nth frame (N from params
 timing.yolo_every_n_frames), the last result reused between, classes selected by name, the best
 object's class name and raw score or None. No score threshold. Tests use a fake model.
 ```
@@ -1071,7 +1071,7 @@ import cv2
 from python_app.camera import Camera
 from python_app.vision import Vision
 
-cam, vision = Camera(cv2.VideoCapture(0)), Vision.create(yolo_every_n=6)
+cam, vision = Camera(cv2.VideoCapture(0)), Vision.create(yolo_every_n=3)
 for _ in range(30):
     frame = cam.read()
     print(vision.process(frame))
@@ -1984,7 +1984,7 @@ During it, watch the live numbers and note any moment that looks wrong, **by ses
 3. Check every file the demo needs is on the laptop, then load the models with Wi-Fi **off**:
 
    ```bash
-   ls python_app/models/face_landmarker.task python_app/models/hand_landmarker.task python_app/models/yolo11n.pt models/params_v1.json
+   ls python_app/models/face_landmarker.task python_app/models/hand_landmarker.task python_app/models/yolo26n.pt models/params_v1.json
    ```
 
    ```bash

@@ -57,15 +57,18 @@ test_that("ACCURACY: TEST-ACCURACY-5 outside people can only enter training fold
 test_that("STAT-MODELS: outside windows inherit the video's label and use population values", {
   frames <- data.frame(t_ms = seq(100, 2000, by = 100), visibility = 1, ear_avg = 0.25,
                        mar = 0.1, yaw_deg = 0, pitch_deg = 0, hand_mouth_d = NA_real_,
-                       hand_ear_d = NA_real_, obj_class = NA_character_, obj_score = NA_real_)
+                       hand_ear_d = NA_real_, gaze_down = .12, phone_score = NA_real_, phone_face_d = NA_real_,
+                                              phone_hand_d = NA_real_, cup_score = NA_real_, cup_mouth_d = NA_real_,
+                                              food_score = NA_real_, food_mouth_d = NA_real_,
+                                              obj_class = NA_character_, obj_score = NA_real_)
   rows <- rbind(
     transform(frames, participant_code = "DMD-01", video_id = "first", state = "Normal"),
     transform(frames, participant_code = "DMD-02", video_id = "second", state = "Drowsy")
   )
   pop <- list(ear_open_mu = 0.35, ear_open_sd = 0.05, ear_threshold = 0.2,
               yaw_mu = 0, yaw_sd = 1, pitch_mu = 0, pitch_sd = 1)
-  fill <- list(hand_mouth_min = 1, hand_ear_min = 2)
-  timing <- list(window_ms = 1000, step_ms = 500, visibility_floor = 0.5)
+  fill <- NO_HAND
+  timing <- list(window_ms = 1000, memory_ms = 3000, step_ms = 500, visibility_floor = 0.5)
   result <- outside_windows(rows, pop, fill, timing)
   result <- result[order(result$session_id, result$t_end_ms), ]
 

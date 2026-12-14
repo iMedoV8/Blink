@@ -24,6 +24,17 @@ from python_app.window import BlinkWindow  # noqa: E402
 STATES = ["Normal", "Drowsy", "Distracted", "Using Phone", "Eating", "Drinking"]
 ALERTS = {"warning_after_ms": 1500, "critical_after_ms": 4000}
 SIZES = {"1920x1080": (1920, 1080), "1280x800": (1280, 800), "1024x640": (1024, 640)}
+HUD_BOUNDS = {
+    "source": "personal",
+    "ear_threshold": 0.17,
+    "ear_open_mu": 0.29,
+    "ear_open_sd": 0.03,
+    "yaw_mu": 0.0,
+    "yaw_sd": 6.0,
+    "pitch_mu": 4.0,
+    "pitch_sd": 6.0,
+    "head_pose_z": 2.58,
+}
 
 
 def face(cx=0.5, cy=0.47, w=0.17, closed=0.0):
@@ -75,6 +86,7 @@ def feed(
     t0=0,
     closed=0.0,
     unknown_at=(),
+    detail=None,
 ):
     t = t0
     for i in range(int(seconds * 10)):
@@ -94,6 +106,9 @@ def feed(
             image=frame(),
             fps=24.0,
             measurements=(ear, yaw, pitch),
+            blink_rate=None if st == "Unknown" else (24.0 if closed > 0.5 else 12.0),
+            hud_bounds=HUD_BOUNDS,
+            detail=detail,
         )
         r.alert_state = alert if (alert and alert_from is not None and t >= alert_from) else None
         r.alert_ms = (t - alert_from) if r.alert_state else None
@@ -201,6 +216,20 @@ def main() -> None:
             closed=1.0,
         )
         shoot(app, w, out / f"live-critical-{size}.png")
+        for name, level in (("Sleeping", "CRITICAL"), ("Yawning", "WARNING")):
+            t = feed(
+                w,
+                1.2,
+                "Drowsy",
+                d,
+                alert="Drowsy",
+                level=level,
+                alert_from=t - 3200,
+                t0=t + 100,
+                closed=1.0 if name == "Sleeping" else 0.2,
+                detail=name,
+            )
+            shoot(app, w, out / f"live-{name.lower()}-{size}.png")
         t = feed(w, 3, "Unknown", None, t0=t + 100)
         shoot(app, w, out / f"live-unknown-{size}.png")
         w.help.toggle()

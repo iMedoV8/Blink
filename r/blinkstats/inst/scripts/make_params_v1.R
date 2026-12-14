@@ -30,13 +30,12 @@ if (outside_source == "UTA") {
   outside <- outside[outside$participant_code %in% partition$participant_code[partition$role == "train"], ]
 }
 
-# Population and fill values, fitted on fit_people only.
+# Population values, fitted on fit_people only.
 fitted_values <- function(fit_people) {
   fit <- obs[obs$participant_code %in% fit_people, ]
   setup_rows <- fit[!is.na(fit$setup_step), ]
   list(pop = population_values(setup_rows$ear_avg, setup_rows[setup_rows$setup_step == "forward", ]),
-       fill = list(hand_mouth_min = unname(stats::quantile(fit$hand_mouth_d, 0.95, na.rm = TRUE)),
-                   hand_ear_min = unname(stats::quantile(fit$hand_ear_d, 0.95, na.rm = TRUE))))
+       fill = NO_HAND)
 }
 
 # Labelled study windows. The population arm and the outside rows use the pooled set-up.
@@ -103,7 +102,7 @@ params <- c(list(
   features = list(names = FEATURE_NAMES, center = unname(model$center),
                   scale = unname(model$scale), fill = v$fill),
   model = model_numbers(model), events = best),
-  settings[c("alerts", "timing", "head_pose_z")])
+  settings[c("alerts", "timing", "setup", "head_pose_z")])
 dir.create(dirname(args$`params-out`), recursive = TRUE, showWarnings = FALSE)
 export_params(params, args$`params-out`)
 cat(sprintf("Used %d study and %d %s training people.\n", n_study, n_outside, outside_source))

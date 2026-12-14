@@ -15,9 +15,12 @@ COLUMNS = tuple(f.name for f in fields(FrameFeatures) if f.name != "face_visible
 def replay_frames(db_path: Path, session_id: str):
     uri = f"{db_path.resolve().as_uri()}?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as conn:
-        sql = f"SELECT {', '.join(COLUMNS)} FROM observations WHERE session_id = ? ORDER BY t_ms"  # noqa: S608
+        available = {row[1] for row in conn.execute("PRAGMA table_info(observations)")}
+        present = tuple(col for col in COLUMNS if col in available)
+        sql = f"SELECT {', '.join(present)} FROM observations WHERE session_id = ? ORDER BY t_ms"  # noqa: S608
         for row in conn.execute(sql, (session_id,)):
-            values = dict(zip(COLUMNS, row, strict=True))
+            values: dict[str, object] = dict.fromkeys(COLUMNS, None)
+            values.update(zip(present, row, strict=True))
             values["visibility"] = values["visibility"] or 0
             yield FrameFeatures(face_visible=values["visibility"] > 0, **values)
 

@@ -2,3 +2,6 @@
 **/*.quarto_ipynb
 
 /*.pdf
+paper/screens/
+paper.typ
+*.pdf

@@ -57,7 +57,7 @@ if (file.exists(uta)) {
   } else if (endsWith(params$trained_on, ", plus UTA")) {
     stop("UTA-trained params require ", split_path, call. = FALSE)
   }
-  windows <- outside_windows(rows, pop, params$features$fill, params$timing)
+  windows <- outside_windows(rows, pop, NO_HAND, params$timing)
   keys <- c("participant_code", "session_id", "t_end_ms", "state")
   window_probs <- data.frame(participant_code = character(), session_id = character(),
                              t_end_ms = numeric(), state = character())
@@ -70,10 +70,7 @@ if (file.exists(uta)) {
   probs <- matrix(NA_real_, nrow(window_probs), length(params$states),
                   dimnames = list(NULL, params$states))
   if (!is.null(windows)) {
-    probs[seq_len(nrow(windows)), ] <- t(apply(as.matrix(windows[params$features$names]), 1, function(x) {
-      softmax_probs(x, params$features$center, params$features$scale,
-                    params$model$intercept, params$model$coefficients)
-    }))
+    probs[seq_len(nrow(windows)), ] <- predict_probs_from_params(windows, params)
   }
   outside <- outside_test(cbind(window_probs, as.data.frame(probs)), params$events)
   outside_reason <- NULL

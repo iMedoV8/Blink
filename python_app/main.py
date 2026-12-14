@@ -31,7 +31,7 @@ from python_app.storage.db import (
 from python_app.vision import FrameFeatures, Vision
 from python_app.window import DISCLAIMER, BlinkWindow
 
-PARAMS_FILE = "models/params_v0.json"  # change to the newest version when it exists
+PARAMS_FILE = "models/params_v0_2.json"  # trained on public action clips (D-031)
 ORDER_DIR = Path("data/orders")
 CHALLENGE_ACTIONS = {f"challenge_{label}": label for label in range(1, 7)}
 CAMERA_WARMUP_S = 2.5  # operational grace for a newly switched camera's first frame
@@ -750,6 +750,7 @@ class Worker(QThread):
                 None,
                 sound_on=self.pipeline.sound_on,
                 measurements=(measurements.ear_avg, measurements.yaw_deg, measurements.pitch_deg),
+                hud_bounds=self.pipeline.hud_bounds(),
             )
         self._emit_frame(
             replace(
@@ -956,7 +957,11 @@ def main() -> int:
 
     worker = Worker(
         make_camera=lambda: Camera.open(args.camera_device),
-        make_vision=lambda: Vision.create(yolo_every_n=params["timing"]["yolo_every_n_frames"]),
+        make_vision=lambda: Vision.create(
+            yolo_every_n=params["timing"]["yolo_every_n_frames"],
+            yolo_conf=params["timing"]["yolo_conf"],
+            hand_conf=params["timing"]["hand_conf"],
+        ),
         pipeline=Pipeline(params, "", datetime.now(UTC), record=False),
         db_path=args.db,
         session={
