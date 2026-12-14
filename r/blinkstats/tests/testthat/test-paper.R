@@ -26,3 +26,8 @@ test_that("ACCURACY: the report types no percentage by hand outside its methods"
   hits <- grep("[0-9]+(\\.[0-9]+)? ?\\\\?%", prose, value = TRUE)
   expect_equal(hits[!grepl("95% (confidence |bootstrap |exact )?interval|middle 95%|\"80%\"", hits)], character())
 })
+
+test_that("SAFETY: the report source holds no student ID", {
+  # they live in data/report/team.yml, which Git ignores (specs/033-open-source)
+  expect_false(any(grepl("\\b[0-9]{9}\\b|\\bid:", paper()[1:40])))
+})

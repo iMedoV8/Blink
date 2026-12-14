@@ -5,10 +5,10 @@ course: "Advanced Statistics"
 report-date: "December 2026"
 cover-note: "Student prototype, not a safety device. Never use it while driving."
 team:
-  - {name: "Ahmed Mohamed Hasan", id: "241005578", role: "Team lead and Model lead"}
-  - {name: "Ammar Yasser", id: "241006773", role: "Vision lead"}
-  - {name: "Yasmine Osama", id: "241004478", role: "App lead"}
-  - {name: "Omar Amr", id: "241004914", role: "Analysis lead"}
+  - {name: "Ahmed Mohamed Hasan", role: "Team lead and Model lead"}
+  - {name: "Ammar Yasser", role: "Vision lead"}
+  - {name: "Yasmine Osama", role: "App lead"}
+  - {name: "Omar Amr", role: "Analysis lead"}
 bibliography: paper/references.bib
 bibliographystyle: apa
 format:

@@ -6,7 +6,7 @@ These principles bind every spec, plan and task list in this repository, whether
 
 ### I. The brief and the requirements are the source of truth
 
-The university brief (`docs/reference/university-brief.pdf`) says what is required; `docs/requirements.md` names each requirement; `docs/decisions.md` records what the team decided; `docs/PROJECT_PLAN.md`, `docs/design.md` and `docs/statistics.md` hold the design. A spec links to requirement names and decisions; it never rewords or contradicts them. When two documents disagree, work stops and the team decides.
+The university brief (`docs/reference/university-brief.pdf`, a local copy that is not in the repository) says what is required; `docs/requirements.md` names each requirement; `docs/decisions.md` records what the team decided; `docs/PROJECT_PLAN.md`, `docs/design.md` and `docs/statistics.md` hold the design. A spec links to requirement names and decisions; it never rewords or contradicts them. When two documents disagree, work stops and the team decides.
 
 ### II. Keep it simple
 

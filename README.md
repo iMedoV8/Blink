@@ -1,90 +1,194 @@
-# Blink
-*Every alert is a statistical decision.*
+<div align="center">
 
-A driver-monitoring prototype for the Advanced Statistics course. A laptop webcam is used to detect **Normal / Drowsy / Distracted / Using Phone / Eating / Drinking**, warn on screen, log every event, and analyse the logs in **R**. Every number the detector uses is estimated in R.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/blink-logo-dark.svg">
+  <img src="docs/assets/blink-logo-light.svg" alt="Blink" height="84">
+</picture>
 
-> **Educational prototype, not a safety system.** All testing is done seated and stationary. Never use it while driving.
+**A webcam driver monitor where every alert is a statistical decision.**
 
-## The boundary rule
-**Python measures, R decides how to decide.**
-- `python_app/` reads the camera, measures (eye openness, mouth, head angles, hands, objects), applies R's model, warns, and saves everything to SQLite.
-- `r/blinkstats/` reads SQLite, fits each driver's personal set-up and the six-state model, writes `models/params_vN.json`, and runs every statistical analysis.
-- `r/shiny/` is the Blink Lab dashboard; `r/quarto/` holds the paper and the session report.
+[![MIT licence](https://img.shields.io/badge/licence-MIT-2F6FC0)](LICENSE) [![Python 3.11](https://img.shields.io/badge/Python-3.11-2F6FC0)](python_app) [![R 4.4 or newer](https://img.shields.io/badge/R-4.4%2B-2F6FC0)](r/blinkstats)
 
-**Start here:** [docs/README.md](docs/README.md) (the documentation map), then [the project plan](docs/PROJECT_PLAN.md) and [the build guide](docs/guide/start-here.md).
+[How it works](#how-it-works) · [What we know](#what-we-know-so-far) · [Run it](#run-it) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md)
 
-## How we work
-- One-page spec, tests first, pull request, green CI, squash merge (review optional) ([AGENTS.md](AGENTS.md), [RULES.md](RULES.md)).
-- Requirements are named in [docs/requirements.md](docs/requirements.md); decisions are in [docs/decisions.md](docs/decisions.md).
-- Before every push: `make check` and `make security`. CI runs the same checks on every pull request.
+</div>
 
-## Layout
+![Blink Live during a critical warning. The eyes have been closed for 4.4 seconds, the band at the top says Sleeping, and the panels show the six probabilities, the last events and the last minute of measurements.](docs/screens/live/live-sleeping-1920x1080.png)
+
+<div align="center"><sub>Blink Live. The face is drawn and the measurements are scripted: no real person is shown.</sub></div>
+
+Blink watches a seated person through an ordinary laptop webcam and tells six states apart: **Normal, Drowsy, Distracted, Using Phone, Eating** and **Drinking**. When a risky state lasts, it warns on screen, and with a sound if it is serious. Every event goes into a database, so you can open any warning later and see why it happened.
+
+Most webcam monitors use cut-offs that somebody typed into the code. Blink estimates its cut-offs and weights from data in R, and the app only applies them.
+
+> [!WARNING]
+> **Blink is a student prototype, not a safety device.** Use it seated and stationary. Never use it while driving.
+
+## How it works
+
+**Python measures. R decides how to decide.**
+
+```mermaid
+flowchart LR
+    cam([Webcam]) --> measure
+    subgraph py [Python: Blink Live]
+        measure["Measure<br/>eyes, mouth, head,<br/>hands, objects"] --> apply["Apply R's model<br/>six probabilities"] --> warn["Open an event<br/>and warn"]
+    end
+    warn --> db[(SQLite<br/>numbers only,<br/>no video)]
+    subgraph r [R: blinkstats and Blink Lab]
+        fit["Fit the set-up,<br/>the model and<br/>the cut-offs"] --> test["Test on people<br/>it never saw"]
+    end
+    db --> fit
+    fit -- "params_vN.json" --> apply
 ```
-docs/            plan, requirements, design, statistics, study, testing, team plan; docs/guide/ = build guide
-python_app/      the live app (camera, measures, vision, detector, storage/, window, study) + tests/
-r/blinkstats/    R package: ingest, simulate, set-up fit, model, params export, analyses
-r/shiny/         Blink Lab dashboard
-r/quarto/        paper and session report
-models/          params_vN.json, the R -> Python handoff
-data/            blink.sqlite (never committed)
-```
 
-## Setup
-Full step-by-step instructions for Mac and Windows: [docs/guide/start-here.md](docs/guide/start-here.md#3-set-up-your-laptop-everyone-about-half-a-day). In short:
+1. **Your own set-up.** For 23 seconds you look ahead, blink, and close your eyes. R fits two bell curves to your eye openness, and your personal cut-off is where they cross.
+2. **One model.** Twice a second, the latest measurements become 13 numbers. A multinomial logistic regression turns them into one probability per state.
+3. **Two cut-offs per event.** An event opens above one probability and closes below a lower one, so the alarm does not flicker.
+4. **A calm warning.** Info first, then Warning, then Critical. If the face is hidden, the state is `Unknown`, never `Normal`.
 
-**Python 3.11** ([D-001](docs/decisions.md)):
+### The statistics inside
+
+| Question | Method |
+|---|---|
+| Where is *your* eye cut-off? | Gaussian mixture on your own set-up |
+| What are you doing now? | Multinomial logistic regression, six states |
+| Does it work on a new person? | Leave-one-person-out testing |
+| How sure are we of that accuracy? | Bootstrap that resamples people, not frames |
+| Is "80% sure" right 80% of the time? | Reliability chart and Brier score |
+| Does a personal set-up reduce false alarms? | Exact paired test, one number per person |
+| Do eyes close more as people get sleepier? | Repeated-measures correlation |
+
+The full plan is in [docs/statistics.md](docs/statistics.md).
+
+## Blink Lab, the dashboard
+
+| Calibration: how your cut-off was found | Black Box: the 20 seconds around any event |
+|---|---|
+| ![The Calibration page. Two fitted curves for closed and open eyes, with the personal cut-off between them, and the normal head position on the right.](docs/screens/blink-lab-calibration.png) | ![The Black Box page. A list of events on the left, and the probabilities, eye openness and head angles around one event on the right.](docs/screens/blink-lab-black-box.png) |
+
+Both pictures show simulated people.
+
+## What we know so far
+
+**The study with volunteers has not been run.** There is no measured accuracy for real drivers yet.
+
+| Tested on | Result | What it tells you |
+|---|---|---|
+| 6 **simulated** drivers, 144 trials, each tested by a model fitted without them | 87.5% right (95% interval 84.7% to 91.0%) | The method works from start to finish. It says nothing about real people |
+| Public web videos kept out of training | Caught phone 5 of 5, distracted 5 of 6, eating 5 of 7, drowsy 20 of 25 | The model reacts to real actions. The counts are small, and the drowsy clips were constructed |
+| Normal moments in the same videos | 11.6 false events per 5 minutes; our goal is 1 | It still warns far too often |
+
+We checked those web videos four times while choosing settings, so treat them as development results. Their labels were made with an AI assistant, and no person has double-checked them. Drinking is the weakest state: cross-validation caught about half. Speed has not been measured with the current model. The app shows `UNCALIBRATED` for these reasons.
+
+## Run it
+
+You need **Python 3.11** and **R 4.4 or newer**. [Quarto](https://quarto.org) is only for the PDF reports. These commands are for macOS and Linux; for Windows, follow [the set-up guide](docs/guide/start-here.md#3-set-up-your-laptop-everyone-about-half-a-day).
+
+**1. Get the code and the Python packages**
+
 ```bash
-python3.11 -m venv .venv && source .venv/bin/activate
-pip install -r python_app/requirements.txt -r python_app/requirements-dev.txt
-python python_app/storage/db.py          # creates data/blink.sqlite from schema.sql
-make check PY=.venv/bin/python           # the local gate
+git clone https://github.com/iMedoV8/Blink.git && cd Blink
+python3.11 -m venv .venv
+.venv/bin/pip install -r python_app/requirements.txt -r python_app/requirements-dev.txt
 ```
 
-**R 4.4 or newer:**
-```r
-install.packages(c("devtools", "testthat", "DBI", "RSQLite", "ggplot2", "jsonlite",
-  "mclust", "nnet", "rmcorr", "yaml", "shiny", "bslib", "quarto", "pkgload"))
-```
+**2. Download the three vision models** (about 17 MB)
 
-**Quarto** and **gitleaks:** `brew install --cask quarto` and `brew install gitleaks` (Windows: see the guide).
-
-## Quick check (base R only)
 ```bash
-Rscript -e 'source("r/blinkstats/R/simulate.R"); s <- simulate_session(seed=1); print(head(s$observations)); print(s$events)'
+curl -L --create-dirs --output-dir python_app/models --remote-name-all \
+  https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task \
+  https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task \
+  https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n.pt
 ```
 
-## Run Blink
+**3. Install the R packages**
 
-From the repository root:
+```bash
+Rscript -e 'install.packages(c("bslib", "DBI", "ggplot2", "jsonlite", "knitr", "later", "mclust", "nlme", "nnet", "pkgload", "processx", "promises", "rmarkdown", "rmcorr", "RSQLite", "scales", "shiny", "testthat", "withr", "yaml"), repos = "https://cloud.r-project.org")'
+```
+
+**4. Start Blink Live**
 
 ```bash
 .venv/bin/python -m python_app.main --session-type demo
+```
+
+Press <kbd>S</kbd> to start, then <kbd>C</kbd> straight away for your personal set-up. <kbd>Space</kbd> acknowledges a warning, <kbd>M</kbd> mutes, <kbd>H</kbd> hides the instruments and <kbd>?</kbd> lists every key. If your Mac picks an iPhone as the camera, add `--camera-device "MacBook Air Camera"` with your own camera's name.
+
+**5. Open Blink Lab** in a second terminal, at <http://127.0.0.1:3838>
+
+```bash
 Rscript -e 'shiny::runApp("r/shiny", host = "127.0.0.1", port = 3838)'
 ```
 
-Blink Lab opens on port 3838 and follows the latest Live observations. Both apps use `data/blink.sqlite` by default. For a separate database, give Live `--db PATH` and set `BLINK_DB=PATH` for Lab. Use absolute paths for Lab. Live uses the checked-in simulated v0 params by default. Select another R-generated file with `--params PATH`.
+### No webcam? Use simulated drivers
 
-Choose a session in Lab's Analysis page to download its PDF. Install the Quarto CLI for PDF export. In Live, `--session-type challenge` enables labels 1–6 in params order. For an offline replay, use `--replay SESSION_ID` and point `--db` at the source measurements.
-
-When macOS offers an iPhone as a webcam, append `--camera-device "MacBook Air Camera"` to select the laptop webcam by its exact name. Use your Mac's camera name. OpenCV versions without camera-name support accept a numeric capture index.
-
-## Run the simulated study
+This simulates a whole study, fits the model on it, and opens the dashboard on the result.
 
 ```bash
 make demo-data
 BLINK_DB="$PWD/data/demo/study.sqlite" BLINK_RESULTS="$PWD/data/demo/results.rds" \
   Rscript -e 'shiny::runApp("r/shiny", host = "127.0.0.1", port = 3838)'
-quarto render r/quarto/session_report.qmd -P db:../../data/demo/study.sqlite -P session_id:S-P01
 ```
 
-The generated model, study, and outside records are simulated. For a fresh run, choose another ignored output path, for example `make demo-data DEMO_DIR=data/demo2`.
+<details>
+<summary><b>More commands and options</b></summary>
 
-## Build the final report
+<br>
 
-Put the clip results (`data/clips_results.rds`) and a copy of the demo database (`demo.sqlite`) in `data/report/`, then:
+| Command | What it does |
+|---|---|
+| `make check PY=.venv/bin/python` | Every test: Python, R, dashboard, documentation |
+| `make perf PY=.venv/bin/python` | Frames per second and warning delay on your laptop |
+| `make export` | The event log as CSV |
+| `make report` | The final report as a PDF. It needs `clips_results.rds` and `demo.sqlite` in `data/report/`, which are not in this repository |
+| `quarto render r/quarto/session_report.qmd -P db:../../data/demo/study.sqlite -P session_id:S-P01` | The PDF report of one simulated session |
 
-```bash
-make report
+| Option of Blink Live | What it does |
+|---|---|
+| `--replay SESSION_ID` | Plays a recorded session again, without a camera |
+| `--db PATH` | Uses another database. For Blink Lab, set `BLINK_DB` to the full path |
+| `--params PATH` | Uses another params file written by R |
+| `--session-type challenge` | Challenge Mode: keys <kbd>1</kbd> to <kbd>6</kbd> record what you really did |
+
+</details>
+
+## Privacy
+
+- **No video is stored.** Frames are measured in memory and dropped.
+- **The database is a local file** on your computer, and Git ignores it.
+- **No names.** Participants are codes such as `P01`.
+
+## Where things are
+
+```text
+python_app/      Blink Live: camera, measurements, model, warnings, storage, tests
+r/blinkstats/    the R package: simulator, set-up, model, params export, every analysis
+r/shiny/         Blink Lab, the dashboard
+r/quarto/        the final report and the session report
+models/          params_vN.json, the file R writes and Python reads
+docs/            plan, requirements, design, statistics, decisions, build guides
+specs/           one short spec per task
 ```
 
-It simulates the study if `data/report/sim/` is empty, refits every model, and writes `Blink-Final-Report.pdf` in the project folder.
+New here? Read [the documentation map](docs/README.md), then [the decisions](docs/decisions.md) to see why it is built this way.
+
+## The team
+
+Blink was made for a university Advanced Statistics course in 2026.
+
+| | Role |
+|---|---|
+| **Ahmed Mohamed Hasan** | Team lead and Model lead |
+| **Ammar Yasser** | Vision lead |
+| **Yasmine Osama** | App lead |
+| **Omar Amr** | Analysis lead |
+
+AI assistants helped write code, tests and drafts of the documents.
+
+## Licence
+
+Our code and documents are under the [MIT licence](LICENSE).
+
+**One thing to know before you reuse the app:** it depends on [Ultralytics YOLO](https://github.com/ultralytics/ultralytics), which is **AGPL-3.0**. If you distribute the whole app or offer it over a network, the AGPL applies to that combined work. The R package and the dashboard do not use it. Fonts, icons and other bundled work are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -4,7 +4,7 @@ Version: 0.0.1
 Description: Ingests driver-monitoring logs, simulates driver behavior, fits each driver's
     personal set-up and the six-state logistic model, writes the params file, and runs every
     statistical analysis for the Blink course project.
-License: MIT
+License: MIT + file LICENSE
 Encoding: UTF-8
 Depends: R (>= 4.4)
 Imports: stats
